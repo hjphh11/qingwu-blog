@@ -71,6 +71,13 @@ export default function SetupDialog({
         if (!r.ok) return setErr(r.message);
         if (r.account) latest = r.account;
       }
+      if (needPassword) {
+        /**
+         * 顺手把 Matrix 号开出来（`/auth/matrix/activate` 要明文密码，正好此时手上就有）。
+         * 失败不管：开号是锦上添花，下次密码登录 / 个人页「立即开通」还会补。
+         */
+        await authPost('matrix/activate', { password }).catch(() => null);
+      }
       if (latest) onDone(latest);
       else onDone(account);
     } finally {
