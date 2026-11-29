@@ -793,6 +793,9 @@ async function bumpRules(env: Env, hits: string[], now: number): Promise<void> {
 const RATE_WINDOW_MS = 60_000;
 const RATE_GUEST = 5;
 const RATE_USER = 15;
+/** 同一个出口 IP 的额度给得更宽：访客清 cookie 就能换账号，所以 IP 这层是防绕过的 */
+const RATE_GUEST_IP = 15;
+const RATE_USER_IP = 30;
 
 export async function sendMessage(
   request: Request,
@@ -859,17 +862,37 @@ export async function sendMessage(
    */
   {
     const window = RATE_WINDOW_MS;
-    const cap = me.role === 'chat_guest' ? RATE_GUEST : RATE_USER;
-    const recent = await env.DB.prepare(
-      `SELECT COUNT(*) AS n, MIN(ts) AS oldest FROM chat_messages
-        WHERE account_id = ? AND ts > ?`,
-    )
-      .bind(me.id, now0 - window)
-      .first<{ n: number; oldest: number | null }>()
-      .catch(() => null);
+    const guest = me.role === 'chat_guest';
+    const accountCap = guest ? RATE_GUEST : RATE_USER;
+    const ipCap = guest ? RATE_GUEST_IP : RATE_USER_IP;
 
-    if (Number(recent?.n ?? 0) >= cap) {
-      const oldest = Number(recent?.oldest ?? now0);
+    const row = (col: 'account_id' | 'ip_hash', value: string | number) =>
+      env.DB.prepare(
+        `SELECT COUNT(*) AS n, MIN(ts) AS oldest FROM chat_messages
+          WHERE ${col} = ? AND ts > ?`,
+      )
+        .bind(value, now0 - window)
+        .first<{ n: number; oldest: number | null }>()
+        .catch(() => null);
+
+    const byAcc = await row('account_id', me.id);
+
+    /**
+     * 再按 IP 算一遍。
+     *
+     * 为什么两套都要：访客账号是「每浏览器一个」，**清个 cookie 就换一个账号**，
+     * 只按账号限流等于没有 —— 一个人可以无限换身份继续刷。
+     * 但只看 IP 又会误伤同一个出口下的多人（公司/校园/一屋子人共用 wifi），
+     * 所以 IP 那一档给得宽（访客 15/分钟、其他 30/分钟），两个都超才拦。
+     */
+    const ipKey = await visitorKey(request, env).catch(() => null);
+    const byIp = ipKey ? await row('ip_hash', ipKey) : null;
+
+    const overAcc = Number(byAcc?.n ?? 0) >= accountCap;
+    const overIp = Number(byIp?.n ?? 0) >= ipCap;
+    if (overAcc || overIp) {
+      const hit = overIp && !overAcc ? byIp : byAcc;
+      const oldest = Number(hit?.oldest ?? now0);
       const wait = Math.max(1, Math.ceil((oldest + window - now0) / 1000));
       return json(
         {
