@@ -20,6 +20,7 @@ import {
 } from '../lib/icons';
 import EmojiPicker from './EmojiPicker';
 import AuthDialog from './auth/AuthDialog';
+import SetupDialog from './auth/SetupDialog';
 import ChatAside from './chat/ChatAside';
 import ChatInfo from './chat/ChatInfo';
 import ChatSearch from './chat/ChatSearch';
@@ -370,6 +371,19 @@ export default function ChatRoom() {
 
   /** 侧栏数据：在线的人（「我是谁」直接用会话里的 account，服务端不再算一遍） */
   const [account, setAccount] = useState<SessionAccount | ChatGuest | null>(boot?.account ?? null);
+  /**
+   * 老账号（占位用户名 / 没密码）进长亭时拦一次：让他把名字和密码定下来。
+   * 不拦的话他永远走共用访客号，大厅里显示成「长亭访客」。
+   */
+  const [setupOpen, setSetupOpen] = useState(false);
+  const [setupSkip, setSetupSkip] = useState(false);
+  const setupAccount =
+    account && 'username' in account && (account.usernameProvisional || !account.hasPassword)
+      ? account
+      : null;
+  useEffect(() => {
+    if (setupAccount && !setupSkip) setSetupOpen(true);
+  }, [setupAccount, setupSkip]);
   /** 身份是否已经确认。false = 还不知道登录没登录，侧栏先画同高占位，别急着说「还没进门」 */
   const [identityReady, setIdentityReady] = useState(Boolean(boot));
   const [members, setMembers] = useState<ChatMember[]>([]);
@@ -2697,6 +2711,21 @@ export default function ChatRoom() {
                 <button type="button" onClick={() => setAuthMode('login')}>账号登录</button>
               </div>
             </div>
+          )}
+
+          {setupAccount && (
+            <SetupDialog
+              open={setupOpen}
+              account={setupAccount}
+              onDone={(next) => {
+                setAccount(next);
+                setSetupOpen(false);
+              }}
+              onLater={() => {
+                setSetupOpen(false);
+                setSetupSkip(true);
+              }}
+            />
           )}
 
           {config && (
