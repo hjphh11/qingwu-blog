@@ -1,4 +1,5 @@
 import type { Env } from '../types';
+import { ensureHallMembership } from '../chat/sender';
 import { json, secretEqual } from '../util';
 import { checkPassword, checkUsername } from './register';
 import {
@@ -76,6 +77,8 @@ export async function passwordLogin(env: Env, request: Request, body: Record<str
   const account = await findAccountById(env, row.id);
   if (!account) fail(401, 'bad_credentials', '请重新登录');
   await syncMatrix(env, account, password, row.pass_hash!);
+  // 登录即入厅（建号成功的话），不让用户再手动点一次
+  await ensureHallMembership(env, row.id).catch(() => false);
   return signedIn(env, request, row.id, row.pass_hash!, row.email);
 }
 

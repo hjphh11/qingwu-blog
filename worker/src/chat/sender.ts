@@ -170,6 +170,37 @@ async function ensureJoined(env: Env, userToken: string, userId: string): Promis
   }
 }
 
+/** 已经确认在厅里的人（进程内缓存）：who 每 30 秒刷一次，不该每次都打一次 state 接口 */
+const joined = new Set<string>();
+
+/**
+ * 「登录 / 进长亭就自动入厅」。
+ *
+ * 房间是邀请制，我们自己又是房间管理员，所以完全可以替用户把这一步走掉：
+ * 拿他的 token → 不是成员就用管理员发邀请 → 他自己 join。
+ *
+ * 只在**已经建好号**（`matrix_status='active'`）时有效；没建号的等建号那次调用。
+ * 全部 best-effort：失败只记日志，不发愁 —— 真正发言时 `senderFor()` 还会再试一次。
+ */
+export async function ensureHallMembership(env: Env, accountId: number): Promise<boolean> {
+  const row = await env.DB.prepare(
+    `SELECT role, matrix_status, matrix_user_id, matrix_token FROM accounts WHERE id = ?`,
+  )
+    .bind(accountId)
+    .first<AccRow>()
+    .catch(() => null);
+  if (!row || !row.matrix_user_id || row.matrix_status !== 'active') return false;
+
+  const key = `${env.SYNAPSE_HS ?? ''}|${row.matrix_user_id}`;
+  if (joined.has(key)) return true;
+
+  const token = await tokenOf(env, accountId, row);
+  if (!token) return false;
+  const ok = await ensureJoined(env, token, row.matrix_user_id);
+  if (ok) joined.add(key);
+  return ok;
+}
+
 /** 某账号的 token：本地有就用本地的，没有就签一个并加密存下来 */
 async function tokenOf(env: Env, accountId: number, row: AccRow): Promise<string | null> {
   if (row.matrix_token) {

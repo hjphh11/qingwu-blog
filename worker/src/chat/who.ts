@@ -19,6 +19,7 @@ import { touchPresence } from './messages';
 import { listBlocks } from './block';
 import { hostOfSite, loadPeerNames } from './peerName';
 import { getRoster, hostOfUrl } from './roster';
+import { ensureHallMembership } from './sender';
 
 /** 在线判定窗口。与 messages.ts 的 ONLINE_WINDOW 保持一致 */
 const ONLINE_WINDOW = 5 * 60 * 1000;
@@ -110,6 +111,13 @@ function peopleOf(rows: PeopleRow[], now: number) {
 
 export async function getWho(request: Request, env: Env): Promise<Response> {
   const me = await currentAccount(request, env);
+  /**
+   * 进长亭就自动入厅：已经建好自建号的登录用户，打开长亭时顺手把他拉进大厅。
+   * 幂等且只在第一次真正打接口（进程内缓存），失败也只是静默 —— 发言时还会再试。
+   */
+  if (me && me.role !== 'chat_guest') {
+    await ensureHallMembership(env, me.id).catch(() => false);
+  }
   const now = Date.now();
 
   try {

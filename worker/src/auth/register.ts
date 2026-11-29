@@ -7,6 +7,7 @@ import { emailHashOf } from './md5';
 import { checkCode, fail, sendCode, signedIn, stringField, takeAttempt } from './flow';
 import { pbkdf2, PBKDF2_ITER } from './password';
 import { syncMatrix } from './matrix';
+import { ensureHallMembership } from '../chat/sender';
 
 const TICKET_TTL_MS = 10 * 60 * 1000;
 type Ticket = {
@@ -122,5 +123,7 @@ export async function register(env: Env, request: Request, path: string, body: R
   const account = await findAccountByEmail(env, row.email);
   if (!account) throw Error('account_create_failed');
   await syncMatrix(env, account, password, passHash);
+  // 注册即入厅（建好号的情况下）
+  await ensureHallMembership(env, account.id).catch(() => false);
   return signedIn(env, request, account.id, passHash, row.email);
 }
