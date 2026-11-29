@@ -117,6 +117,59 @@ async function mintToken(env: Env, userId: string): Promise<string | null> {
   }
 }
 
+/**
+ * 确保这个人已经在大厅里 —— 用户第一次发言时自动补这一步。
+ *
+ * 房间是邀请制：光有 token 不够，`/send` 会 403
+ * （`User @xxx:matrix.qingwu.ink not in room`）。
+ * 我们自己就是房间管理员（PL 100），所以：**用管理员身份发邀请 → 用户自己 join**。
+ * 任何一步失败都不抛错，调用方退回共用访客号，不让消息丢掉。
+ */
+async function ensureJoined(env: Env, userToken: string, userId: string): Promise<boolean> {
+  const hs = String(env.SYNAPSE_HS ?? '').trim().replace(/\/+$/, '');
+  const room = String(env.MATRIX_ROOM ?? '').trim();
+  if (!hs || !room) return false;
+  const enc = encodeURIComponent;
+
+  try {
+    const res = await fetch(`${hs}/_matrix/client/v3/rooms/${enc(room)}/state/m.room.member/${enc(userId)}`, {
+      headers: { authorization: `Bearer ${userToken}` },
+      signal: AbortSignal.timeout(4000),
+    });
+    if (res.ok) {
+      const body = (await res.json().catch(() => ({}))) as { membership?: string };
+      if (body.membership === 'join') return true;
+    }
+
+    // 还不是成员：先用房间管理员把他邀进来（bot 的 PL 不够，用站长的号）
+    const inviter = String(env.MATRIX_INVITE_TOKEN ?? '').trim() || String(env.SYNAPSE_ADMIN_TOKEN ?? '').trim();
+    if (!inviter) return false;
+    const inv = await fetch(`${hs}/_matrix/client/v3/rooms/${enc(room)}/invite`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${inviter}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ user_id: userId }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!inv.ok && inv.status !== 403) {
+      // 403 常常是「已经是成员 / 被邀请过」，继续往下试 join
+      console.warn(`[sender] 邀请失败 ${inv.status}（${userId}）`);
+    }
+
+    const join = await fetch(`${hs}/_matrix/client/v3/rooms/${enc(room)}/join`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${userToken}`, 'content-type': 'application/json' },
+      body: '{}',
+      signal: AbortSignal.timeout(8000),
+    });
+    if (join.ok) return true;
+    console.warn(`[sender] 加入大厅失败 ${join.status}（${userId}）`);
+    return false;
+  } catch (err) {
+    console.warn('[sender] 入厅检查异常：', err instanceof Error ? err.message : err);
+    return false;
+  }
+}
+
 /** 某账号的 token：本地有就用本地的，没有就签一个并加密存下来 */
 async function tokenOf(env: Env, accountId: number, row: AccRow): Promise<string | null> {
   if (row.matrix_token) {
@@ -156,6 +209,10 @@ export async function senderFor(env: Env, accountId: number): Promise<Sender> {
 
   const token = await tokenOf(env, accountId, row);
   if (!token) return fallback;
+
+  // 第一次发言时把人拉进大厅；进不去就退回共用号，别让这条消息卡死在 403 上
+  if (!(await ensureJoined(env, token, row.matrix_user_id))) return fallback;
+
   return { token, withHeaders: false, userId: row.matrix_user_id };
 }
 

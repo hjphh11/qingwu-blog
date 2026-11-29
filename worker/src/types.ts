@@ -251,6 +251,8 @@ export interface Env {
   MATRIX_REG_SHARED_SECRET?: string;
   /** 加密 accounts.matrix_token 的密钥（64 位 hex = AES-256-GCM） */
   MATRIX_TOKEN_KEY?: string;
+  /** 房间管理员的 token（用来把本站成员邀进大厅）；没配就看 SYNAPSE_ADMIN_TOKEN */
+  MATRIX_INVITE_TOKEN?: string;
   /** 访客共用的 Matrix 账号 token；没配就退回 MATRIX_TOKEN */
   MATRIX_GUEST_TOKEN?: string;
   /**
