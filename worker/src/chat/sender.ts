@@ -1,0 +1,180 @@
+/**
+ * 长亭 · 出站「用谁的身份发」
+ *
+ * 规则（站长 2026-11-28 定）：
+ *   · 登录用户且已经建好自建号（`matrix_status='active'`）→ **用他自己的 token**，
+ *     **不加**正文协议头（sender 本身就是他）；
+ *   · 访客（`role='chat_guest'`）、还是 `pending/none` 的用户 → 用**共用的 `@guest`**，
+ *     **加** `[ID:昵称];[URL:头像]` 协议头（否则大厅里全叫「长亭访客」）。
+ *
+ * ## 为什么要在这里现取 token
+ *
+ * 账号体系 v2 建号时是 `inhibit_login: true`（拿不到 access_token，也不该留密码）。
+ * 发消息需要 token，所以用**服务端的 admin 接口**给该用户签一个：不是替用户登录，
+ * 是「服务器替自己的用户要一个设备令牌」，随时可以 revoke。
+ * 签出来的 token 用 AES-GCM 加密存 `accounts.matrix_token`，明文只在这个进程里存在。
+ *
+ * ## 取不到就退访客，绝不因此丢消息
+ *
+ * 任何一步失败（homeserver 抖动、没配 admin token、解密失败）都退回 `@guest` ——
+ * 宁可大厅里显示「长亭访客 + 昵称」，也不能让这条消息发不出去。
+ */
+
+import type { Env } from '../types';
+
+export interface Sender {
+  /** 用哪个 Bearer token 发 */
+  token: string;
+  /** 是否拼 `[ID:][URL:]` 协议头（共用账号必须拼） */
+  withHeaders: boolean;
+  /** 自己的 Matrix ID；用访客号时为 null（撤回时要靠它选 token） */
+  userId: string | null;
+}
+
+interface AccRow {
+  role: string | null;
+  matrix_status: string | null;
+  matrix_user_id: string | null;
+  matrix_token: string | null;
+}
+
+const B64 = {
+  enc: (b: ArrayBuffer | Uint8Array) =>
+    btoa(String.fromCharCode(...new Uint8Array(b as ArrayBuffer)))
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, ''),
+  dec: (s: string) => {
+    const t = s.replace(/-/g, '+').replace(/_/g, '/');
+    const pad = t + '='.repeat((4 - (t.length % 4)) % 4);
+    return Uint8Array.from(atob(pad), (c) => c.charCodeAt(0));
+  },
+};
+
+async function aesKey(env: Env): Promise<CryptoKey | null> {
+  const hex = String(env.MATRIX_TOKEN_KEY ?? '').trim();
+  if (hex.length !== 64) return null;
+  const raw = new Uint8Array(32);
+  for (let i = 0; i < 32; i += 1) raw[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+}
+
+/** `v1.<iv>.<密文>` */
+export async function encryptToken(env: Env, plain: string): Promise<string | null> {
+  const key = await aesKey(env);
+  if (!key) return null;
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(plain));
+  return `v1.${B64.enc(iv)}.${B64.enc(ct)}`;
+}
+
+export async function decryptToken(env: Env, stored: string): Promise<string | null> {
+  const key = await aesKey(env);
+  if (!key) return null;
+  const parts = stored.split('.');
+  if (parts.length !== 3 || parts[0] !== 'v1') return null;
+  try {
+    const iv = B64.dec(parts[1]!);
+    const ct = B64.dec(parts[2]!);
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct);
+    return new TextDecoder().decode(plain);
+  } catch {
+    return null;
+  }
+}
+
+/** 共用访客号：优先 `MATRIX_GUEST_TOKEN`，没配就沿用 `MATRIX_TOKEN`（切换期的兼容） */
+export function guestToken(env: Env): string {
+  return String(env.MATRIX_GUEST_TOKEN ?? '').trim() || String(env.MATRIX_TOKEN ?? '').trim();
+}
+
+/**
+ * 给某个用户签一个设备令牌（走 admin 接口，不碰密码）。
+ *
+ * 走 `SYNAPSE_HS`（回环），不走 `ACCOUNT_MATRIX_HS`（公网域名）——
+ * worker 访问自己的公网域名会 `Network connection lost`（NAT 回环）。
+ */
+async function mintToken(env: Env, userId: string): Promise<string | null> {
+  const hs = String(env.SYNAPSE_HS ?? '').trim().replace(/\/+$/, '');
+  const admin = String(env.SYNAPSE_ADMIN_TOKEN ?? '').trim();
+  if (!hs || !admin) return null;
+  try {
+    const res = await fetch(`${hs}/_synapse/admin/v1/users/${encodeURIComponent(userId)}/login`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${admin}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ initial_device_display_name: 'qingwu-bridge' }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) {
+      console.warn(`[sender] 签 token 失败 ${res.status}（${userId}）`);
+      return null;
+    }
+    const data = (await res.json().catch(() => ({}))) as { access_token?: string };
+    return data.access_token || null;
+  } catch (err) {
+    console.warn('[sender] 签 token 异常：', err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
+/** 某账号的 token：本地有就用本地的，没有就签一个并加密存下来 */
+async function tokenOf(env: Env, accountId: number, row: AccRow): Promise<string | null> {
+  if (row.matrix_token) {
+    const t = await decryptToken(env, row.matrix_token);
+    if (t) return t;
+  }
+  const userId = row.matrix_user_id;
+  if (!userId) return null;
+  const fresh = await mintToken(env, userId);
+  if (!fresh) return null;
+  const enc = await encryptToken(env, fresh);
+  if (enc) {
+    await env.DB.prepare('UPDATE accounts SET matrix_token = ? WHERE id = ?')
+      .bind(enc, accountId)
+      .run()
+      .catch(() => {});
+  }
+  return fresh;
+}
+
+/** 这条消息该用谁的身份发 */
+export async function senderFor(env: Env, accountId: number): Promise<Sender> {
+  const fallback: Sender = { token: guestToken(env), withHeaders: true, userId: null };
+  if (!accountId) return fallback;
+
+  const row = await env.DB.prepare(
+    `SELECT role, matrix_status, matrix_user_id, matrix_token FROM accounts WHERE id = ?`,
+  )
+    .bind(accountId)
+    .first<AccRow>()
+    .catch(() => null);
+
+  if (!row) return fallback;
+  // 访客永远走共用号
+  if (row.role === 'chat_guest') return fallback;
+  if (row.matrix_status !== 'active' || !row.matrix_user_id) return fallback;
+
+  const token = await tokenOf(env, accountId, row);
+  if (!token) return fallback;
+  return { token, withHeaders: false, userId: row.matrix_user_id };
+}
+
+/**
+ * 撤回时用哪个 token —— 必须是**当初发那条消息的账号**。
+ * 用别人的 token 去 redact 会 403（Synapse 只允许撤自己的事件）。
+ */
+export async function tokenForSender(env: Env, matrixSender: string | null | undefined): Promise<string> {
+  const uid = String(matrixSender ?? '').trim();
+  if (!uid) return guestToken(env);
+
+  const row = await env.DB.prepare(
+    `SELECT id, role, matrix_status, matrix_user_id, matrix_token FROM accounts WHERE matrix_user_id = ?`,
+  )
+    .bind(uid)
+    .first<AccRow & { id: number }>()
+    .catch(() => null);
+  if (!row) return guestToken(env);
+
+  const token = await tokenOf(env, row.id, row);
+  return token || guestToken(env);
+}

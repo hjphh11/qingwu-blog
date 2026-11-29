@@ -242,6 +242,17 @@ export interface Env {
   MATRIX_ROOM?: string;
   /** 转发账号的 access_token（只放服务器 `.dev.vars`，绝不进仓库） */
   MATRIX_TOKEN?: string;
+
+  /** 自建 homeserver 的回环地址（worker 访问自己的公网域名会被 NAT 回环拦，必须走 127.0.0.1） */
+  SYNAPSE_HS?: string;
+  /** Synapse admin token（建号 / 签设备令牌用） */
+  SYNAPSE_ADMIN_TOKEN?: string;
+  /** 代建用的 shared secret（HMAC） */
+  MATRIX_REG_SHARED_SECRET?: string;
+  /** 加密 accounts.matrix_token 的密钥（64 位 hex = AES-256-GCM） */
+  MATRIX_TOKEN_KEY?: string;
+  /** 访客共用的 Matrix 账号 token；没配就退回 MATRIX_TOKEN */
+  MATRIX_GUEST_TOKEN?: string;
   /**
    * 取站内静态资源（表情图）的内部地址，形如 `http://127.0.0.1:8099`。
    * 不配就退回 SITE_URL —— 但生产上 fetch 自己的公网域名会被拦（NAT 回环），

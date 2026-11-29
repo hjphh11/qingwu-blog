@@ -29,6 +29,7 @@
 import type { Env } from '../types';
 import { publicAvatarUrl } from './localAvatar';
 import { bridgePaused } from './pause';
+import { senderFor, tokenForSender, type Sender } from './sender';
 
 /** 站点地址：出站消息的 `site` 字段与相对头像拼绝对地址都用它（rainzt 那边也是带尾斜杠的写法） */
 const SITE_FALLBACK = 'https://www.qingwu.ink';
@@ -205,11 +206,14 @@ export function signOf(rawNick: string): string {
  *
  * 格式与取舍见文件头：`[ID:昵称·清吾长亭];[URL:头像]` + 换行 + 原文，**不带 v1 结构化**。
  */
-export function bridgeContentOf(row: BridgeRow): Record<string, unknown> {
+export function bridgeContentOf(row: BridgeRow, withHeaders = true): Record<string, unknown> {
   const nick = signOf(row.nick);
   const head = `[ID:${nick}];[URL:${row.avatar}]`;
-  // 首行协议头，换行接原话
-  const body = `${head}\n${row.body}`;
+  /**
+   * `withHeaders=false` = 这条用的是用户自己的 Matrix 账号，sender 本身就是他。
+   * 再塞一遍协议头只会让大厅里多出一行 `[ID:…]` 的噪音。
+   */
+  const body = withHeaders ? `${head}\n${row.body}` : row.body;
 
   const content: Record<string, unknown> = {
     msgtype: 'm.text',
@@ -387,8 +391,10 @@ async function fetchEmoji(site: string, key: string): Promise<{ bytes: Uint8Arra
 export async function deliverToMatrix(
   cfg: BridgeCfg,
   row: BridgeRow,
+  sender?: Sender,
 ): Promise<{ err: string | null; eventId?: string }> {
-  return deliverContent(cfg, bridgeContentOf(row), row.txn);
+  const s: Sender = sender ?? { token: cfg.token, withHeaders: true, userId: null };
+  return deliverContent(cfg, bridgeContentOf(row, s.withHeaders), row.txn, s.token);
 }
 
 /** 发任意 content（文字 / 图片共用同一套重试与 event_id 回收） */
@@ -396,6 +402,7 @@ export async function deliverContent(
   cfg: BridgeCfg,
   content: Record<string, unknown>,
   txn: string,
+  token = cfg.token,
 ): Promise<{ err: string | null; eventId?: string }> {
   const url =
     `${cfg.hs}/_matrix/client/v3/rooms/${pathSeg(cfg.room)}` +
@@ -404,7 +411,7 @@ export async function deliverContent(
   try {
     const res = await fetch(url, {
       method: 'PUT',
-      headers: { authorization: `Bearer ${cfg.token}`, 'content-type': 'application/json' },
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
       body: JSON.stringify(content),
       signal: AbortSignal.timeout(15_000),
     });
@@ -428,7 +435,12 @@ export async function deliverContent(
  *
  * 返回 null 表示成功；否则是失败原因（同样按 chat_outbox 的退避重试）。
  */
-export async function redactOnMatrix(cfg: BridgeCfg, eventId: string, txn: string): Promise<string | null> {
+export async function redactOnMatrix(
+  cfg: BridgeCfg,
+  eventId: string,
+  txn: string,
+  token = cfg.token,
+): Promise<string | null> {
   const url =
     `${cfg.hs}/_matrix/client/v3/rooms/${pathSeg(cfg.room)}` +
     `/redact/${pathSeg(eventId)}/${pathSeg(txn)}`;
@@ -436,7 +448,7 @@ export async function redactOnMatrix(cfg: BridgeCfg, eventId: string, txn: strin
   try {
     const res = await fetch(url, {
       method: 'PUT',
-      headers: { authorization: `Bearer ${cfg.token}`, 'content-type': 'application/json' },
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
       // reason 会显示在 Matrix 客户端里，别写内部术语
       body: JSON.stringify({ reason: '作者撤回了这条消息' }),
       signal: AbortSignal.timeout(8000),
@@ -525,6 +537,7 @@ async function deliverImage(
   cfg: BridgeCfg,
   row: BridgeRow,
   imageId: number | null,
+  sender?: Sender,
 ): Promise<SendResult> {
   if (!imageId) return { err: null, skip: true };
 
@@ -574,6 +587,7 @@ async function deliverImage(
       name,
     }),
     row.txn,
+    sender?.token,
   );
 }
 
@@ -590,6 +604,7 @@ async function deliverEmoji(
   cfg: BridgeCfg,
   row: BridgeRow,
   key: string,
+  sender?: Sender,
 ): Promise<SendResult | null> {
   const img = await fetchEmoji(cfg.assets, key);
   if (!img) return null;
@@ -614,7 +629,7 @@ async function deliverEmoji(
   const rel = replyRelOf(row);
   if (rel) content['m.relates_to'] = rel;
 
-  return deliverContent(cfg, content, row.txn);
+  return deliverContent(cfg, content, row.txn, sender?.token);
 }
 
 /**
@@ -636,6 +651,7 @@ export async function flushBridge(env: Env, limit = BATCH): Promise<{ sent: numb
     `SELECT o.id AS oid, o.op AS op, o.txn_id AS txn, o.tries AS tries,
             m.id AS mid, m.body AS body, m.kind AS kind, m.status AS status,
             m.account_id AS account_id, m.matrix_event_id AS ev, m.image_id AS image_id,
+            m.matrix_sender AS matrix_sender,
             q.matrix_event_id AS reply_ev,
             a.display_name AS nick, a.avatar_url AS avatar, a.email AS email
        FROM chat_outbox o
@@ -662,6 +678,7 @@ export async function flushBridge(env: Env, limit = BATCH): Promise<{ sent: numb
     account_id: number;
     ev: string | null;
     image_id: number | null;
+    matrix_sender: string | null;
     reply_ev: string | null;
     nick: string | null;
     avatar: string | null;
@@ -690,7 +707,9 @@ export async function flushBridge(env: Env, limit = BATCH): Promise<{ sent: numb
         .run();
       if (!changed(claimed)) continue;
 
-      const err = await redactOnMatrix(cfg, r.ev, r.txn);
+      // 撤回必须用当初发它的那个身份（访客用共用号，登录用户用他自己的号）
+      const redactToken = await tokenForSender(env, r.matrix_sender);
+      const err = await redactOnMatrix(cfg, r.ev, r.txn, redactToken);
       if (err === null) {
         await env.DB.prepare(`UPDATE chat_outbox SET status = 'done', last_error = NULL WHERE id = ?`)
           .bind(r.oid)
@@ -758,14 +777,20 @@ export async function flushBridge(env: Env, limit = BATCH): Promise<{ sent: numb
       replyEventId: r.reply_ev ?? undefined,
     };
 
+    /**
+     * 用谁的身份发：登录用户（已建号）用他自己的 token、不加协议头；
+     * 访客与还没建号的用户走共用 `@guest`、加协议头。取不到就退共用号，绝不丢消息。
+     */
+    const sender = await senderFor(env, r.account_id);
+
     let got: SendResult;
     if (r.kind === 'image') {
-      got = await deliverImage(env, cfg, row, r.image_id);
+      got = await deliverImage(env, cfg, row, r.image_id, sender);
     } else {
       // 整条就是一个表情 ⇒ 转成图；不是表情 / 找不到图就按普通文字发
       const key = ONLY_EMOJI.exec((r.body || '').trim());
-      const emoji = key ? await deliverEmoji(cfg, row, key[1]!) : null;
-      got = emoji ?? (await deliverToMatrix(cfg, row));
+      const emoji = key ? await deliverEmoji(cfg, row, key[1]!, sender) : null;
+      got = emoji ?? (await deliverToMatrix(cfg, row, sender));
     }
 
     // 「没什么可发的」（图被清了、库里没有 media 行）—— 删队列，别算失败
@@ -779,11 +804,9 @@ export async function flushBridge(env: Env, limit = BATCH): Promise<{ sent: numb
       await env.DB.batch([
         env.DB.prepare(`UPDATE chat_outbox SET status = 'done', last_error = NULL WHERE id = ?`).bind(r.oid),
         // matrix_event_id 是已读回执的钥匙：/sync 回来的 m.receipt 按 event id 指认
-        env.DB.prepare(`UPDATE chat_messages SET matrix_txn_id = ?, matrix_event_id = ? WHERE id = ?`).bind(
-          r.txn,
-          got.eventId ?? null,
-          r.mid,
-        ),
+        env.DB.prepare(
+          `UPDATE chat_messages SET matrix_txn_id = ?, matrix_event_id = ?, matrix_sender = ? WHERE id = ?`,
+        ).bind(r.txn, got.eventId ?? null, sender.userId, r.mid),
       ]);
       sent += 1;
       continue;
