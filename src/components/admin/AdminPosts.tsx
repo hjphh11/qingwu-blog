@@ -192,9 +192,12 @@ export default function AdminPosts() {
         method: 'POST',
         body: JSON.stringify({ slug: draft.slug, raw: build(draft) }),
       });
+      const wasDraft = draft.draft;
       setToast(
         r.building
-          ? '已保存，正在重新生成站点（约 40 秒）；预览：/blog/' + draft.slug + '/'
+          ? wasDraft
+            ? '已保存草稿（不生成页面）。要发布就把「草稿」取消再存一次。'
+            : '已保存并发布，正在重新生成（约 40 秒）；稍后打开 /blog/' + draft.slug + '/'
           : '已保存，但没能触发生成，稍后手动点一次「重新生成」',
       );
       setDraft(null);
@@ -242,8 +245,8 @@ export default function AdminPosts() {
           <div>
             <h1>文章</h1>
             <p>
-              保存会写进仓库的 <code>src/content/blog/</code> 并提交，然后重新生成站点。
-              <b>草稿不会出现在前台列表</b>，但可以直接开 <code>/blog/&lt;slug&gt;/</code> 预览。
+              保存会写进仓库的 <code>src/content/blog/</code> 并提交，然后重新生成站点（约 40 秒）。
+              <b>草稿不生成页面</b>——前台看不到，确认无误再取消草稿保存一次。
             </p>
           </div>
           <div className="q-admin-stat-actions">
