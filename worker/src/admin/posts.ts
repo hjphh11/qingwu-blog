@@ -14,6 +14,7 @@
 import type { Env } from '../types';
 import { json } from '../util';
 import type { Admin } from './auth';
+import { putPublicObject } from '../chat/media';
 
 const TIMEOUT_MS = 30_000;
 const SLUG = /^[a-z0-9][a-z0-9-]{0,79}$/;
@@ -116,4 +117,69 @@ export async function rebuildPosts(_request: Request, env: Env, _admin: Admin): 
   const r = await call(env, '/build', { method: 'POST', body: {} });
   if (!r.ok) return json({ ok: false, message: r.data.message ?? '没能触发生成' }, 502);
   return json({ ok: true, building: Boolean(r.data.building) });
+}
+
+
+/**
+ * POST /admin/posts/upload —— 文章配图上传到 R2，返回可直接写进 Markdown 的 URL。
+ *
+ * 为什么不在 sidecar 里传：sidecar 只碰文件系统与 git，不持有 R2 凭据；
+ * 而 Worker 本来就有（聊天媒体在用）。分工清楚，凭据也只散在一处。
+ *
+ * 限制：只收 `image/*`、单张 ≤ 8MB。key 走 `blog/<yyyymm>/<随机>.<ext>`，
+ * 和聊天图（`chat/`）前缀分开 —— 同一只桶，互不干扰。
+ */
+export async function uploadPostImage(request: Request, env: Env, admin: Admin): Promise<Response> {
+  let form: FormData | null = null;
+  try {
+    form = await request.formData();
+  } catch {
+    return json({ ok: false, message: '请求格式不对（需要 multipart/form-data）' }, 400);
+  }
+  const file = form.get('file');
+  if (!(file instanceof File)) return json({ ok: false, message: '没有收到文件' }, 400);
+  if (!file.type.startsWith('image/')) return json({ ok: false, message: '只收图片' }, 400);
+  if (file.size > 8 * 1024 * 1024) return json({ ok: false, message: '图片不能超过 8MB' }, 413);
+
+  const ext =
+    { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'image/avif': 'avif' }[
+      file.type
+    ] ?? 'bin';
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const d = new Date();
+  const ym = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}`;
+  const rand = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const key = `blog/${ym}/${rand}.${ext}`;
+
+  const url = await putPublicObject(env, key, bytes, file.type);
+  if (!url) {
+    return json({ ok: false, message: 'R2 没配好或上传失败，可以先把图放到 /public 再填路径' }, 502);
+  }
+  console.log(`[admin] 文章配图 ${key}（${Math.round(file.size / 1024)}KB，by ${admin.username}）`);
+  return json({ ok: true, url, key, name: file.name });
+}
+
+
+/** GET /admin/categories —— 分类表（读 src/data/categories.json） */
+export async function getCategories(_request: Request, env: Env, _admin: Admin): Promise<Response> {
+  const r = await call(env, '/categories');
+  if (!r.ok) return json({ ok: false, message: r.data.message ?? '读取失败' }, 502);
+  return json({ ok: true, data: r.data.data ?? { categories: [] } });
+}
+
+/** POST /admin/categories {categories:[...]} —— 写回分类表 + 重建 */
+export async function saveCategories(request: Request, env: Env, admin: Admin): Promise<Response> {
+  let body: { categories?: unknown };
+  try {
+    body = (await request.json()) as typeof body;
+  } catch {
+    return json({ ok: false, message: '请求格式不对' }, 400);
+  }
+  const cats = body.categories;
+  if (!Array.isArray(cats) || cats.length === 0) return json({ ok: false, message: '分类表不能为空' }, 400);
+
+  const r = await call(env, '/categories', { method: 'POST', body: { categories: cats } });
+  if (!r.ok) return json({ ok: false, message: r.data.message ?? '保存失败' }, r.status === 400 ? 400 : 502);
+  console.log(`[admin] 分类表更新为 ${r.data.count} 条（by ${admin.username}）`);
+  return json({ ok: true, count: r.data.count, building: Boolean(r.data.building) });
 }

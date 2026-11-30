@@ -26,7 +26,16 @@ import {
   setChatBridge,
   setChatReportStatus,
 } from './chat';
-import { deletePost, getPostItem, getPostList, rebuildPosts, savePost } from './posts';
+import {
+  deletePost,
+  getCategories,
+  getPostItem,
+  getPostList,
+  rebuildPosts,
+  saveCategories,
+  savePost,
+  uploadPostImage,
+} from './posts';
 import { getStats } from './stats';
 import { getStatus, postStatusPing, getAutoReplyLog } from './status';
 import {
@@ -141,6 +150,15 @@ export async function handleAdmin(request: Request, env: Env, path: string): Pro
   }
   if (path === '/admin/posts/delete' && m === 'POST') {
     return requireAdmin(request, env, (admin) => deletePost(request, env, admin));
+  }
+  if (path === '/admin/categories' && m === 'GET') {
+    return requireAdmin(request, env, (admin) => getCategories(request, env, admin));
+  }
+  if (path === '/admin/categories' && m === 'POST') {
+    return requireAdmin(request, env, (admin) => saveCategories(request, env, admin));
+  }
+  if (path === '/admin/posts/upload' && m === 'POST') {
+    return requireAdmin(request, env, (admin) => uploadPostImage(request, env, admin));
   }
   if (path === '/admin/posts/build' && m === 'POST') {
     return requireAdmin(request, env, (admin) => rebuildPosts(request, env, admin));

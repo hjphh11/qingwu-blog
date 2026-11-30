@@ -1,0 +1,57 @@
+---
+/*
+ * /drafts/<slug> —— 草稿预览
+ *
+ * 正式文章页（`blog/[slug].astro`）的 getStaticPaths 把 `draft: true` 全过滤掉了，
+ * 所以写的时候看不见效果。这里反过来：**只**渲染草稿，并让 Layout 打 noindex。
+ *
+ * 为什么不做成「需要登录才能看」：整站是静态产物，页面一生成就是公开 HTML。
+ * 能做的只有三件事，都已经做了：不进 sitemap、加 noindex、地址不对外链接。
+ * 真要保密就不该用草稿状态 —— 直接别保存。
+ */
+import Layout from '../../layouts/Layout.astro';
+import { getCollection, render } from 'astro:content';
+import { categoryLabel } from '../../data/categories';
+
+export async function getStaticPaths() {
+  const posts = (await getCollection('blog')).filter((p) => p.data.draft);
+  return posts.map((post) => ({ params: { slug: post.id }, props: { post } }));
+}
+
+const { post } = Astro.props;
+const { Content } = await render(post);
+const catLabel = categoryLabel(post.data.category);
+---
+
+<Layout title={`[草稿] ${post.data.title} · 清吾`} description="草稿预览，未发布。" noindex>
+  <div class="page-shell">
+    <article class="mx-auto max-w-[63rem] py-10">
+      <p class="q-draft-note">
+        草稿预览 · 未发布 · 不会出现在博客列表里。发布请回后台取消「草稿」再保存。
+      </p>
+      <h1 class="mt-3 text-3xl font-semibold text-ink">{post.data.title}</h1>
+      <p class="mt-2 text-sm text-muted">
+        {post.data.pubDate.toISOString().slice(0, 10)} · {catLabel}
+        {post.data.description ? ` · ${post.data.description}` : ''}
+      </p>
+      <hr class="my-8 border-line" />
+      <div class="prose">
+        <Content />
+      </div>
+      <p class="mt-10 text-sm">
+        <a class="text-crimson" href="/admin/posts">← 回后台继续改</a>
+      </p>
+    </article>
+  </div>
+</Layout>
+
+<style>
+  .q-draft-note {
+    display: inline-block;
+    padding: 0.25rem 0.7rem;
+    font-size: 0.78rem;
+    color: #8a5a1f;
+    background: rgba(196, 138, 47, 0.14);
+    border-radius: 0.5rem;
+  }
+</style>

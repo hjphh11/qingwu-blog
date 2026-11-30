@@ -37,6 +37,13 @@ interface Props {
    * 里导航读不到，两者会错开一截。
    */
   bodyClass?: string;
+  /**
+   * 让搜索引擎别收这一页。
+   *
+   * 目前只有 `/drafts/<slug>/` 用：草稿预览页是真实 HTML，地址猜得到就能打开，
+   * 所以除了不进 sitemap（astro.config 里过滤），还得在 head 里明确 noindex。
+   */
+  noindex?: boolean;
 }
 
 const {
@@ -45,6 +52,7 @@ const {
   image = SITE.ogImage,
   bare = false,
   bodyClass = '',
+  noindex = false,
 } = Astro.props;
 const pathname = Astro.url.pathname;
 const url = SITE.url.replace(/\/$/, '') + pathname;
@@ -60,6 +68,7 @@ const hitEndpoint = `${WORKER_BASE}/hit`;
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="generator" content={Astro.generator} />
+    {noindex && <meta name="robots" content="noindex, nofollow" />}
     <link rel="icon" type="image/png" href="/images/emis/avatar.png" />
     <link rel="apple-touch-icon" href="/images/emis/avatar.png" />
     <meta name="q-hit-endpoint" content={hitEndpoint} />

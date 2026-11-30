@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AdminTop from './AdminTop';
 import categories from '../../data/categories.json';
 
@@ -43,8 +43,16 @@ interface Draft {
   existing: boolean;
 }
 
-const CATS: { id: string; label: string }[] = (categories as { categories: { id: string; label: string }[] })
-  .categories;
+interface Cat {
+  id: string;
+  label: string;
+  order: number;
+  icon?: string;
+}
+
+const CATS: Cat[] = (categories as { categories: Cat[] }).categories;
+/** 分类图标只认这几个（`src/lib/categoryIcons.ts` 里的映射），多了会静默退回默认图标 */
+const ICONS = ['sparkles', 'flower', 'book', 'music', 'laptop'];
 
 function todayISO(): string {
   const d = new Date();
@@ -144,6 +152,83 @@ export default function AdminPosts() {
   const [toast, setToast] = useState('');
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
+  const bodyRef = useRef<HTMLTextAreaElement | null>(null);
+
+  /* —— 分类表 —— */
+  const [catList, setCatList] = useState<Cat[]>(CATS);
+  const [catOpen, setCatOpen] = useState(false);
+  const [catDirty, setCatDirty] = useState(false);
+
+  const loadCats = useCallback(async () => {
+    try {
+      const d = await api<{ data: { categories: Cat[] } }>('/admin/categories');
+      setCatList(d.data.categories ?? []);
+      setCatDirty(false);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : '分类表读取失败');
+    }
+  }, []);
+
+  const saveCats = async () => {
+    setBusy(true);
+    setErr('');
+    try {
+      await api('/admin/categories', {
+        method: 'POST',
+        body: JSON.stringify({ categories: catList.map((c, i) => ({ ...c, order: Number(c.order) || i + 1 })) }),
+      });
+      setToast('分类表已保存，正在重新生成');
+      setCatDirty(false);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : '分类保存失败');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** 在光标处插入一段 Markdown（图片、链接都走它） */
+  const insertAtCursor = (text: string) => {
+    const d = draft;
+    if (!d) return;
+    const el = bodyRef.current;
+    const pos = el?.selectionStart ?? d.body.length;
+    const end = el?.selectionEnd ?? pos;
+    const next = d.body.slice(0, pos) + text + d.body.slice(end);
+    setDraft({ ...d, body: next });
+    requestAnimationFrame(() => {
+      if (!el) return;
+      el.focus();
+      el.selectionStart = el.selectionEnd = pos + text.length;
+    });
+  };
+
+  /** 图片上传到 R2，插入 `![名](url)` */
+  const uploadImage = async (file: File) => {
+    setBusy(true);
+    setErr('');
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const r = await fetch(`${API}/admin/posts/upload`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        body: fd,
+      });
+      if (r.status === 401) {
+        window.location.replace('/admin/');
+        return;
+      }
+      const d = (await r.json().catch(() => ({}))) as { ok?: boolean; url?: string; message?: string };
+      if (!r.ok || !d.ok || !d.url) throw new Error(d.message || '上传失败');
+      const name = file.name.replace(/\.[^.]+$/, '') || '图片';
+      insertAtCursor(`\n![${name}](${d.url})\n`);
+      setToast('图片已上传并插入：' + d.url);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : '上传失败');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -366,10 +451,40 @@ export default function AdminPosts() {
                   <span>Markdown。图片用 <code>![说明](/images/x.webp)</code>。</span>
                 </div>
                 <div className="q-admin-setting__ctrl">
+                  <div className="q-post-tools">
+                    <label className="q-admin-btn q-admin-btn--ghost q-admin-btn--sm q-post-upload">
+                      上传图片
+                      <input
+                        type="file"
+                        accept="image/*"
+                        hidden
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) void uploadImage(f);
+                          e.currentTarget.value = '';
+                        }}
+                      />
+                    </label>
+                    <span>也可以直接把图粘到正文里，会传上去并插入 Markdown。</span>
+                  </div>
                   <textarea
+                    ref={bodyRef}
                     className="q-post-body"
                     value={draft.body}
                     onChange={(e) => setDraft({ ...draft, body: e.target.value })}
+                    onPaste={(e) => {
+                      const items = e.clipboardData?.items;
+                      if (!items) return;
+                      for (const it of items) {
+                        if (it.kind !== 'file') continue;
+                        const f = it.getAsFile();
+                        if (f && f.type.startsWith('image/')) {
+                          e.preventDefault();
+                          void uploadImage(f);
+                          return;
+                        }
+                      }
+                    }}
                     spellCheck={false}
                   />
                 </div>
@@ -383,9 +498,132 @@ export default function AdminPosts() {
               <button className="q-admin-btn q-admin-btn--ghost q-admin-btn--sm" type="button" onClick={() => setDraft(null)} disabled={busy}>
                 取消
               </button>
+              {draft.existing && draft.draft ? (
+                <a
+                  className="q-admin-btn q-admin-btn--ghost q-admin-btn--sm"
+                  href={`/drafts/${draft.slug}/`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  预览草稿
+                </a>
+              ) : null}
             </p>
           </section>
         ) : (
+          <>
+          <section className="q-admin-panel q-admin-stat">
+            <header className="q-admin-stat__head">
+              <div>
+                <h2>分类</h2>
+                <p>前台筛选按钮与文章的分类校验都读这张表；改完保存会重新生成。</p>
+              </div>
+              <div className="q-admin-stat-actions">
+                <button
+                  className="q-admin-btn q-admin-btn--ghost q-admin-btn--sm"
+                  type="button"
+                  onClick={() => {
+                    setCatOpen((v) => !v);
+                    if (!catOpen) void loadCats();
+                  }}
+                >
+                  {catOpen ? '收起' : '管理分类'}
+                </button>
+              </div>
+            </header>
+
+            {catOpen ? (
+              <div className="q-cat-list">
+                {catList.map((c, i) => (
+                  <div className="q-cat-row" key={c.id}>
+                    <code>{c.id}</code>
+                    <input
+                      aria-label="显示名"
+                      value={c.label}
+                      onChange={(e) => {
+                        const next = [...catList];
+                        next[i] = { ...c, label: e.target.value };
+                        setCatList(next);
+                        setCatDirty(true);
+                      }}
+                    />
+                    <input
+                      aria-label="排序"
+                      type="number"
+                      className="q-cat-order"
+                      value={c.order}
+                      onChange={(e) => {
+                        const next = [...catList];
+                        next[i] = { ...c, order: Number(e.target.value) };
+                        setCatList(next);
+                        setCatDirty(true);
+                      }}
+                    />
+                    <select
+                      aria-label="图标"
+                      value={c.icon ?? ''}
+                      onChange={(e) => {
+                        const next = [...catList];
+                        next[i] = { ...c, icon: e.target.value };
+                        setCatList(next);
+                        setCatDirty(true);
+                      }}
+                    >
+                      <option value="">默认</option>
+                      {ICONS.map((ic) => (
+                        <option key={ic} value={ic}>
+                          {ic}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      className="q-admin-btn q-admin-btn--ghost q-admin-btn--sm"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        if (!window.confirm(`删掉分类「${c.label}」？已有文章用到它的话会构建失败，先改完再删。`)) return;
+                        setCatList(catList.filter((x) => x.id !== c.id));
+                        setCatDirty(true);
+                      }}
+                    >
+                      删除
+                    </button>
+                  </div>
+                ))}
+
+                <div className="q-cat-row q-cat-row--new">
+                  <input
+                    aria-label="新分类 id"
+                    placeholder="id（a-z0-9-）"
+                    onKeyDown={(e) => {
+                      if (e.key !== 'Enter') return;
+                      const id = e.currentTarget.value.trim().toLowerCase();
+                      const label = e.currentTarget.nextElementSibling as HTMLInputElement | null;
+                      const name = label?.value.trim() ?? '';
+                      if (!/^[a-z0-9-]+$/.test(id) || !name) return;
+                      if (catList.some((c) => c.id === id)) return;
+                      setCatList([...catList, { id, label: name, order: catList.length + 1, icon: 'sparkles' }]);
+                      setCatDirty(true);
+                      e.currentTarget.value = '';
+                      if (label) label.value = '';
+                    }}
+                  />
+                  <input aria-label="新分类显示名" placeholder="显示名（回车添加）" />
+                  <span className="q-cat-hint">输入 id 和显示名，按回车添加</span>
+                </div>
+
+                <div className="q-cat-save">
+                  <button className="q-admin-btn q-admin-btn--sm" type="button" disabled={busy || !catDirty} onClick={() => void saveCats()}>
+                    保存分类表
+                  </button>
+                  <button className="q-admin-btn q-admin-btn--ghost q-admin-btn--sm" type="button" disabled={busy} onClick={() => void loadCats()}>
+                    重新读取
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </section>
+
           <section className="q-admin-panel q-admin-stat">
             <header className="q-admin-stat__head">
               <div>
@@ -423,6 +661,7 @@ export default function AdminPosts() {
               {!loading && list.length === 0 ? <li className="q-post-list__empty">还没有文章。</li> : null}
             </ul>
           </section>
+          </>
         )}
       </main>
     </>

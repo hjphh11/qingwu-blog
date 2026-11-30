@@ -185,6 +185,23 @@ interface R2Cfg {
   publicBase: string;
 }
 
+/**
+ * 往 R2 放一个公共对象（后台文章配图用）。
+ *
+ * 和聊天媒体走同一套签名，区别只是 key 前缀：聊天是 `chat/`、文章配图是 `blog/`。
+ * 公共域 `img.qingwu.ink` 只挂在 uploads 桶上 —— 别把备份桶的凭据拿来用（会 PUT 成功但 404）。
+ */
+export async function putPublicObject(
+  env: Env,
+  key: string,
+  bytes: Uint8Array,
+  contentType: string,
+): Promise<string | null> {
+  const cfg = r2Of(env);
+  if (!cfg) return null;
+  return putToR2(cfg, key, bytes, contentType);
+}
+
 /** 三个凭据齐了才算能用 R2 */
 function r2Of(env: Env): R2Cfg | null {
   const account = String(env.R2_ACCOUNT_ID ?? '').trim();

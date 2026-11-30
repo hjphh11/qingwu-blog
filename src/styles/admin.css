@@ -3780,3 +3780,70 @@ html.q-route-done .q-admin-route i {
   color: var(--color-subtle);
   font-size: 13px;
 }
+
+/* 正文上方的工具条（上传图片 / 粘贴提示） */
+.q-post-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--color-subtle);
+}
+.q-post-upload {
+  cursor: pointer;
+}
+
+/* 分类表：一行一个，id 固定、名字可改、顺序可调 */
+.q-cat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.q-cat-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.q-cat-row code {
+  min-width: 74px;
+  font-size: 12px;
+  color: var(--color-muted);
+}
+.q-cat-row input,
+.q-cat-row select {
+  padding: 7px 10px;
+  font-family: var(--font-body);
+  font-size: 13px;
+  color: var(--color-ink);
+  background: var(--qa-field);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  outline: none;
+}
+.q-cat-row input:focus,
+.q-cat-row select:focus {
+  background: var(--qa-field-focus);
+  border-color: var(--qa-line-strong);
+}
+.q-cat-order {
+  width: 74px;
+}
+.q-cat-row--new {
+  padding-top: 10px;
+  border-top: 1px dashed var(--qa-line);
+}
+.q-cat-row--new input {
+  flex: 0 1 180px;
+}
+.q-cat-hint {
+  font-size: 12px;
+  color: var(--color-subtle);
+}
+.q-cat-save {
+  display: flex;
+  gap: 8px;
+  padding-top: 4px;
+}
