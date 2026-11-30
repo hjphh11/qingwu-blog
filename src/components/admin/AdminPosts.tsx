@@ -92,6 +92,13 @@ function parse(raw: string, slug: string): Draft {
   const d = blank();
   d.slug = slug;
   d.existing = true;
+  /**
+   * 老文章的文件里往往**没有** `draft:` 这一行（schema 的默认值是 `false`）。
+   * `blank()` 给新文章的默认值是 `true`，不带这一步就会把「没写 draft」当成草稿 ——
+   * 打开时按钮指向 `/drafts/`（那里没页面，404），更糟的是**存一次就把正式文章下架了**。
+   * 2026-11-30 站长点「预览草稿」得到 404，根因就是这个。
+   */
+  d.draft = false;
   if (!raw.startsWith('---')) {
     d.body = raw;
     return d;
