@@ -41,6 +41,14 @@ interface Draft {
   body: string;
   /** true = 已有文件（改 slug 会变成「另存为新文章」，提示一下） */
   existing: boolean;
+  /**
+   * **磁盘上**真实的草稿状态（打开时读到的 `draft:` 值）。
+   *
+   * 和 `draft` 的区别：`draft` 是勾选框的实时值，改了没保存就还不算数。
+   * 「预览草稿」必须看这一个 —— 否则刚把一篇正式文章勾上草稿、还没保存，
+   * 按钮就把人送到 `/drafts/<slug>/`，那里根本没有页面（2026-11-30 站长踩到 404）。
+   */
+  savedDraft: boolean;
 }
 
 interface Cat {
@@ -75,6 +83,7 @@ function blank(): Draft {
     pinOrder: '',
     body: '',
     existing: false,
+    savedDraft: false,
   };
 }
 
@@ -111,6 +120,7 @@ function parse(raw: string, slug: string): Draft {
       default: break;
     }
   }
+  d.savedDraft = d.draft;
   return d;
 }
 
@@ -281,11 +291,12 @@ export default function AdminPosts() {
       setToast(
         r.building
           ? wasDraft
-            ? '已保存草稿（不生成页面）。要发布就把「草稿」取消再存一次。'
-            : '已保存并发布，正在重新生成（约 40 秒）；稍后打开 /blog/' + draft.slug + '/'
+            ? '已保存草稿。约 40 秒后可点「预览草稿」看效果；要发布就取消「草稿」再存一次。'
+            : '已保存并发布，正在重新生成（约 40 秒）；之后可点「看正式页」。'
           : '已保存，但没能触发生成，稍后手动点一次「重新生成」',
       );
-      setDraft(null);
+      // 不关编辑器：保存完最常做的是「预览」，关了还得再点开
+      setDraft({ ...draft, existing: true, savedDraft: draft.draft });
       await load();
     } catch (e) {
       setErr(e instanceof Error ? e.message : '保存失败');
@@ -498,15 +509,21 @@ export default function AdminPosts() {
               <button className="q-admin-btn q-admin-btn--ghost q-admin-btn--sm" type="button" onClick={() => setDraft(null)} disabled={busy}>
                 取消
               </button>
-              {draft.existing && draft.draft ? (
-                <a
-                  className="q-admin-btn q-admin-btn--ghost q-admin-btn--sm"
-                  href={`/drafts/${draft.slug}/`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  预览草稿
-                </a>
+              {draft.existing ? (
+                <>
+                  <a
+                    className="q-admin-btn q-admin-btn--ghost q-admin-btn--sm"
+                    href={draft.savedDraft ? `/drafts/${draft.slug}/` : `/blog/${draft.slug}/`}
+                    target="_blank"
+                    rel="noreferrer"
+                    title="刚保存的话要等构建完（约 40 秒）"
+                  >
+                    {draft.savedDraft ? '预览草稿' : '看正式页'}
+                  </a>
+                  {draft.savedDraft !== draft.draft ? (
+                    <span className="q-post-hint">草稿开关改了，保存后才生效</span>
+                  ) : null}
+                </>
               ) : null}
             </p>
           </section>

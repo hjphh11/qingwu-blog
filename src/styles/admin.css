@@ -3878,3 +3878,10 @@ html.q-route-done .q-admin-route i {
 .q-admin-main--compact .q-admin-head {
   margin-bottom: 10px;
 }
+
+/* 按钮组边上的小字提示（例如「草稿开关改了，保存后才生效」） */
+.q-post-hint {
+  align-self: center;
+  font-size: 12px;
+  color: var(--color-subtle);
+}
