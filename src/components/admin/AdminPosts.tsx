@@ -325,7 +325,7 @@ export default function AdminPosts() {
   return (
     <>
       <AdminTop active="posts" />
-      <main className="q-admin-main">
+      <main className={`q-admin-main${draft ? ' q-admin-main--compact' : ''}`}>
         <div className="q-admin-head">
           <div>
             <h1>文章</h1>

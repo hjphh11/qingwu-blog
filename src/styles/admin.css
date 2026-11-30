@@ -3864,3 +3864,17 @@ html.q-route-done .q-admin-route i {
   gap: 8px;
   padding-top: 4px;
 }
+
+/*
+ * 编辑文章时把页头压薄：写的时候「标题区」不该跟编辑区抢高度
+ * （2026-11-30 站长反馈：写的地方一小块、标题占一大块）。
+ */
+.q-admin-main--compact .q-admin-head h1 {
+  font-size: 20px;
+}
+.q-admin-main--compact .q-admin-head p {
+  display: none;
+}
+.q-admin-main--compact .q-admin-head {
+  margin-bottom: 10px;
+}
