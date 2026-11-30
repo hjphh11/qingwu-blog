@@ -164,6 +164,16 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
 
 export default function AdminPosts() {
   const [list, setList] = useState<PostRow[]>([]);
+  /**
+   * 「刚保存、还在生成」的预览地址。
+   *
+   * 保存只是把文件写进仓库，真正有页面要等 `qingwu-build` 跑完（40 秒上下）。
+   * 这段窗口里点「预览草稿」必然是 404 —— 站长因此连踩两次（2026-11-30）。
+   * 所以保存后不立刻给链接，而是**轮询目标地址**，200 了才把按钮点亮。
+   */
+  const [pending, setPending] = useState<{ target: string; since: number } | null>(null);
+  /** 只为了让「正在生成… Ns」的秒数往前走 */
+  const [now, setNow] = useState(() => Date.now());
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
   const [toast, setToast] = useState('');
@@ -264,6 +274,41 @@ export default function AdminPosts() {
     void load();
   }, [load]);
 
+  /** 生成中：每 3 秒戳一次目标地址，成 200 就收起提示（最多等 3 分钟） */
+  useEffect(() => {
+    if (!pending) return;
+    let stop = false;
+    const id = window.setInterval(() => {
+      if (stop) return;
+      void (async () => {
+        try {
+          const r = await fetch(pending.target, { cache: 'no-store', credentials: 'omit' });
+          if (r.ok) {
+            stop = true;
+            window.clearInterval(id);
+            setPending(null);
+            setToast('生成好了，可以点『' + (pending.target.startsWith('/drafts') ? '预览草稿' : '看正式页') + '』了');
+            return;
+          }
+        } catch {
+          /* 网络抖一下不算失败，继续等 */
+        }
+        if (Date.now() - pending.since > 180_000) {
+          stop = true;
+          window.clearInterval(id);
+          setPending(null);
+          setErr('生成好像卡住了（等了 3 分钟还没出页面），去「运行状态」看一眼构建服务。');
+          return;
+        }
+        setNow(Date.now()); // 让「正在生成… Ns」的数字动起来
+      })();
+    }, 3000);
+    return () => {
+      stop = true;
+      window.clearInterval(id);
+    };
+  }, [pending]);
+
   const open = async (slug: string) => {
     setBusy(true);
     setErr('');
@@ -298,12 +343,18 @@ export default function AdminPosts() {
       setToast(
         r.building
           ? wasDraft
-            ? '已保存草稿。约 40 秒后可点「预览草稿」看效果；要发布就取消「草稿」再存一次。'
-            : '已保存并发布，正在重新生成（约 40 秒）；之后可点「看正式页」。'
+            ? '已保存草稿，正在生成。出页面后「预览草稿」会自动亮起来；要发布就取消「草稿」再存一次。'
+            : '已保存并发布，正在生成。出页面后「看正式页」会自动亮起来。'
           : '已保存，但没能触发生成，稍后手动点一次「重新生成」',
       );
       // 不关编辑器：保存完最常做的是「预览」，关了还得再点开
       setDraft({ ...draft, existing: true, savedDraft: draft.draft });
+      if (r.building) {
+        setPending({
+          target: draft.draft ? `/drafts/${draft.slug}/` : `/blog/${draft.slug}/`,
+          since: Date.now(),
+        });
+      }
       await load();
     } catch (e) {
       setErr(e instanceof Error ? e.message : '保存失败');
@@ -517,20 +568,34 @@ export default function AdminPosts() {
                 取消
               </button>
               {draft.existing ? (
-                <>
-                  <a
-                    className="q-admin-btn q-admin-btn--ghost q-admin-btn--sm"
-                    href={draft.savedDraft ? `/drafts/${draft.slug}/` : `/blog/${draft.slug}/`}
-                    target="_blank"
-                    rel="noreferrer"
-                    title="刚保存的话要等构建完（约 40 秒）"
-                  >
-                    {draft.savedDraft ? '预览草稿' : '看正式页'}
-                  </a>
-                  {draft.savedDraft !== draft.draft ? (
-                    <span className="q-post-hint">草稿开关改了，保存后才生效</span>
-                  ) : null}
-                </>
+                (() => {
+                  const target = draft.savedDraft ? `/drafts/${draft.slug}/` : `/blog/${draft.slug}/`;
+                  // 目标地址变了就不再等旧的（例如刚改过草稿开关）
+                  const waiting = pending && pending.target === target ? pending : null;
+                  const secs = waiting ? Math.max(0, Math.round((now - waiting.since) / 1000)) : 0;
+                  if (waiting) {
+                    return (
+                      <span className="q-admin-btn q-admin-btn--ghost q-admin-btn--sm is-disabled" aria-disabled="true">
+                        正在生成… {secs}s
+                      </span>
+                    );
+                  }
+                  return (
+                    <>
+                      <a
+                        className="q-admin-btn q-admin-btn--ghost q-admin-btn--sm"
+                        href={target}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {draft.savedDraft ? '预览草稿' : '看正式页'}
+                      </a>
+                      {draft.savedDraft !== draft.draft ? (
+                        <span className="q-post-hint">草稿开关改了，保存后才生效</span>
+                      ) : null}
+                    </>
+                  );
+                })()
               ) : null}
             </p>
           </section>
