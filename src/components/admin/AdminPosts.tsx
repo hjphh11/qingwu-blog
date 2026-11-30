@@ -350,9 +350,11 @@ export default function AdminPosts() {
       // 不关编辑器：保存完最常做的是「预览」，关了还得再点开
       setDraft({ ...draft, existing: true, savedDraft: draft.draft });
       if (r.building) {
+        const since = Date.now();
+        setNow(since); // 立刻对齐，别让「正在生成… 0s」卡住三秒才动
         setPending({
           target: draft.draft ? `/drafts/${draft.slug}/` : `/blog/${draft.slug}/`,
-          since: Date.now(),
+          since,
         });
       }
       await load();
