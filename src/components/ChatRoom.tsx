@@ -377,8 +377,15 @@ export default function ChatRoom() {
    */
   const [setupOpen, setSetupOpen] = useState(false);
   const [setupSkip, setSetupSkip] = useState(false);
+  /**
+   * 站长（`role='admin'`）要排除：管理员凭据只走后台（`POST /auth/password` 对 admin 直接 403
+   * `admin_account`），弹出来他也存不了 —— 那就是个死按钮。
+   */
   const setupAccount =
-    account && 'username' in account && (account.usernameProvisional || !account.hasPassword)
+    account &&
+    'username' in account &&
+    account.role !== 'admin' &&
+    (account.usernameProvisional || !account.hasPassword)
       ? account
       : null;
   useEffect(() => {

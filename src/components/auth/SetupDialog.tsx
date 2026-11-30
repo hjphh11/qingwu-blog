@@ -63,7 +63,14 @@ export default function SetupDialog({
     try {
       if (needUsername) {
         const r = await authPost<{ account: SessionAccount }>('username/confirm', { username });
-        if (!r.ok) return setErr(r.message);
+        if (!r.ok) {
+          // 管理员凭据只能在后台改；万一规则变了走到这儿，也别让人对着一个死按钮发呆
+          if ((r as { reason?: string }).reason === 'admin_account') {
+            onLater();
+            return;
+          }
+          return setErr(r.message);
+        }
         if (r.account) latest = r.account;
       }
       if (needPassword) {
