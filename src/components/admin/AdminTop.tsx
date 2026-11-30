@@ -63,6 +63,13 @@ const ICONS = {
       <path d="M14 2v4M8 10v4M16 18v4" />
     </>
   ),
+  /* 纸 + 折角 + 两行字：文章。别用笔 —— 22px 下一支笔更像一根斜线 */
+  post: (
+    <>
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" />
+      <path d="M14 3v5h5M8.5 13h7M8.5 17h4" />
+    </>
+  ),
   logout: (
     <>
       <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
@@ -90,6 +97,7 @@ function Icon({ name }: { name: keyof typeof ICONS }) {
 const NAV = [
   { key: 'comments', label: '评论收件箱', href: '/admin/console', icon: 'comments' },
   { key: 'review', label: '评论审核', href: '/admin/review', icon: 'shield' },
+  { key: 'posts', label: '文章', href: '/admin/posts', icon: 'post' },
   { key: 'friends', label: '友链审核', href: '/admin/friends', icon: 'friends' },
   { key: 'chat', label: '长亭', href: '/admin/chat', icon: 'chat' },
   { key: 'stats', label: '统计', href: '/admin/stats', icon: 'chart' },

@@ -1,0 +1,14 @@
+---
+/*
+ * /admin/posts —— 文章管理
+ *
+ * 和别的后台页一样是静态壳：真正的门在接口（/api/admin/*），页面本身不含数据。
+ * 保存会写 `src/content/blog/*.md` 并触发重新构建 —— 见 worker/src/admin/posts.ts 的注释。
+ */
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import AdminPosts from '../../components/admin/AdminPosts.tsx';
+---
+
+<AdminLayout title="文章">
+  <AdminPosts client:load />
+</AdminLayout>

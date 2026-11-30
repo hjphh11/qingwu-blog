@@ -26,6 +26,7 @@ import {
   setChatBridge,
   setChatReportStatus,
 } from './chat';
+import { deletePost, getPostItem, getPostList, rebuildPosts, savePost } from './posts';
 import { getStats } from './stats';
 import { getStatus, postStatusPing, getAutoReplyLog } from './status';
 import {
@@ -126,6 +127,23 @@ export async function handleAdmin(request: Request, env: Env, path: string): Pro
 
   if (path === '/admin/chat/messages' && m === 'GET') {
     return requireAdmin(request, env, (admin) => getChatMessages(request, env, admin));
+  }
+
+  // —— 文章：清单 / 单篇 / 保存 / 删除 / 重建（真正落盘在本机 sidecar）——
+  if (path === '/admin/posts' && m === 'GET') {
+    return requireAdmin(request, env, (admin) => getPostList(request, env, admin));
+  }
+  if (path === '/admin/posts/item' && m === 'GET') {
+    return requireAdmin(request, env, (admin) => getPostItem(request, env, admin));
+  }
+  if (path === '/admin/posts/save' && m === 'POST') {
+    return requireAdmin(request, env, (admin) => savePost(request, env, admin));
+  }
+  if (path === '/admin/posts/delete' && m === 'POST') {
+    return requireAdmin(request, env, (admin) => deletePost(request, env, admin));
+  }
+  if (path === '/admin/posts/build' && m === 'POST') {
+    return requireAdmin(request, env, (admin) => rebuildPosts(request, env, admin));
   }
 
   // 临时断联：暂停 / 恢复与大厅的双向同步（暂停期间的消息不补发）

@@ -262,6 +262,10 @@ export interface Env {
    */
   INTERNAL_ORIGIN?: string;
 
+  /** 文章编辑器 sidecar（本机回环，写文件 + 触发构建） */
+  ADMIN_EDITOR_URL?: string;
+  ADMIN_EDITOR_TOKEN?: string;
+
   /** 互联站点名册地址（默认吃 federated-chat 的 members.json，本地想试别的可覆盖） */
   ROSTER_URL?: string;
 
