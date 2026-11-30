@@ -3656,10 +3656,27 @@ html.q-route-done .q-admin-route i {
 /* ───────── 文章管理（/admin/posts） ─────────
    复用后台的卡片与设置行，这里是输入区与清单的排版。
    所有输入都跟着 --qa-field 走，别另外引一套色值。 */
+/*
+ * 文章编辑器里的行**不是**「左边一句说明、右边一个小控件」——
+ * `.q-admin-setting` 默认是 flex 行 + `__ctrl { flex: none }`，直接套上去会把
+ * 整个编辑区挤成右侧一条缝（2026-11-30 站长截图反馈）。所以给一个 block 修饰：
+ * 说明在上、控件占满整行。
+ */
+.q-admin-setting--block {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+.q-admin-setting--block .q-admin-setting__ctrl {
+  flex: 1 1 auto;
+  display: block;
+  width: 100%;
+}
+
 .q-post-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
 }
 .q-post-grid label,
 .q-post-flags label {
@@ -3692,7 +3709,7 @@ html.q-route-done .q-admin-route i {
   border-color: var(--qa-line-strong);
 }
 .q-post-body {
-  min-height: 46vh;
+  min-height: 56vh;
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   line-height: 1.7;
   resize: vertical;

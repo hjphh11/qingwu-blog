@@ -357,7 +357,7 @@ export default function AdminPosts() {
             </header>
 
             <div className="q-admin-settings">
-              <div className="q-admin-setting">
+              <div className="q-admin-setting q-admin-setting--block">
                 <div className="q-admin-setting__label">
                   <b>标题与地址</b>
                   <span>slug 就是 URL 里的那段，发布后别再改（会变成新文章、旧链接失效）。</span>
@@ -402,7 +402,7 @@ export default function AdminPosts() {
                 </div>
               </div>
 
-              <div className="q-admin-setting">
+              <div className="q-admin-setting q-admin-setting--block">
                 <div className="q-admin-setting__label">
                   <b>摘要</b>
                   <span>列表页和分享卡片用这一句。</span>
@@ -417,7 +417,7 @@ export default function AdminPosts() {
                 </div>
               </div>
 
-              <div className="q-admin-setting">
+              <div className="q-admin-setting q-admin-setting--block">
                 <div className="q-admin-setting__label">
                   <b>状态</b>
                   <span>草稿不进列表；置顶排在最前，pinOrder 越小越靠前。</span>
@@ -445,7 +445,7 @@ export default function AdminPosts() {
                 </div>
               </div>
 
-              <div className="q-admin-setting">
+              <div className="q-admin-setting q-admin-setting--block">
                 <div className="q-admin-setting__label">
                   <b>正文</b>
                   <span>Markdown。图片用 <code>![说明](/images/x.webp)</code>。</span>
