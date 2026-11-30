@@ -475,25 +475,6 @@ export default function AdminSettings() {
   return (
     <>
       <AdminTop active="settings" />
-      <details className="q-security"><summary>老账号迁移</summary>
-        <button type="button" onClick={async()=>{
-          if (!confirm('向尚未收到迁移提醒的老账号发送用户名确认邮件？')) return;
-          try {
-            const result=await api<{queued:number}>('/accounts/migration-notices',{method:'POST'});
-            setToast(result.queued+' 封提醒已加入发信队列');
-          } catch { setToast('邮件未加入队列，请检查发信通道'); }
-        }}>发送用户名确认提醒</button>
-        <form onSubmit={async e => {
-          e.preventDefault();
-          const data = new FormData(e.currentTarget);
-          if (!window.confirm('为账号 '+data.get('id')+' 永久确认用户名 '+data.get('username')+'？')) return;
-          const r = await authPost('username/confirm',{account_id:Number(data.get('id')),username:data.get('username')});
-          setToast(r.ok ? '已确认用户名' : r.message);
-        }}>
-          <label>账号 ID<input name="id" type="number" min="1" required/></label>
-          <label>最终用户名<input name="username" required/></label><button>确认用户名</button>
-        </form>
-      </details>
 
       <main className="q-admin-main">
         <div className="q-admin-head">
@@ -861,7 +842,74 @@ export default function AdminSettings() {
             </section>
           </>
         )}
+
+        {/* ——— 老账号迁移 ———
+            2026-11-30：这块原来挂在 <main> 外面（`<details className="q-security">`），
+            渲染出来贴在顶栏下面，看着像一行飘着的字。搬进来做成正常卡片。 */}
+        <section className="q-admin-panel q-admin-stat">
+          <header className="q-admin-stat__head">
+            <div>
+              <h2>老账号迁移</h2>
+              <p>账号体系 v2 之前的账号还是占位用户名（<code>user_4</code> 这种），也没有密码。</p>
+            </div>
+          </header>
+
+          <div className="q-admin-settings">
+            <Row
+              title="发一封提醒"
+              desc="给还没确认过用户名的老账号发邮件，引导他们登录长亭时把名字和密码定下来。"
+            >
+              <button
+                className="q-admin-btn q-admin-btn--sm"
+                type="button"
+                onClick={async () => {
+                  if (!confirm('向尚未收到迁移提醒的老账号发送用户名确认邮件？')) return;
+                  try {
+                    const result = await api<{ queued: number }>('/accounts/migration-notices', { method: 'POST' });
+                    setToast(result.queued + ' 封提醒已加入发信队列');
+                  } catch {
+                    setToast('邮件未加入队列，请检查发信通道');
+                  }
+                }}
+              >
+                发送用户名确认提醒
+              </button>
+            </Row>
+
+            <Row
+              title="替人确认用户名"
+              desc="本人来不了的时候用。确认后永久不可改，它会同时成为 Matrix 账号名。"
+            >
+              <form
+                className="q-admin-field q-admin-field--inline"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const data = new FormData(e.currentTarget);
+                  if (!window.confirm('为账号 ' + data.get('id') + ' 永久确认用户名 ' + data.get('username') + '？')) return;
+                  const r = await authPost('username/confirm', {
+                    account_id: Number(data.get('id')),
+                    username: data.get('username'),
+                  });
+                  setToast(r.ok ? '已确认用户名' : r.message);
+                }}
+              >
+                <label>
+                  账号 ID
+                  <input name="id" type="number" min="1" required />
+                </label>
+                <label>
+                  最终用户名
+                  <input name="username" required />
+                </label>
+                <button className="q-admin-btn q-admin-btn--sm" type="submit">
+                  确认用户名
+                </button>
+              </form>
+            </Row>
+          </div>
+        </section>
       </main>
+
     </>
   );
 }

@@ -3632,3 +3632,23 @@ html.q-route-done .q-admin-route i {
   /* .42 在白底上只有 2.6:1（11px 更糟）—— 抬到 .62 约 5.3:1，看着还是次要灰 */
   color: rgba(17, 17, 17, 0.62);
 }
+
+/*
+ * 「老账号迁移」的两个输入框排成一行。
+ * 后台所有输入框默认是 `display:block; width:100%`，这里只在窄容器里横排，
+ * 太窄（<720px）自动折回去，别把「最终用户名」挤成一条缝。
+ */
+.q-admin-field--inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  margin-bottom: 0;
+}
+.q-admin-field--inline label {
+  flex: 0 1 150px;
+  margin-bottom: 0;
+}
+.q-admin-field--inline label input {
+  margin-top: 6px;
+}
