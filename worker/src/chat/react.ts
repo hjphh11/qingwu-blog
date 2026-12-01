@@ -14,6 +14,8 @@ import type { Env } from '../types';
 import { json } from '../util';
 import { chatSessionUser } from '../auth/store';
 import { mergeRemoteReactions, type Reaction } from './messages';
+import { bridgeOf, reactOnMatrix, unreactOnMatrix } from './bridge';
+import { senderFor } from './sender';
 
 const EMOJI_RE = /^[a-z0-9_]{1,32}$/;
 
@@ -54,19 +56,34 @@ export async function reactToMessage(
   try {
     // 只能对「正常显示中」的消息回应。撤回的、被拦的、删掉的一律不认
     const msg = await env.DB.prepare(
-      `SELECT id FROM chat_messages WHERE id = ? AND status = 'visible'`,
+      `SELECT id, matrix_event_id FROM chat_messages WHERE id = ? AND status = 'visible'`,
     )
       .bind(id)
-      .first<{ id: number }>();
+      .first<{ id: number; matrix_event_id: string | null }>();
     if (!msg) {
       return json({ ok: false, reason: 'not_found', message: '这条已经不在了' }, 404);
     }
 
     const existing = await env.DB.prepare(
-      'SELECT 1 AS x FROM chat_reactions WHERE message_id = ? AND account_id = ? AND emoji = ?',
+      `SELECT matrix_event_id FROM chat_reactions
+        WHERE message_id = ? AND account_id = ? AND emoji = ?`,
     )
       .bind(id, me.id, emoji)
-      .first<{ x: number }>();
+      .first<{ matrix_event_id: string | null }>();
+
+    /**
+     * 大厅那边也要跟着点 / 取消。
+     *
+     * 三条约束，缺一个就会出错：
+     * · 只在消息**确实出站过**（有 `matrix_event_id`）时才发，否则大厅里没有那条可以标注；
+     * · 用**这个人自己的身份**（`senderFor`）发 —— 拿共用号去标注别人的消息，
+     *   取消时又撤不掉，等于在大厅留一堆没法回收的脏事件；
+     * · 取消必须 redact **当初那条 m.reaction**（`chat_reactions.matrix_event_id`），
+     *   不能「再发一个相反的表情」，那样对方的客户端里两个都在。
+     *
+     * 失败只记日志：站内已经点了，大厅同步是锦上添花。
+     */
+    const cfg = bridgeOf(env);
 
     if (existing) {
       await env.DB.prepare(
@@ -74,12 +91,40 @@ export async function reactToMessage(
       )
         .bind(id, me.id, emoji)
         .run();
+
+      if (cfg && existing.matrix_event_id) {
+        try {
+          const sender = await senderFor(env, me.id);
+          const err = await unreactOnMatrix(cfg, existing.matrix_event_id, sender);
+          if (err) console.warn('[bridge] 取消表情同步失败:', err);
+        } catch (err) {
+          console.warn('[bridge] 取消表情同步异常:', err instanceof Error ? err.message : err);
+        }
+      }
     } else {
       await env.DB.prepare(
         'INSERT OR IGNORE INTO chat_reactions (message_id, account_id, emoji, ts) VALUES (?, ?, ?, ?)',
       )
         .bind(id, me.id, emoji, Date.now())
         .run();
+
+      if (cfg && msg.matrix_event_id) {
+        try {
+          const sender = await senderFor(env, me.id);
+          const got = await reactOnMatrix(cfg, msg.matrix_event_id, emoji, sender);
+          if (got.err) console.warn('[bridge] 表情同步失败:', got.err);
+          else if (got.eventId) {
+            await env.DB.prepare(
+              `UPDATE chat_reactions SET matrix_event_id = ?
+                WHERE message_id = ? AND account_id = ? AND emoji = ?`,
+            )
+              .bind(got.eventId, id, me.id, emoji)
+              .run();
+          }
+        } catch (err) {
+          console.warn('[bridge] 表情同步异常:', err instanceof Error ? err.message : err);
+        }
+      }
     }
 
     // 回这条消息的最新汇总，前端直接替换，不用自己算

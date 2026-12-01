@@ -50,6 +50,14 @@ const PENDING_DELAY_MS = 60_000;
 const OUT_WINDOW_MS = 10 * 60 * 1000;
 /** 一个访客在窗口内最多往大厅推几条（访客共用 @guest，那边没法单独封） */
 const GUEST_OUT_CAP = 10;
+
+/**
+ * 能出站的消息类型。
+ *
+ * 2026-12-01 起补齐：原来只有 text / image，站内能发语音、文件、视频，
+ * 大厅那边一条都看不到 —— 互联里最扎眼的不对等。
+ */
+const OUT_KINDS = new Set(['text', 'image', 'video', 'audio', 'file']);
 /** 登录用户给宽一点，正常聊天碰不到 */
 const USER_OUT_CAP = 30;
 
@@ -105,8 +113,7 @@ export async function queueBridge(
   opts: { messageId: number; kind: string; status: string },
 ): Promise<void> {
   if (!bridgeOf(env)) return;
-  // 文字与图片；视频 / 文件 / 语音还没做（§46.5 第 4 步的后半段）
-  if (opts.kind !== 'text' && opts.kind !== 'image') return;
+  if (!OUT_KINDS.has(opts.kind)) return;
 
   // 维护者按了「暂停互联」：不入队。恢复后也不会补发（见 pause.ts 的说明）
   if (await bridgePaused(env)) return;
@@ -440,6 +447,7 @@ export async function redactOnMatrix(
   eventId: string,
   txn: string,
   token = cfg.token,
+  reason = '作者撤回了这条消息',
 ): Promise<string | null> {
   const url =
     `${cfg.hs}/_matrix/client/v3/rooms/${pathSeg(cfg.room)}` +
@@ -450,7 +458,7 @@ export async function redactOnMatrix(
       method: 'PUT',
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
       // reason 会显示在 Matrix 客户端里，别写内部术语
-      body: JSON.stringify({ reason: '作者撤回了这条消息' }),
+      body: JSON.stringify({ reason }),
       signal: AbortSignal.timeout(8000),
     });
     if (res.ok) return null;
@@ -521,40 +529,35 @@ type MediaRow = {
   data: string;
   width: number | null;
   height: number | null;
+  /** 视频/语音的秒数（图片为 null） */
+  duration: number | null;
   url: string | null;
   filename: string | null;
 };
 
-/**
- * 把一条**图片消息**送到大厅。
- *
- * 三步：从库里（或 R2）取字节 → 上传到对方的 media 仓库换 `mxc://` → 发 `m.image`。
- * 为什么不直接把 `img.qingwu.ink/chat/xxx.png` 当 `url` 发：Matrix 规范里 `url` 只认
- * `mxc://`，多数客户端不会去拉 https 直链，发了等于一张空白。
- */
-async function deliverImage(
+/** 取一条媒体的字节（R2 直链优先，早期存库的走 base64） */
+async function readMediaBytes(
   env: Env,
   cfg: BridgeCfg,
-  row: BridgeRow,
-  imageId: number | null,
-  sender?: Sender,
-): Promise<SendResult> {
-  if (!imageId) return { err: null, skip: true };
-
+  mediaId: number | null,
+): Promise<{ media: MediaRow; bytes: Uint8Array; mime: string } | null> {
+  if (!mediaId) return null;
   const media = await env.DB.prepare(
-    `SELECT kind, mime, bytes, data, width, height, url, filename FROM chat_media WHERE id = ?`,
+    `SELECT kind, mime, bytes, data, width, height, duration, url, filename
+       FROM chat_media WHERE id = ?`,
   )
-    .bind(imageId)
+    .bind(mediaId)
     .first<MediaRow>();
-  if (!media) return { err: null, skip: true };
+  if (!media) return null;
 
-  // 取字节：R2 的 https 直链优先，早期存库的走 base64
   let bytes: Uint8Array | null = null;
   let mime = media.mime || 'application/octet-stream';
   if (media.url) {
-    const u = /^https?:\/\//i.test(media.url) ? media.url : `${cfg.site.replace(/\/+$/, '')}${media.url}`;
+    const u = /^https?:\/\//i.test(media.url)
+      ? media.url
+      : `${cfg.site.replace(/\/+$/, '')}${media.url}`;
     try {
-      const res = await fetch(u, { signal: AbortSignal.timeout(12_000) });
+      const res = await fetch(u, { signal: AbortSignal.timeout(15_000) });
       if (res.ok) {
         bytes = new Uint8Array(await res.arrayBuffer());
         mime = res.headers.get('content-type') || mime;
@@ -570,7 +573,27 @@ async function deliverImage(
       bytes = null;
     }
   }
-  if (!bytes || bytes.length === 0) return { err: null, skip: true };
+  if (!bytes || bytes.length === 0) return null;
+  return { media, bytes, mime };
+}
+
+/**
+ * 把一条**图片消息**送到大厅。
+ *
+ * 三步：从库里（或 R2）取字节 → 上传到对方的 media 仓库换 `mxc://` → 发 `m.image`。
+ * 为什么不直接把 `img.qingwu.ink/chat/xxx.png` 当 `url` 发：Matrix 规范里 `url` 只认
+ * `mxc://`，多数客户端不会去拉 https 直链，发了等于一张空白。
+ */
+async function deliverImage(
+  env: Env,
+  cfg: BridgeCfg,
+  row: BridgeRow,
+  imageId: number | null,
+  sender?: Sender,
+): Promise<SendResult> {
+  const got = await readMediaBytes(env, cfg, imageId);
+  if (!got) return { err: null, skip: true };
+  const { media, bytes, mime } = got;
 
   const ext = mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : mime.includes('gif') ? 'gif' : 'jpg';
   const name = media.filename || `qingwu-${row.accountId}-${Date.now()}.${ext}`;
@@ -584,6 +607,98 @@ async function deliverImage(
       w: media.width,
       h: media.height,
       size: media.bytes || bytes.length,
+      name,
+    }),
+    row.txn,
+    sender?.token,
+  );
+}
+
+/**
+ * 视频 / 语音 / 文件的 content。
+ *
+ * 和图片同一个道理：这三种的 `body` 是文件名或说明，**不是**正文，所以昵称头像
+ * 只能靠 `org.tea-room.bridge` 带过去。`url` 也必须是 `mxc://`（https 直链多数客户端不渲染）。
+ */
+export function mediaContentOf(
+  cfg: BridgeCfg,
+  row: BridgeRow,
+  mxc: string,
+  info: {
+    kind: 'video' | 'audio' | 'file';
+    mime: string;
+    size: number;
+    w: number | null;
+    h: number | null;
+    duration: number | null;
+    name: string;
+  },
+): Record<string, unknown> {
+  const msgtype =
+    info.kind === 'video' ? 'm.video' : info.kind === 'audio' ? 'm.audio' : 'm.file';
+  const fallback = info.kind === 'video' ? '视频' : info.kind === 'audio' ? '语音' : '文件';
+  const text = (row.body || '').trim() || fallback;
+
+  const content: Record<string, unknown> = {
+    msgtype,
+    body: info.name || text,
+    url: mxc,
+    info: {
+      mimetype: info.mime,
+      size: info.size,
+      ...(info.w ? { w: info.w } : {}),
+      ...(info.h ? { h: info.h } : {}),
+      ...(info.duration ? { duration: info.duration * 1000 } : {}),
+    },
+    'org.tea-room.bridge': {
+      version: 1,
+      site: cfg.site,
+      actor: { id: `qingwu-u${row.accountId}`, nick: signOf(row.nick) },
+      text,
+    },
+  };
+  // m.file 没有 url 语义上的「文件名」字段，客户端读的是 filename
+  if (info.kind === 'file') content.filename = info.name || text;
+
+  const rel = replyRelOf(row);
+  if (rel) content['m.relates_to'] = rel;
+  return content;
+}
+
+/**
+ * 把一条**视频 / 语音 / 文件**送到大厅。
+ *
+ * 流程与图片一致：取字节 → 上传对方 media 换 `mxc://` → 发 `m.video` / `m.audio` / `m.file`。
+ * `info.duration` 在 Matrix 里是**毫秒**（我们库里存秒），这里乘以 1000。
+ */
+async function deliverMedia(
+  env: Env,
+  cfg: BridgeCfg,
+  row: BridgeRow,
+  mediaId: number | null,
+  sender?: Sender,
+): Promise<SendResult> {
+  const got = await readMediaBytes(env, cfg, mediaId);
+  if (!got) return { err: null, skip: true };
+  const { media, bytes, mime } = got;
+
+  const kind: 'video' | 'audio' | 'file' =
+    media.kind === 'video' ? 'video' : media.kind === 'audio' ? 'audio' : 'file';
+  const ext = (mime.split('/')[1] || 'bin').replace(/[^a-z0-9]/gi, '').slice(0, 5);
+  const name = media.filename || `qingwu-${row.accountId}-${Date.now()}.${ext}`;
+
+  const up = await uploadToMatrix(cfg, bytes, mime, name);
+  if (up.err) return { err: `媒体上传失败：${up.err}` };
+
+  return deliverContent(
+    cfg,
+    mediaContentOf(cfg, row, up.mxc, {
+      kind,
+      mime,
+      size: media.bytes || bytes.length,
+      w: media.width,
+      h: media.height,
+      duration: media.duration,
       name,
     }),
     row.txn,
@@ -743,8 +858,8 @@ export async function flushBridge(env: Env, limit = BATCH): Promise<{ sent: numb
       dropped += 1;
       continue;
     }
-    // 媒体这条只做图片；视频 / 文件 / 语音是后面几步的事，别让它们占着重试次数
-    if (r.kind !== 'text' && r.kind !== 'image') {
+    // 不认识/暂不支持的 kind 直接销账，别让它占着重试次数
+    if (!OUT_KINDS.has(r.kind)) {
       await env.DB.prepare(`DELETE FROM chat_outbox WHERE id = ?`).bind(r.oid).run();
       dropped += 1;
       continue;
@@ -786,6 +901,8 @@ export async function flushBridge(env: Env, limit = BATCH): Promise<{ sent: numb
     let got: SendResult;
     if (r.kind === 'image') {
       got = await deliverImage(env, cfg, row, r.image_id, sender);
+    } else if (r.kind === 'video' || r.kind === 'audio' || r.kind === 'file') {
+      got = await deliverMedia(env, cfg, row, r.image_id, sender);
     } else {
       // 整条就是一个表情 ⇒ 转成图；不是表情 / 找不到图就按普通文字发
       const key = ONLY_EMOJI.exec((r.body || '').trim());
@@ -839,4 +956,96 @@ export async function flushBridge(env: Env, limit = BATCH): Promise<{ sent: numb
 /** D1 的 run() 返回 meta.changes；用它判断「这一行是不是我抢到的」 */
 function changed(res: { meta?: { changes?: number } } | undefined | null): boolean {
   return Number(res?.meta?.changes ?? 0) > 0;
+}
+
+
+/* ───────────────────── 编辑 / 表情 / 正在输入 的出站 ───────────────────── */
+
+/**
+ * 编辑同步：发一条 `m.replace` 事件。
+ *
+ * Matrix 的编辑不是改原事件（事件不可变），而是**再发一条指向它的替换事件**：
+ * `m.relates_to = { rel_type: 'm.replace', event_id: 原事件 }`，
+ * 新内容放在 `m.new_content`，同时把 `body` 写成 `* 新内容` 给不认替换的客户端兜底。
+ *
+ * 失败只记日志（调用方是「编辑」这个动作，用户不该因为大厅抽风而改不了错字）。
+ */
+export async function replaceOnMatrix(
+  cfg: BridgeCfg,
+  eventId: string,
+  row: BridgeRow,
+  newBody: string,
+  sender?: Sender,
+): Promise<string | null> {
+  const s: Sender = sender ?? { token: cfg.token, withHeaders: true, userId: null };
+  const nc = { ...bridgeContentOf({ ...row, body: newBody }, s.withHeaders) };
+  delete nc['m.relates_to'];
+
+  const content: Record<string, unknown> = {
+    ...nc,
+    // 不认 m.new_content 的客户端会显示这一行，加星号是 Matrix 的惯例
+    body: `* ${String(nc.body ?? newBody)}`,
+    'm.new_content': nc,
+    'm.relates_to': { rel_type: 'm.replace', event_id: eventId },
+  };
+
+  const got = await deliverContent(cfg, content, `qingwu-e-${rand(8)}`, s.token);
+  return got.err;
+}
+
+/**
+ * 表情回应出站：一条 `m.reaction`。
+ *
+ * `m.relates_to = { rel_type: 'm.annotation', event_id, key }`。
+ * 返回 `event_id` 要存下来 —— 取消表情时必须 redact **这一条**（不是原消息）。
+ */
+export async function reactOnMatrix(
+  cfg: BridgeCfg,
+  eventId: string,
+  emoji: string,
+  sender?: Sender,
+): Promise<{ err: string | null; eventId?: string }> {
+  const s: Sender = sender ?? { token: cfg.token, withHeaders: true, userId: null };
+  return deliverContent(
+    cfg,
+    { 'm.relates_to': { rel_type: 'm.annotation', event_id: eventId, key: emoji } },
+    `qingwu-rx-${rand(8)}`,
+    s.token,
+  );
+}
+
+/** 取消表情：撤回我们自己那条 `m.reaction` */
+export async function unreactOnMatrix(
+  cfg: BridgeCfg,
+  reactionEventId: string,
+  sender?: Sender,
+): Promise<string | null> {
+  const s: Sender = sender ?? { token: cfg.token, withHeaders: true, userId: null };
+  return redactOnMatrix(cfg, reactionEventId, `qingwu-rxr-${rand(8)}`, s.token, '收回了表情');
+}
+
+/**
+ * 正在输入：`PUT /rooms/{room}/typing/{userId}`。
+ *
+ * 这是**临时事件**，不落历史，`timeout` 到点自动消失（这里给 12 秒，
+ * 站内本身 8 秒就不再算「正在输入」）。失败静默 —— 正在输入丢了没人会发现。
+ */
+export async function sendTyping(
+  cfg: BridgeCfg,
+  userId: string,
+  token: string,
+): Promise<void> {
+  try {
+    await fetch(
+      `${cfg.hs}/_matrix/client/v3/rooms/${pathSeg(cfg.room)}/typing/${pathSeg(userId)}`,
+      {
+        method: 'PUT',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ typing: true, timeout: 12_000 }),
+        signal: AbortSignal.timeout(5000),
+      },
+    );
+  } catch {
+    /* 静默 */
+  }
 }

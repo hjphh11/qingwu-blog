@@ -108,14 +108,18 @@ export type RemoteParsed = {
   mxid: string;
   eventId: string;
   ts: number;
-  /** text | image —— 媒体这条先只做图片 */
-  kind: 'text' | 'image';
-  /** kind='image' 时的 `mxc://…` */
+  /** text | image | video | audio | file */
+  kind: 'text' | 'image' | 'video' | 'audio' | 'file';
+  /** 媒体的 `mxc://…`（text 为空） */
   mxc?: string;
   mime?: string;
   w?: number | null;
   h?: number | null;
   size?: number | null;
+  /** 视频/语音秒数（Matrix 的 `info.duration` 是毫秒，这里已换算成秒） */
+  duration?: number | null;
+  /** 文件名（`m.file` 才有意义） */
+  filename?: string;
   /**
    * 这条消息回复（引用）了哪条 Matrix 事件。
    *
@@ -168,8 +172,29 @@ export function parseRemoteEvent(ev: SyncEvent): RemoteParsed | null {
 
   const c = (ev.content ?? {}) as Record<string, unknown>;
 
-  const isImage = isSticker || c.msgtype === 'm.image';
-  if (!isImage && c.msgtype !== 'm.text') return null; // 视频 / 文件 / 语音是下一步
+  /**
+   * 认四种媒体 + 文字。
+   *
+   * 2026-12-01 补齐：原来只认 image / text，别人在大厅发的视频、语音、文件
+   * 到我们这边直接消失（不是显示成附件，是**整条不见**）。
+   */
+  const mt = typeof c.msgtype === 'string' ? c.msgtype : '';
+  const kind: RemoteParsed['kind'] | null =
+    isSticker || mt === 'm.image'
+      ? 'image'
+      : mt === 'm.video'
+        ? 'video'
+        : mt === 'm.audio'
+          ? 'audio'
+          : mt === 'm.file'
+            ? 'file'
+            : mt === 'm.text'
+              ? 'text'
+              : null;
+  if (!kind) return null;
+
+  const isImage = kind === 'image';
+  const isMedia = kind !== 'text';
 
   const bf = (c['org.tea-room.bridge'] ?? {}) as {
     actor?: { id?: string; nick?: string };
@@ -186,8 +211,10 @@ export function parseRemoteEvent(ev: SyncEvent): RemoteParsed | null {
   const bodyFromRaw = looksLikeHead ? lines.slice(1).join('\n') : rawBody;
 
   let body = (typeof bf.text === 'string' && bf.text.trim() ? bf.text : bodyFromRaw).trim();
-  // 图片消息的 body 是文件名/说明，可能整条为空 —— 不能因此丢掉一条图
-  if (isImage && !body) body = '图片';
+  // 媒体的 body 是文件名/说明，可能整条为空 —— 不能因此丢掉一条附件
+  if (!body && isMedia) {
+    body = kind === 'image' ? '图片' : kind === 'video' ? '视频' : kind === 'audio' ? '语音' : '文件';
+  }
   if (!body) return null;
   // 对方的表情 token（`:[miku_漂浮]:`）或裸文件名挂在图下面只会是一行乱码 —— 不显示
   if (isImage && (/^:\[?[^\]\s]{1,40}\]?:$/.test(body) || /\.(webp|png|jpe?g|gif)$/i.test(body))) {
@@ -196,14 +223,16 @@ export function parseRemoteEvent(ev: SyncEvent): RemoteParsed | null {
   // 贴纸的 body 是贴纸名（「听雨茶室表情」这类），对读者没意义 —— 纯图更好看
   if (isSticker) body = '';
 
-  // 图片只认 `mxc://`：对方若发的是 https 直链，多半是自家 CDN，我们代理不了也没必要伪造
-  const mxc = isImage && typeof c.url === 'string' ? c.url.trim() : '';
-  if (isImage && !/^mxc:\/\//.test(mxc)) return null;
+  // 媒体只认 `mxc://`：对方若发的是 https 直链，多半是自家 CDN，我们代理不了也没必要伪造
+  const mxc = isMedia && typeof c.url === 'string' ? c.url.trim() : '';
+  if (isMedia && !/^mxc:\/\//.test(mxc)) return null;
   const info = (c.info ?? {}) as {
     mimetype?: string;
     w?: number;
     h?: number;
     size?: number;
+    /** Matrix 规定是**毫秒** */
+    duration?: number;
   };
 
   // 昵称：结构化优先，其次 `@nick:server` 的 localpart（资料补全会再盖一层）
@@ -238,12 +267,20 @@ export function parseRemoteEvent(ev: SyncEvent): RemoteParsed | null {
     body,
     eventId: ev.event_id,
     ts: Number(ev.origin_server_ts) || Date.now(),
-    kind: isImage ? 'image' : 'text',
+    kind,
     mxc: mxc || undefined,
     mime: typeof info.mimetype === 'string' ? info.mimetype : undefined,
     w: typeof info.w === 'number' ? info.w : null,
     h: typeof info.h === 'number' ? info.h : null,
     size: typeof info.size === 'number' ? info.size : null,
+    duration:
+      kind === 'video' || kind === 'audio'
+        ? Math.round((Number(info.duration) || 0) / 1000) || null
+        : null,
+    filename:
+      kind === 'file'
+        ? String((c as { filename?: unknown }).filename ?? c.body ?? '').slice(0, 160) || undefined
+        : undefined,
     replyEventId: replyEventId || undefined,
   };
 }
@@ -693,14 +730,24 @@ export async function pullBridge(
         if (t?.id) replyToId = t.id;
       }
 
-      // 图片先落一条 chat_media —— 前端渲染走 `media.url`（我们的 mxc 代理），不存字节
+      // 媒体先落一条 chat_media —— 前端渲染走 `media.url`（我们的 mxc 代理），不存字节
       let mediaId: number | null = null;
-      if (p.kind === 'image' && p.mxc) {
+      if (p.kind !== 'text' && p.mxc) {
         const m = await env.DB.prepare(
-          `INSERT INTO chat_media (kind, mime, bytes, data, width, height, duration, account_id, ts, url)
-           VALUES ('image', ?, ?, '', ?, ?, NULL, 0, ?, ?)`,
+          `INSERT INTO chat_media (kind, mime, bytes, data, width, height, duration, account_id, ts, url, filename)
+           VALUES (?, ?, ?, '', ?, ?, ?, 0, ?, ?, ?)`,
         )
-          .bind(p.mime || 'image/*', p.size ?? 0, p.w ?? null, p.h ?? null, p.ts, remoteMediaUrl(p.mxc))
+          .bind(
+            p.kind,
+            p.mime || 'application/octet-stream',
+            p.size ?? 0,
+            p.w ?? null,
+            p.h ?? null,
+            p.duration ?? null,
+            p.ts,
+            remoteMediaUrl(p.mxc),
+            p.filename ?? null,
+          )
           .run();
         mediaId = Number(m.meta?.last_row_id ?? 0) || null;
       }

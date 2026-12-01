@@ -18,6 +18,9 @@ import { chatSessionUser } from '../auth/store';
 import { screen, type ScreenCtx } from './screen';
 import { judgeLater, trustedHosts } from './messages';
 import { extractUrl, warmPreview } from './link';
+import { bridgeOf, replaceOnMatrix } from './bridge';
+import { senderFor } from './sender';
+import { publicAvatarUrl } from './localAvatar';
 
 /** 编辑窗口。和前端按钮的显示条件必须一致（两边都写 5 分钟） */
 const EDIT_WINDOW = 5 * 60 * 1000;
@@ -55,10 +58,17 @@ export async function editMessage(
   }
 
   const row = await env.DB.prepare(
-    'SELECT account_id, body, ts, status FROM chat_messages WHERE id = ?',
+    `SELECT account_id, body, ts, status, matrix_event_id
+       FROM chat_messages WHERE id = ?`,
   )
     .bind(id)
-    .first<{ account_id: number | null; body: string; ts: number; status: string }>();
+    .first<{
+      account_id: number | null;
+      body: string;
+      ts: number;
+      status: string;
+      matrix_event_id: string | null;
+    }>();
 
   // 「不是你的」和「没有这条」返回同一个形状：不给出「这个 id 存在」的信息
   if (!row || row.account_id !== me.id) {
@@ -143,6 +153,43 @@ export async function editMessage(
   } catch (err) {
     console.error('[chat] 编辑失败:', err instanceof Error ? err.message : err);
     return json({ ok: false, reason: 'storage', message: '没改成，稍后再试' }, 502);
+  }
+
+  /**
+   * 大厅那边也要改。
+   *
+   * Matrix 的事件不可变，编辑是**再发一条 `m.replace`** 指着原事件（见 bridge.replaceOnMatrix）。
+   * 只在原消息确实出站过（有 `matrix_event_id`）时才发；失败只记日志 ——
+   * 编辑这个动作不该因为大厅抽风而失败，站内已经改好了。
+   *
+   * 用同一条消息当初的身份（`senderFor`）发，否则大厅里会出现「@guest 修改了 @qingwu 的消息」
+   * 这种不可能事件，Synapse 直接 403。
+   */
+  const cfg = bridgeOf(env);
+  if (cfg && row.matrix_event_id) {
+    ctx.waitUntil(
+      (async () => {
+        try {
+          const sender = await senderFor(env, me.id);
+          const err = await replaceOnMatrix(
+            cfg,
+            row.matrix_event_id!,
+            {
+              body,
+              nick: (me.display_name || '').trim() || `茶客#${me.id}`,
+              avatar: publicAvatarUrl(cfg.site, me.id),
+              accountId: me.id,
+              txn: '',
+            },
+            body,
+            sender,
+          );
+          if (err) console.warn('[bridge] 编辑同步失败:', err);
+        } catch (err) {
+          console.warn('[bridge] 编辑同步异常:', err instanceof Error ? err.message : err);
+        }
+      })(),
+    );
   }
 
   /** 编辑也要过 AI。异步、且 hasPending=false（原消息已经是可见状态，不该被降级） */

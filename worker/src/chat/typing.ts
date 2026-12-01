@@ -12,6 +12,14 @@
 import type { Env } from '../types';
 import { json } from '../util';
 import { chatSessionUser } from '../auth/store';
+import { bridgeOf, sendTyping } from './bridge';
+import { senderFor } from './sender';
+
+/**
+ * 出站节流：Matrix 的 typing 是临时事件，发太密会被服务端限流
+ * （而且对方客户端一直在闪「正在输入」也很吵）。5 秒一次足够。
+ */
+const lastSent = new Map<number, number>();
 
 export async function markTyping(request: Request, env: Env): Promise<Response> {
   let me;
@@ -31,6 +39,29 @@ export async function markTyping(request: Request, env: Env): Promise<Response> 
     )
       .bind(me.id, now, now)
       .run();
+
+    /**
+     * 顺手告诉大厅「我在打字」。
+     *
+     * 只有**有自己 Matrix 账号**的人能发（访客没有 ID，跳过）——
+     * 不能用共用 `@guest` 代发，否则大厅里永远是「长亭访客 正在输入」。
+     * 失败/超时一律静默：正在输入丢了没人会发现，接口不能因此变慢或报错。
+     */
+    const cfg = bridgeOf(env);
+    if (cfg) {
+      const last = lastSent.get(me.id) ?? 0;
+      if (now - last >= 5000) {
+        if (lastSent.size > 500) lastSent.clear();
+        lastSent.set(me.id, now);
+        try {
+          const sender = await senderFor(env, me.id);
+          if (sender.userId) await sendTyping(cfg, sender.userId, sender.token);
+        } catch {
+          /* 静默 */
+        }
+      }
+    }
+
     return json({ ok: true });
   } catch {
     // 输入状态丢了不痛不痒，绝不该弹错误
