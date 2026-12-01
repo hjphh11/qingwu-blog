@@ -410,10 +410,17 @@ export async function deliverContent(
   content: Record<string, unknown>,
   txn: string,
   token = cfg.token,
+  /** 事件类型。**表情回应必须是 `m.reaction`**，不能借道 m.room.message（见下） */
+  eventType = 'm.room.message',
 ): Promise<{ err: string | null; eventId?: string }> {
+  /**
+   * ⚠️ 这里原来把类型写死成 `m.room.message`，于是 `m.reaction` 是以「消息」的名义发出去的 ——
+   * Synapse 按消息的 schema 校验，连着报 `'body' not in content`、`'msgtype' not in content`，
+   * 表情一条都发不出去（2026-12-01 实测踩到）。类型必须能传。
+   */
   const url =
     `${cfg.hs}/_matrix/client/v3/rooms/${pathSeg(cfg.room)}` +
-    `/send/m.room.message/${pathSeg(txn)}`;
+    `/send/${pathSeg(eventType)}/${pathSeg(txn)}`;
 
   try {
     const res = await fetch(url, {
@@ -1019,6 +1026,7 @@ export async function reactOnMatrix(
     },
     `qingwu-rx-${rand(8)}`,
     s.token,
+    'm.reaction',
   );
 }
 
