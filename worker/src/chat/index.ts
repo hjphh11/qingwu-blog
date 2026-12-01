@@ -32,6 +32,7 @@ import { reactToMessage } from './react';
 import { recallMessage } from './recall';
 import { searchChat } from './search';
 import { markTyping } from './typing';
+import { pushConfig, subscribePush, unsubscribePush } from './push';
 import { guestSession } from './guest';
 import { getWho } from './who';
 import { editMessage } from './edit';
@@ -75,6 +76,17 @@ export async function handleChat(
   }
 
   // 正在输入（前端 3 秒最多报一次）
+  // 离线推送：公钥 / 订阅 / 退订
+  if (path === '/chat/push/key') {
+    return method === 'GET' ? pushConfig(env) : NOT_ALLOWED();
+  }
+  if (path === '/chat/push/subscribe') {
+    return method === 'POST' ? subscribePush(request, env) : NOT_ALLOWED();
+  }
+  if (path === '/chat/push/unsubscribe') {
+    return method === 'POST' ? unsubscribePush(request, env) : NOT_ALLOWED();
+  }
+
   if (path === '/chat/typing') {
     return method === 'POST' ? markTyping(request, env) : NOT_ALLOWED();
   }

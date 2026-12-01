@@ -22,7 +22,8 @@ import { moderateComment } from '../admin/ai';
 import { screen, type ScreenCtx } from './screen';
 import { getPin } from './pin';
 import { flushBridge, queueBridge } from './bridge';
-import { pullBridgeIfIdle } from './sync';
+import { hasLocalVisitors, pullBridgeIfIdle } from './sync';
+import { notifyQuiet } from './push';
 import { extractUrl, loadPreviews, warmPreview, type LinkPreview } from './link';
 
 /** 正文上限。和 screen.ts 的 MAX_BODY 对齐 —— 那边是审核判据，这里是硬校验 */
@@ -1064,6 +1065,19 @@ export async function sendMessage(
       queueBridge(env, { messageId: id, kind: media?.kind ?? 'text', status })
         .then(() => flushBridge(env))
         .catch((err) => console.error('[bridge] 出站失败:', err instanceof Error ? err.message : err)),
+    );
+
+    /**
+     * 离线推送 —— **只在「这会儿没人看着」时**。
+     *
+     * 「有人看着」用的是 presence 那条口径（2 分钟内有人在线）；
+     * 页面开着的人已经从轮询里拿到这条了，再让手机响一声是纯噪音。
+     * 真推的时候还有一分钟一次的全局节流（见 push.ts）。
+     */
+    ctx.waitUntil(
+      hasLocalVisitors(env, Date.now(), 2 * 60 * 1000)
+        .then((online) => notifyQuiet(env, online))
+        .catch(() => undefined),
     );
 
     /**

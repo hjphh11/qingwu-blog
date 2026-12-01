@@ -54,6 +54,7 @@ import {
   type ChatPeer,
   type PinInfo,
   type SearchHit,
+  setPushSubscription,
 } from '../lib/chat';
 
 /**
@@ -917,7 +918,11 @@ export default function ChatRoom() {
       const wanted = window.localStorage.getItem(NOTIFY_KEY) === '1';
       if (typeof Notification === 'undefined') return;
       if (Notification.permission === 'denied') setNotify('denied');
-      else if (wanted && Notification.permission === 'granted') setNotify('on');
+      else if (wanted && Notification.permission === 'granted') {
+        setNotify('on');
+        // 幂等：已经有订阅就只做一次「同步到服务端」，没有才新建
+        void setPushSubscription(true);
+      }
     } catch {
       /* 隐私模式读不了 localStorage：当作没开 */
     }
@@ -999,6 +1004,8 @@ export default function ChatRoom() {
       } catch {
         /* 忽略 */
       }
+      // 连带退订离线推送，否则「关了还在响」比不响更烦人
+      void setPushSubscription(false);
       setNotify('off');
       return;
     }
@@ -1015,7 +1022,12 @@ export default function ChatRoom() {
         /* 忽略 */
       }
       setNotify('on');
-      setTip({ kind: 'ok', text: '开着页面放后台，有人说话会提醒你' });
+      /**
+       * 顺带订阅离线推送：桌面提醒只在页面开着时有效，
+       * 浏览器关掉就全靠 Service Worker 那条路。两个一起开，用户只看到一颗开关。
+       */
+      void setPushSubscription(true);
+      setTip({ kind: 'ok', text: '开着页面放后台会提醒你；关掉浏览器也能收到推送' });
     } else {
       setNotify('denied');
     }

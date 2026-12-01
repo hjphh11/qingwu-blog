@@ -832,3 +832,73 @@ export async function setPin(id: number | null): Promise<{
     return { ok: false, message: '网络不稳，再试一次' };
   }
 }
+
+/* ───────────────────── 离线推送（Web Push） ───────────────────── */
+
+/** base64url → 字节数组（subscribe 的 applicationServerKey 要 Uint8Array） */
+function b64uToBytes(input: string): Uint8Array {
+  const s = input.replace(/-/g, '+').replace(/_/g, '/');
+  const pad = s.length % 4 ? '='.repeat(4 - (s.length % 4)) : '';
+  const bin = atob(s + pad);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+/**
+ * 开 / 关离线推送。
+ *
+ * 和「桌面提醒」是两件事，但用户只该看到一颗开关：
+ * · 桌面提醒 —— 页面开着（哪怕在后台标签页）时用 `new Notification()`；
+ * · 这个 —— 浏览器关掉也能收到，靠 Service Worker + 推送服务。
+ * 所以调用点都在 `toggleNotify` 里，一起开、一起关。
+ *
+ * 失败一律返回 false，不抛：浏览器不支持 / 用户拦了通知 / 推送服务不给订阅，
+ * 都不该让人在长亭里看到一串红字。
+ */
+export async function setPushSubscription(on: boolean): Promise<boolean> {
+  if (typeof navigator === 'undefined') return false;
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return false;
+
+  try {
+    const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+    const existing = await reg.pushManager.getSubscription();
+
+    if (!on) {
+      if (existing) {
+        const endpoint = existing.endpoint;
+        await existing.unsubscribe().catch(() => undefined);
+        await fetch(`${BASE}/chat/push/unsubscribe`, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ endpoint }),
+        }).catch(() => undefined);
+      }
+      return true;
+    }
+
+    const cfg = await fetch(`${BASE}/chat/push/key`, { credentials: 'same-origin' })
+      .then((r) => r.json() as Promise<{ enabled?: boolean; key?: string }>)
+      .catch(() => null);
+    if (!cfg?.enabled || typeof cfg.key !== 'string' || !cfg.key) return false;
+
+    const sub =
+      existing ??
+      (await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: b64uToBytes(cfg.key) as unknown as BufferSource,
+      }));
+
+    const json = sub.toJSON();
+    await fetch(`${BASE}/chat/push/subscribe`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ endpoint: json.endpoint, keys: json.keys }),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}

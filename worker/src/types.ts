@@ -251,6 +251,12 @@ export interface Env {
   MATRIX_REG_SHARED_SECRET?: string;
   /** 加密 accounts.matrix_token 的密钥（64 位 hex = AES-256-GCM） */
   MATRIX_TOKEN_KEY?: string;
+  /** Web Push 的 VAPID 密钥：私钥是完整 JWK(JSON)，公钥是 base64url 未压缩点 */
+  VAPID_PRIVATE_JWK?: string;
+  VAPID_PUBLIC_KEY?: string;
+  /** 推送服务出问题时联系谁（`mailto:` 开头） */
+  VAPID_SUBJECT?: string;
+
   /** 房间管理员的 token（用来把本站成员邀进大厅）；没配就看 SYNAPSE_ADMIN_TOKEN */
   MATRIX_INVITE_TOKEN?: string;
   /** 访客共用的 Matrix 账号 token；没配就退回 MATRIX_TOKEN */
