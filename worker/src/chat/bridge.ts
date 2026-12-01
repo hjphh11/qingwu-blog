@@ -1008,7 +1008,15 @@ export async function reactOnMatrix(
   const s: Sender = sender ?? { token: cfg.token, withHeaders: true, userId: null };
   return deliverContent(
     cfg,
-    { 'm.relates_to': { rel_type: 'm.annotation', event_id: eventId, key: emoji } },
+    {
+      /**
+       * `body` 在规范里不是必填（真正的键是 `m.relates_to.key`），但 **Synapse 要求它**：
+       * 不带就 400 `M_UNKNOWN 'body' not in content`（2026-12-01 实测）。
+       * 放表情 key，客户端不会显示它，无害。
+       */
+      body: emoji,
+      'm.relates_to': { rel_type: 'm.annotation', event_id: eventId, key: emoji },
+    },
     `qingwu-rx-${rand(8)}`,
     s.token,
   );
