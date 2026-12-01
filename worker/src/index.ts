@@ -24,6 +24,7 @@ import { handleAdmin } from './admin/index';
 import { handleChat } from './chat/index';
 import { purgeOrphanMedia } from './chat/media';
 import { flushBridge } from './chat/bridge';
+import { purgeOldMessages } from './chat/retain';
 import { warmOnePeerName } from './chat/peerName';
 import { hasLocalVisitors, pullBridge, setBridgePresence } from './chat/sync';
 import { runBacklinkCheck } from './admin/friends';
@@ -276,6 +277,14 @@ export default {
         runBacklinkCheck(env)
           .then((s) => console.log(`[cron] 回链检查：${s.ok}/${s.total} 仍挂着回链`))
           .catch((err) => console.error('[cron] 回链检查失败:', err instanceof Error ? err.message : err)),
+      );
+      // 历史保留期（默认关）：设了 CHAT_RETAIN_DAYS 才会删，置顶的永远留着
+      ctx.waitUntil(
+        purgeOldMessages(env)
+          .then((s) => {
+            if (s.removed) console.log(`[cron] 长亭历史清理：删 ${s.removed} 条（早于 ${s.cut}，保留 ${s.days} 天）`);
+          })
+          .catch((err) => console.error('[cron] 长亭历史清理失败:', err instanceof Error ? err.message : err)),
       );
       // 长亭媒体清理：只清「没有 visible/pending 消息引用」且超过 7 天的图/语音。
       // 别改成按前缀的 R2 lifecycle —— 那条规则不认识库，会把在用的历史图一起删成破图。

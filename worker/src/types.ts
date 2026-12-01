@@ -251,6 +251,12 @@ export interface Env {
   MATRIX_REG_SHARED_SECRET?: string;
   /** 加密 accounts.matrix_token 的密钥（64 位 hex = AES-256-GCM） */
   MATRIX_TOKEN_KEY?: string;
+  /**
+   * 长亭历史保留天数。**不设 = 永久保留**（默认）。
+   * 设了才会在每天 03:00 删掉更早的消息（置顶的永远留着）。
+   */
+  CHAT_RETAIN_DAYS?: string;
+
   /** Web Push 的 VAPID 密钥：私钥是完整 JWK(JSON)，公钥是 base64url 未压缩点 */
   VAPID_PRIVATE_JWK?: string;
   VAPID_PUBLIC_KEY?: string;

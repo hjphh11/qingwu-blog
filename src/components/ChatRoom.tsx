@@ -1969,7 +1969,8 @@ export default function ChatRoom() {
       open={infoOpen}
       collapsed={wide && infoHidden}
       onClose={closeInfo}
-      onPick={openPeek}
+      exportHref={signedIn ? '/api/chat/export?format=csv' : undefined}
+            onPick={openPeek}
       onUnblock={toggleBlock}
       remoteMembers={remoteMembers}
     />

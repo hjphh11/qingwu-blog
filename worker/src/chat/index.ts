@@ -33,6 +33,7 @@ import { recallMessage } from './recall';
 import { searchChat } from './search';
 import { markTyping } from './typing';
 import { pushConfig, subscribePush, unsubscribePush } from './push';
+import { exportChat } from './export';
 import { guestSession } from './guest';
 import { getWho } from './who';
 import { editMessage } from './edit';
@@ -76,6 +77,11 @@ export async function handleChat(
   }
 
   // 正在输入（前端 3 秒最多报一次）
+  // 导出自己的发言（CSV / JSON）
+  if (path === '/chat/export') {
+    return method === 'GET' ? exportChat(request, env) : NOT_ALLOWED();
+  }
+
   // 离线推送：公钥 / 订阅 / 退订
   if (path === '/chat/push/key') {
     return method === 'GET' ? pushConfig(env) : NOT_ALLOWED();
