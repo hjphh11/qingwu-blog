@@ -1,6 +1,6 @@
 ---
 import type { CollectionEntry } from 'astro:content';
-import { categories, categoryLabel } from '../data/categories';
+import { categoryLabel } from '../data/categories';
 import { PAGE_SIZE } from '../lib/posts';
 
 interface Props {
@@ -12,10 +12,6 @@ const { allPosts, currentPage = 1, category } = Astro.props;
 const selected = category ? allPosts.filter(post => post.data.category === category) : allPosts;
 const lastPage = Math.max(1, Math.ceil(selected.length / PAGE_SIZE));
 const posts = selected.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
-const filters = [
-  { id: undefined, label: '全部', count: allPosts.length },
-  ...categories.map(c => ({ ...c, count: allPosts.filter(p => p.data.category === c.id).length })),
-];
 const base = category ? `/blog/category/${category}/` : '/blog/';
 const pageHref = (n: number) => n === 1 ? base : `${base}page/${n}/`;
 const date = (day: Date) => day.toISOString().slice(0, 10);
@@ -24,15 +20,6 @@ const date = (day: Date) => day.toISOString().slice(0, 10);
   <h1>文章</h1>
   <p>写下的故事，都收在这里。</p>
 </header>
-<nav class="archive-tabs" aria-label="按分类看文章">
-  {filters.map(f => (
-    <a href={f.id ? `/blog/category/${f.id}/` : '/blog/'} data-filter={f.id}
-      aria-current={f.id === category ? 'page' : undefined}>
-      {f.label}<span>{f.count}</span>
-    </a>
-  ))}
-</nav>
-
 <div class="archive-list">
   {posts.map((post, index) => {
     const feature = currentPage === 1 && index === 0;
@@ -72,13 +59,14 @@ const date = (day: Date) => day.toISOString().slice(0, 10);
 </nav>}
 
 <script>
+  import { categories } from '../data/categories.json';
+
   // Preserve bookmarks from the original query-based filter.
   function openLegacyCategory() {
     const category = new URLSearchParams(location.search).get('category');
-    if (!category) return;
-    const link = Array.from(document.querySelectorAll<HTMLAnchorElement>('.archive-tabs [data-filter]'))
-      .find(item => item.dataset.filter === category);
-    if (link) location.replace(link.href);
+    if (categories.some(item => item.id === category)) {
+      location.replace(`/blog/category/${category}/`);
+    }
   }
   openLegacyCategory();
   document.addEventListener('astro:page-load', openLegacyCategory);
@@ -90,10 +78,6 @@ const date = (day: Date) => day.toISOString().slice(0, 10);
   h1 { font-size:clamp(2.6rem,5vw,4rem); line-height:1.12; }
   .archive-head p,.excerpt,.tags,.index-date span { color:var(--color-muted); }
   .archive-head p { font-size:.96rem; }
-  .archive-tabs { display:flex; flex-wrap:wrap; column-gap:1.7rem; border-block:1px solid var(--color-hairline); margin-bottom:1.5rem; }
-  .archive-tabs a { display:flex; align-items:baseline; gap:.45rem; padding:.7rem .1rem; border-bottom:2px solid transparent; }
-  .archive-tabs a[aria-current] { color:var(--color-accent); border-color:currentColor; }
-  .archive-tabs a span { font-size:.72rem; font-variant-numeric:tabular-nums; }
   .entry { border-bottom:1px solid var(--color-hairline); }
   .entry-link { display:flex; gap:clamp(1rem,3vw,2.6rem); align-items:center; padding:1.6rem 0; }
   .entry-copy { min-width:0; flex:1; }
@@ -105,7 +89,7 @@ const date = (day: Date) => day.toISOString().slice(0, 10);
   .byline time { color:var(--color-subtle); font-variant-numeric:tabular-nums; }
   h2 { color:var(--color-ink); font-size:clamp(1.25rem,2vw,1.65rem); line-height:1.4; margin:.35rem 0; overflow-wrap:anywhere; }
   .feature h2 { font-size:clamp(1.7rem,3vw,2.7rem); line-height:1.25; margin:.75rem 0 1rem; text-wrap:balance; }
-  .entry-link:hover h2,.archive-tabs a:hover,.read { color:var(--color-accent); }
+  .entry-link:hover h2,.read { color:var(--color-accent); }
   .excerpt { line-height:1.7; font-size:.93rem; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
   .feature .excerpt { -webkit-line-clamp:3; }
   .read { display:inline-flex; gap:.65rem; align-items:center; border-bottom:1px solid var(--color-hairline); margin-top:1.35rem; padding-bottom:.15rem; font-size:.88rem; }
@@ -118,7 +102,7 @@ const date = (day: Date) => day.toISOString().slice(0, 10);
   .pager a { display:grid; place-items:center; min-width:2.75rem; min-height:2.75rem; border-radius:50%; }
   .pager a[aria-current],.pager a:hover { background:var(--color-cream); color:var(--color-accent); }
   .pager a[aria-current] { outline:1px solid var(--color-hairline); }
-  :is(.entry-link,.archive-tabs a,.pager a):focus-visible { outline:2px solid var(--color-accent); outline-offset:3px; }
+  :is(.entry-link,.pager a):focus-visible { outline:2px solid var(--color-accent); outline-offset:3px; }
   @media(max-width:700px) {
     .archive-head { gap:.8rem; margin-bottom:1rem; }
     .feature .entry-link { grid-template-columns:1fr; }

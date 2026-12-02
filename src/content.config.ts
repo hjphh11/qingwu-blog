@@ -4,7 +4,7 @@ import { glob } from 'astro/loaders';
 import { categoryIds } from './data/categories';
 
 // 分类**不再是写死的 tech/life**：以 src/data/categories.json 为准，
-// 前台 /blog 的筛选按钮也由同一份表生成（见 components/BlogList.astro）。
+// 前台文章分类路由也由同一份表生成。
 // 后台新增分类 → 改 categories.json 即可，schema 与前台会自动跟着变。
 const blog = defineCollection({
   loader: glob({ pattern: '**/*.{md,mdx}', base: './src/content/blog' }),
