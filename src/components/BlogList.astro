@@ -131,14 +131,13 @@ const date = (day: Date) => day.toISOString().slice(0, 10);
       grid-area:1 / 2;
       z-index:1;
       align-content:center;
-      transform:translateX(100%);
     }
-    .has-cover .entry-link:is(:hover,:focus-visible) .entry-copy { transform:translateX(0); }
+    .has-cover .entry-link:hover:not(:focus-visible) .entry-copy { transform:translateX(100%); }
     @media (prefers-reduced-motion: no-preference) {
-      .has-cover .entry-copy { transition:transform var(--dur-state) var(--ease-soft); }
-      .has-cover .entry-link:is(:hover,:focus-visible) .entry-copy {
-        transition-duration:var(--dur-move);
-        transition-timing-function:var(--ease-out-expo);
+      .has-cover .entry-copy { transition:transform var(--dur-move) var(--ease-out-expo); }
+      .has-cover .entry-link:hover:not(:focus-visible) .entry-copy {
+        transition-duration:var(--dur-state);
+        transition-timing-function:var(--ease-soft);
       }
     }
   }
