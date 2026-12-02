@@ -31,11 +31,14 @@
 //   所以「有没有 `error` 字段」就是区分永久/瞬时的关键。
 
 import type { Env } from './types';
+import { siteUrl } from './auth/common';
+import { renderMailHtml } from './mail-template';
 
 export interface MailInput {
   to: string;
   subject: string;
   text: string;
+  verificationCode?: string;
 }
 
 const RESEND_ENDPOINT = 'https://api.resend.com/emails';
@@ -90,6 +93,21 @@ async function attemptOnce(env: Env, msg: MailInput): Promise<AttemptResult> {
   // 自建中继优先；两者请求体同构，上层无感
   const endpoint = (env.MAIL_ENDPOINT || RESEND_ENDPOINT).trim();
 
+  const subject = headerSafe(msg.subject, 120);
+  const text = msg.text.slice(0, 8000);
+  const verificationCode = typeof msg.verificationCode === 'string' && /^[0-9]{6}$/.test(msg.verificationCode)
+    ? msg.verificationCode
+    : undefined;
+  const plain = verificationCode ? `验证码：${verificationCode}\n\n${text}` : text;
+  const html = renderMailHtml({ subject, text, siteUrl: siteUrl(env), verificationCode });
+  const payload = { from, to: [msg.to], subject, text: plain };
+  let body = JSON.stringify({ ...payload, html });
+
+  // SMTP 中继限制 HTML 为 40000 字符、整个请求为 64 KiB。正文照常走纯文本。
+  if (endpoint !== RESEND_ENDPOINT && (html.length > 40_000 || new TextEncoder().encode(body).length > 64 * 1024)) {
+    body = JSON.stringify(payload);
+  }
+
   let res: Response;
   try {
     res = await fetch(endpoint, {
@@ -98,12 +116,7 @@ async function attemptOnce(env: Env, msg: MailInput): Promise<AttemptResult> {
         authorization: `Bearer ${key}`,
         'content-type': 'application/json',
       },
-      body: JSON.stringify({
-        from,
-        to: [msg.to],
-        subject: headerSafe(msg.subject, 120),
-        text: msg.text.slice(0, 8000),
-      }),
+      body,
       signal: AbortSignal.timeout(6000),
     });
   } catch (err) {
@@ -169,7 +182,7 @@ async function enqueue(env: Env, msg: MailInput, reason: string): Promise<void> 
   }
 }
 
-/** 发一封纯文本信。没配 RESEND_KEY / 没给收件人 → 直接 false，不打网络 */
+/** 发一封邮件，包含 HTML 与纯文本正文。没配密钥或收件人时直接返回 false。 */
 export async function sendMail(env: Env, input: MailInput, queueOnFailure = true): Promise<boolean> {
   const to = headerSafe(input.to, 254);
   if (!env.RESEND_KEY || !to) return false;
@@ -180,6 +193,7 @@ export async function sendMail(env: Env, input: MailInput, queueOnFailure = true
     to,
     subject: headerSafe(input.subject, 120),
     text: input.text.slice(0, 8000),
+    verificationCode: input.verificationCode,
   };
 
   for (let i = 0; i <= RETRY_DELAYS_MS.length; i++) {
@@ -286,7 +300,7 @@ export async function flushOutbox(env: Env, limit = 5): Promise<{ sent: number; 
 }
 
 /**
- * 评论区统一的邮件正文 —— 别把 HTML 拼进来，纯文本最不容易进垃圾箱。
+ * 评论区统一的纯文本正文。发信时统一转义并套入 HTML 模板。
  *
  * `where` / `link` 是给文章评论留的口子：留言板是「友链评论区」+ `/links/`，
  * 文章下面得落在那一篇的锚点上。不传就是原来的留言板文案。
@@ -309,13 +323,8 @@ export function boardMailText(lines: {
       : `${lines.from} 在${where}留了言：`;
   return [
     head,
-    '',
     lines.body,
-    '',
     lines.site ? `站点：${lines.site}` : '',
-    `—— 清吾 · ${where}`,
-    lines.link || 'https://www.qingwu.ink/links/#friends-comments',
-  ]
-    .filter((l) => l !== '')
-    .join('\n');
+    `—— 清吾 · ${where}\n${lines.link || 'https://www.qingwu.ink/links/#friends-comments'}`,
+  ].filter(Boolean).join('\n\n');
 }

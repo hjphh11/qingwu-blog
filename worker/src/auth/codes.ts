@@ -11,7 +11,6 @@ import {
   randomCode,
   randomToken,
   sha256Hex,
-  siteUrl,
 } from './common';
 
 const CODE_TTL_MS = 5 * 60 * 1000;
@@ -219,14 +218,9 @@ export async function sendLoginCode(
     env,
     {
       to: email,
-      subject: `清吾 · 邮箱验证码 ${code}`,
-      text: [
-        `你的验证码是 ${code}，5 分钟内有效。`,
-        '',
-        '没在清吾留过言？那可能是有人把邮箱填错了，忽略这封信就好。',
-        '',
-        `${siteUrl(env)}/links/`,
-      ].join('\n'),
+      subject: '清吾 · 邮箱验证码',
+      verificationCode: code,
+      text: '验证码 5 分钟内有效，请勿转发。\n\n如果这不是你发起的操作，可以忽略这封邮件。',
     },
     false,
   );

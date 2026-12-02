@@ -292,10 +292,11 @@ export async function postLogin(request: Request, env: Env): Promise<Response> {
   const sent = await sendMail(env, {
     to: resolved.email,
     subject: '清吾后台 · 登录验证码',
+    verificationCode: code,
     text: [
-      `验证码：${code}`,
+      '验证码 5 分钟内有效，只能使用一次。请勿转发。',
       '',
-      `5 分钟内有效，只能用于一次登录。如果不是你本人操作，忽略这封邮件即可 —— 密码没有泄露的前提下对方进不来。`,
+      '如果这不是你发起的操作，可以忽略这封邮件。',
       '',
       `时间：${new Date(now + 8 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 19)}（北京时间）`,
     ].join('\n'),
