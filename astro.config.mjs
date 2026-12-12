@@ -10,7 +10,7 @@ import qingwuWarm from './src/lib/shiki-qingwu.mjs';
 export default defineConfig({
   // 站点主域名统一用**带 www** 的写法（canonical / OG / RSS / sitemap 都以它为准）
   site: 'https://www.qingwu.ink',
-  // Vercel adapter:站点仍是静态预渲染,只有 /api/questions 走服务端函数(见该文件的 prerender=false)
+  // 页面静态预渲染，适配器同时打包剩余的服务端端点。
   adapter: vercel(),
   // 后台不进 sitemap：它本来就叫 noindex，别一边禁止收录一边把地址交出去
   integrations: [react(), mdx(), sitemap({ filter: (page) => !page.includes('/admin') && !page.includes('/drafts') })],
@@ -37,9 +37,7 @@ export default defineConfig({
      * 线上是 nginx 把 `/api/` 转给 Worker（**去掉前缀**），这里做同一件事，
      * 所以前端那套 `fetch('/api/admin/...')` 一行都不用改，同源也不会有 CORS。
      *
-     * 只转发 `/api/admin`：`src/pages/api/` 下还有三个真的 Astro 端点
-     * （hit / links/apply / questions），一起吞掉它们就跑不通了。
-     * Worker 不在时页面照常打开，只是列表会显示"读不到"。
+     * Worker 不在时页面照常打开，依赖接口的数据会加载失败。
      */
     server: {
       proxy: {
