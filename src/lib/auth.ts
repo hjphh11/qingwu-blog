@@ -224,9 +224,11 @@ export async function unbindIdentity(provider: string): Promise<Result<{ account
   }
 }
 
-/** GitHub 登录是整页跳转（回调会 302 回 /links/），所以这里只给地址 */
-export function githubLoginUrl(): string {
-  return `${BASE}/auth/github/start`;
+export type AuthReturnPage = 'chat' | 'login' | 'register';
+
+/** GitHub 登录是整页跳转，由 Worker 回到发起页面。 */
+export function githubLoginUrl(returnPage?: AuthReturnPage): string {
+  return `${BASE}/auth/github/start${returnPage ? '?from=' + returnPage : ''}`;
 }
 
 /** 已登录状态下绑定 GitHub —— 同样是一整页跳转，回来自动带 `?auth=bind_ok` */

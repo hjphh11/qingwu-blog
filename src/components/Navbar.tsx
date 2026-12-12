@@ -174,7 +174,7 @@ export default function Navbar({ pathname = '/' }: Props) {
   /** 带下拉的项：自己或任一子项命中当前路径都算激活 */
   const itemActive = (it: NavItem) =>
     isActive(it.href) || !!it.children?.some((c) => isActive(c.href));
-  const activeIdx = Math.max(0, NAV_ITEMS.findIndex(itemActive));
+  const activeIdx = NAV_ITEMS.findIndex(itemActive);
 
   const dur = reduce ? 0 : 0.32;
 
@@ -300,7 +300,7 @@ export default function Navbar({ pathname = '/' }: Props) {
         {/* 导航项 → 右侧(桌面) · 透明玻璃胶囊滑动指示 */}
         <nav ref={navRef} className="relative z-10 hidden items-center gap-1 md:flex">
           {/* 指示层:透明玻璃胶囊(叠在菜单项之后),随弹簧滑动到当前页 */}
-          <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+          <div className="pointer-events-none absolute inset-0" aria-hidden="true" hidden={activeIdx < 0}>
             <motion.div
               className="absolute top-0 h-full rounded-full border border-white/50 bg-rose/25 backdrop-blur-sm"
               style={{ left: x, width: w }}

@@ -82,6 +82,14 @@ export default function AccountCenter() {
     };
   }, []);
 
+  useEffect(() => {
+    if (phase === 'ready' && new URLSearchParams(location.search).has('reset')) {
+      const heading = document.getElementById('account-security-title');
+      heading?.focus({ preventScroll: true });
+      heading?.scrollIntoView({ block: 'start' });
+    }
+  }, [phase]);
+
   // 有账号才去拉留言列表
   useEffect(() => {
     if (!account) return;
@@ -257,6 +265,7 @@ export default function AccountCenter() {
 
   if (!account) return null;
 
+  const params = new URLSearchParams(location.search);
   const githubBound = account.identities.some((i) => i.provider === 'github');
   const total = items?.length ?? 0;
   const approved = items?.filter((c) => c.status === 'approved').length ?? 0;
@@ -264,8 +273,9 @@ export default function AccountCenter() {
   return (
     <div className="mx-auto max-w-[44rem]">
       <PageTitle />
-      {new URLSearchParams(location.search).has('registered') && <p role="status">账号已注册，以后可以用用户名和密码登录。</p>}
-      <AccountSecurity account={account} adopt={adopt}/>
+      {params.has('registered') && <p role="status">账号已注册，以后可以用用户名和密码登录。</p>}
+      {params.get('from') === 'chat' && <a className="text-crimson underline" href="/chat/">返回长亭</a>}
+      <AccountSecurity account={account} adopt={adopt} recover={params.has('reset')} />
       {/* ── 头部：头像 + 名字 + 一句话身份 ── */}
       <div className="rounded-[var(--radius-card)] border border-rose/25 bg-white/60 p-6">
         <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start">

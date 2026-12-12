@@ -40,13 +40,15 @@ function callbackUrl(env: Env): string {
   return `${siteUrl(env)}/api/auth/github/callback`;
 }
 
-/** 回留言板，带一个可读的结果标记 —— 页面按它弹一句提示，不改路由 */
-function redirectBack(env: Env, flag: string, cookie?: string): Response {
-  const headers: Record<string, string> = {
-    location: `${siteUrl(env)}/links/?auth=${encodeURIComponent(flag)}#friends-comments`,
-  };
-  if (cookie) headers['set-cookie'] = cookie;
-  return new Response(null, { status: 302, headers });
+type ReturnPage = 'chat' | 'login' | 'register' | 'links';
+
+function returnPage(value: string | null): ReturnPage {
+  return value === 'chat' || value === 'login' || value === 'register' ? value : 'links';
+}
+
+function callbackLocation(env: Env, page: ReturnPage, flag: string): string {
+  const hash = page === 'links' ? '#friends-comments' : '';
+  return `${siteUrl(env)}/${page}/?auth=${encodeURIComponent(flag)}${hash}`;
 }
 
 async function readJson(res: Response): Promise<Record<string, unknown>> {
@@ -60,12 +62,14 @@ async function readJson(res: Response): Promise<Record<string, unknown>> {
 
 /** 发起授权。`bindAccountId` 非空 = 已登录状态下「绑定」，否则是登录 */
 export async function githubStart(request: Request, env: Env, bindAccountId?: number): Promise<Response> {
+  const page = bindAccountId ? 'links' : returnPage(new URL(request.url).searchParams.get('from'));
   if (!githubEnabled(env)) {
+    if (page !== 'links') return Response.redirect(callbackLocation(env, page, 'github_off'), 302);
     return json({ ok: false, reason: 'github_off', message: 'GitHub 登录还没开' }, 503);
   }
 
   const state = randomToken(16);
-  const payload = [state, bindAccountId ? `bind:${bindAccountId}` : 'login'].join('|');
+  const payload = [state, bindAccountId ? `bind:${bindAccountId}` : 'login', page].join('|');
 
   const target = new URL('https://github.com/login/oauth/authorize');
   target.searchParams.set('client_id', env.GITHUB_CLIENT_ID!);
@@ -89,13 +93,19 @@ export async function githubCallback(request: Request, env: Env): Promise<Respon
   const state = url.searchParams.get('state') || '';
 
   const raw = readCookie(request, OAUTH_COOKIE);
-  const [savedState, mode = 'login'] = raw.split('|');
+  const [savedState, mode = 'login', savedPage = ''] = raw.split('|');
   // state 一次性：不管成败都清掉，重放无效
   const clear = clearCookieOf(request, OAUTH_COOKIE);
 
-  if (!githubEnabled(env)) return redirectBack(env, 'github_off', clear);
+  const page = mode === 'login' ? returnPage(savedPage) : 'links';
+  const redirectFailure = (flag: string) => new Response(null, {
+    status: 302,
+    headers: { location: callbackLocation(env, page, flag), 'set-cookie': clear, 'cache-control': 'no-store' },
+  });
+
+  if (!githubEnabled(env)) return redirectFailure('github_off');
   if (!code || !state || !savedState || state !== savedState) {
-    return redirectBack(env, 'state_failed', clear);
+    return redirectFailure('state_failed');
   }
 
   // ① code → token
@@ -116,7 +126,7 @@ export async function githubCallback(request: Request, env: Env): Promise<Respon
   } catch {
     token = '';
   }
-  if (!token) return redirectBack(env, 'token_failed', clear);
+  if (!token) return redirectFailure('token_failed');
 
   const gh = (path: string) =>
     fetch(`https://api.github.com${path}`, {
@@ -153,11 +163,11 @@ export async function githubCallback(request: Request, env: Env): Promise<Respon
       }
     }
   } catch {
-    return redirectBack(env, 'fetch_failed', clear);
+    return redirectFailure('fetch_failed');
   }
 
   // 没拿到已验证邮箱 ⇒ 不能当锚点，让人改走邮箱验证码
-  if (!uid || !email) return redirectBack(env, 'no_email', clear);
+  if (!uid || !email) return redirectFailure('no_email');
 
   const meta = { login, avatar_url: avatar, html_url: htmlUrl };
 
@@ -165,9 +175,9 @@ export async function githubCallback(request: Request, env: Env): Promise<Respon
   if (mode.startsWith('bind:')) {
     const bindId = Number(mode.slice(5));
     const me = await sessionUser(request, env);
-    if (!me || me.account.id !== bindId) return redirectBack(env, 'bind_expired', clear);
+    if (!me || me.account.id !== bindId) return redirectFailure('bind_expired');
     const r = await attachIdentity(env, bindId, 'github', uid, meta);
-    return redirectBack(env, r === 'taken' ? 'bind_taken' : 'bind_ok', clear);
+    return redirectFailure(r === 'taken' ? 'bind_taken' : 'bind_ok');
   }
 
   // ④ 登录模式：邮箱锚点
@@ -179,18 +189,15 @@ export async function githubCallback(request: Request, env: Env): Promise<Respon
     uid,
     meta,
   });
-  if (!anchored.ok) return redirectBack(env, 'conflict', clear);
+  if (!anchored.ok) return redirectFailure('conflict');
 
   const sessionToken = await createSession(env, request, anchored.account.id, 'visitor',{email:anchored.account.email});
 
   // 同邮箱验证码那条路：把匿名点过的赞搬到账号上，否则同一个人会占两个 key
   await claimLikes(env, await visitorKey(request, env), anchored.account.id);
 
-  return new Response(null, {
-    status: 302,
-    headers: {
-      location: `${siteUrl(env)}/links/?auth=ok#friends-comments`,
-      'set-cookie': cookieOf(request, SESSION_COOKIE, sessionToken, SESSION_TTL_SEC),
-    },
-  });
+  const headers = new Headers({ location: callbackLocation(env, page, 'ok'), 'cache-control': 'no-store' });
+  headers.append('set-cookie', clear);
+  headers.append('set-cookie', cookieOf(request, SESSION_COOKIE, sessionToken, SESSION_TTL_SEC));
+  return new Response(null, { status: 302, headers });
 }

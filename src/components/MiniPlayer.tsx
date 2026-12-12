@@ -26,7 +26,7 @@ export default function MiniPlayer() {
 
   const { currentSong, isPlaying, isBuffering, currentLyric } = state;
 
-  /* 首页、音乐页与长亭隐藏。
+  /* 首页、音乐页、长亭与认证页面隐藏。
      ⚠️ 不能直接比 `pathname === '/music'`：Astro 默认 `trailingSlash: 'always'`，
      线上实际地址是 `/music/`，字符串不等 → 判断失效，右下角会和音乐馆里那台
      完整播放器同屏出现两个（2026-11-24 核对截图确认）。
@@ -35,7 +35,7 @@ export default function MiniPlayer() {
      长亭（/chat）为什么也藏：那一页底部有一条常驻输入区，播放器浮在右下会压住
      输入框和页脚说明（移动端 390×844 实测，正好盖住两行字）。 */
   const route = pathname.replace(/\/+$/, '') || '/';
-  if (route === '/' || route === '/music' || route === '/chat') return null;
+  if (['/', '/music', '/chat', '/login', '/register'].includes(route)) return null;
 
   return (
     <div ref={viewportRef} className="pointer-events-none fixed inset-0 z-50">

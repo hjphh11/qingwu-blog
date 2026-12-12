@@ -4,9 +4,11 @@ import { authPost, type SessionAccount } from '../../lib/auth';
 export default function AccountSecurity({
   account,
   adopt,
+  recover = false,
 }: {
   account: SessionAccount;
   adopt: (a: SessionAccount) => void;
+  recover?: boolean;
 }) {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -31,8 +33,8 @@ export default function AccountSecurity({
     return Object.fromEntries(new FormData(e.currentTarget));
   }
   return (
-    <section className="q-security">
-      <h3 className="font-display text-base">账号与安全</h3>
+    <section id="account-security" className="q-security">
+      <h3 id="account-security-title" tabIndex={-1} className="font-display text-base">账号与安全</h3>
       <p>用户名 · {account.username}</p>
       {account.usernameProvisional ? (
         <form
@@ -83,10 +85,11 @@ export default function AccountSecurity({
                 </form>
               </details>
             )}
-          <details open={!account.hasPassword || undefined}>
+          <details open={recover || !account.hasPassword || undefined}>
             <summary>
               {account.hasPassword ? '修改或找回密码' : '设个密码，以后换设备也能直接登录'}
             </summary>
+            {recover && <p>{account.hasPassword ? '已登录。请先发送验证码，再设置新密码。' : '已登录。现在可以设置密码。'}</p>}
             <form
               onSubmit={async (e) => {
                 const f = e.currentTarget;

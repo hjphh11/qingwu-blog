@@ -7,6 +7,10 @@
   background: #fffdfb;
   color: var(--color-ink, #382c30);
 }
+.q-auth-page {
+  width: min(27rem, 100%);
+}
+
 .q-auth-modal {
   padding: 0;
   max-height: 90dvh;
@@ -62,6 +66,12 @@
 .q-auth {
   padding: 1.6rem;
 }
+@media (max-width: 480px) {
+  .q-auth {
+    padding: 1.15rem;
+  }
+}
+
 .q-auth h1 {
   font-family: var(--font-display, serif);
   font-size: 1.6rem;
@@ -89,13 +99,76 @@
 }
 .q-auth label input,
 .q-security input {
-  border: 1px solid #d8c5c9;
+  border: 1px solid #9e7580;
   background: white;
+  color: var(--color-ink);
   border-radius: 0.6rem;
   padding: 0.55rem 0.75rem;
   width: 100%;
   font-size: 1rem;
 }
+.q-auth label input:focus-visible,
+.q-security input:focus-visible {
+  outline: 2px solid var(--color-crimson);
+  outline-offset: 2px;
+}
+
+.q-contrast :is(.q-auth label input, .q-security input) {
+  border-color: var(--color-ink);
+}
+
+.q-auth-methods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border: 1px solid var(--color-rose);
+  border-radius: 0.75rem;
+  margin-bottom: 0.15rem;
+}
+
+.q-auth-methods button {
+  flex: 1 1 auto;
+  padding-inline: 0.5rem;
+  border-radius: 0.5rem;
+}
+
+.q-auth-methods button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--color-crimson) 10%, #fffdfb);
+  font-weight: 650;
+}
+
+.q-auth-password-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin-top: -0.425rem;
+}
+
+.q-auth-address {
+  overflow-wrap: anywhere;
+}
+
+.q-auth-code input {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.2em;
+}
+
+.q-auth-primary,
+.q-auth button[type='button'],
+.q-auth footer a {
+  min-height: 44px;
+}
+
+.q-auth :is(button, a):focus-visible {
+  outline: 2px solid var(--color-crimson);
+  outline-offset: 2px;
+}
+
+#account-security-title {
+  scroll-margin-top: 5rem;
+}
+
 .q-auth-primary,
 .q-security button {
   padding: 0.6rem 0.9rem;
@@ -106,8 +179,16 @@
 .q-auth footer {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.8rem;
-  margin-top: 0.6rem;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.25rem 0.8rem;
+  margin-top: 0.25rem;
+  padding-top: 0.35rem;
+  border-top: 1px solid color-mix(in srgb, var(--color-ink) 12%, transparent);
+}
+.q-auth footer a {
+  display: inline-flex;
+  align-items: center;
 }
 .q-auth footer,
 .q-auth button[type='button']:not(.q-auth-close) {
