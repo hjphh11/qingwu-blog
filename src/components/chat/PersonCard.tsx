@@ -185,24 +185,30 @@ export default function PersonCard({
 
               {self && (
                 <>
-                  {exportHref && (
-                    <a className="q-person__export" href={exportHref} download>
-                      <MorphIcon icon={Download} size={15} color="currentColor" aria-hidden="true" />
-                      导出我的发言（CSV）
-                    </a>
-                  )}
-                  {account && <button type="button" className="q-person__edit" onClick={() => setEditing(true)}>
-                    编辑资料
-                  </button>}
-                  {onLogout && (
-                    <button
-                      type="button"
-                      className="q-person__logout"
-                      onClick={() => void onLogout()}
-                      title="退出后需要重新登录才能聊天"
-                    >
-                      退出登录
+                  {account && (
+                    <button type="button" className="q-person__edit" onClick={() => setEditing(true)}>
+                      编辑资料
                     </button>
+                  )}
+                  {(exportHref || onLogout) && (
+                    <div className="q-person__actions">
+                      {exportHref && (
+                        <a className="q-person__export" href={exportHref} download>
+                          <MorphIcon icon={Download} size={13} color="currentColor" aria-hidden="true" />
+                          导出发言（CSV）
+                        </a>
+                      )}
+                      {onLogout && (
+                        <button
+                          type="button"
+                          className="q-person__logout"
+                          onClick={() => void onLogout()}
+                          title="退出后需要重新登录才能聊天"
+                        >
+                          退出登录
+                        </button>
+                      )}
+                    </div>
                   )}
                 </>
               )}
