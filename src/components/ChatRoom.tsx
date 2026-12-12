@@ -736,7 +736,7 @@ export default function ChatRoom() {
   });
   const inputText = editing === null ? draft : editDraft;
   const [sending, setSending] = useState(false);
-  const [tip, setTip] = useState<{ kind: 'warn' | 'ok'; text: string } | null>(null);
+  const [tip, setTip] = useState<{ kind: 'warn' | 'ok'; text: string; autoDismiss?: boolean } | null>(null);
 
   useEffect(() => {
     const feedback = authFlagText(consumeAuthFlag());
@@ -749,15 +749,10 @@ export default function ChatRoom() {
     }
   }, []);
 
-  /**
-   * 提示的寿命：**成功类 4 秒自动收，警告类留着**。
-   *
-   * 「开着页面放后台，有人说话会提醒你」这种话挂在输入框上方不走，
-   * 会一直占一行高度；而「没连上」「太长了」这类警告得让人看清再消失。
-   */
+  // 成功反馈和短暂的操作提示 4 秒后收起，需要处理的警告留在原处。
   useEffect(() => {
-    if (tip?.kind !== 'ok') return;
-    const t = window.setTimeout(() => setTip(null), 4000);
+    if (!tip || (tip.kind !== 'ok' && !tip.autoDismiss)) return;
+    const t = window.setTimeout(() => setTip((current) => (current === tip ? null : current)), 4000);
     return () => window.clearTimeout(t);
   }, [tip]);
   const [emojiOpen, setEmojiOpen] = useState(false);
@@ -1818,7 +1813,7 @@ export default function ChatRoom() {
   const jumpToPin = (id: number) => {
     const el = document.querySelector(`[data-mid="${id}"]`);
     if (!el) {
-      setTip({ kind: 'warn', text: '这条更早，往上翻一翻就看到了' });
+      setTip({ kind: 'warn', text: '这条更早，往上翻一翻就看到了', autoDismiss: true });
       return;
     }
     setHighlightId(id);
@@ -1837,7 +1832,7 @@ export default function ChatRoom() {
     if (!id) return;
     const el = document.querySelector(`[data-mid="${id}"]`);
     if (!el) {
-      setTip({ kind: 'warn', text: '被引用的那条更早，往上翻一翻就看到了' });
+      setTip({ kind: 'warn', text: '被引用的那条更早，往上翻一翻就看到了', autoDismiss: true });
       return;
     }
     setHighlightId(id);
@@ -1989,7 +1984,6 @@ export default function ChatRoom() {
       panelRef={infoPanelRef}
       compact={compact}
       onClose={closeInfo}
-      exportHref={signedIn ? '/api/chat/export?format=csv' : undefined}
       onPick={openPeek}
       onUnblock={toggleBlock}
       remoteMembers={remoteMembers}
@@ -2910,6 +2904,7 @@ export default function ChatRoom() {
           blocked={blocks.some((b) => b.id === peek.id)}
           onToggleBlock={toggleBlock}
           account={account?.role === 'chat_guest' ? null : account}
+          exportHref={signedIn ? '/api/chat/export?format=csv' : undefined}
           onLogout={doLogout}
           /**
            * 刚存完资料：会话立刻换成新的（左栏「我」跟着改名换头像），

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MorphIcon } from 'morphicons/react';
-import { X } from '../../lib/icons';
+import { Download, X } from '../../lib/icons';
 import { avatarFromHash } from '../../lib/avatar';
 import { useDialogFocus } from '../../lib/useDialogFocus';
 import type { SessionAccount } from '../../lib/auth';
@@ -58,6 +58,7 @@ export default function PersonCard({
   blocked,
   onToggleBlock,
   account,
+  exportHref,
   onAccount,
   onLogout,
   onClose,
@@ -71,6 +72,8 @@ export default function PersonCard({
   onToggleBlock?: (m: ChatMember) => void | Promise<void>;
   /** 自己的会话账号；self 时才有，编辑资料要用它 */
   account?: SessionAccount | null;
+  /** 当前会话的发言导出地址，仅在自己的个人主页显示 */
+  exportHref?: string;
   /** 资料存成功：把新账号抛给页面（同步会话、刷新成员名单） */
   onAccount?: (a: SessionAccount | null) => void;
   /** 自己的卡上多一条「退出登录」；不传就不渲染（别人的卡没有这个） */
@@ -182,6 +185,12 @@ export default function PersonCard({
 
               {self && (
                 <>
+                  {exportHref && (
+                    <a className="q-person__export" href={exportHref} download>
+                      <MorphIcon icon={Download} size={15} color="currentColor" aria-hidden="true" />
+                      导出我的发言（CSV）
+                    </a>
+                  )}
                   {account && <button type="button" className="q-person__edit" onClick={() => setEditing(true)}>
                     编辑资料
                   </button>}

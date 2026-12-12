@@ -91,7 +91,6 @@ export default function ChatInfo({
   onPick,
   onUnblock,
   remoteMembers = 0,
-  exportHref,
 }: {
   /** 在线的人（用于标题里的计数兜底） */
   members: ChatMember[];
@@ -122,11 +121,6 @@ export default function ChatInfo({
   onPick: (m: ChatMember) => void;
   /** 取消屏蔽（只在这一张卡里出现） */
   onUnblock: (u: BlockedUser) => void | Promise<void>;
-  /**
-   * 「导出我的发言」的地址；未登录时传 undefined，那一行就不出现。
-   * 导出走 `/api/chat/export`（CSV，带 BOM），浏览器会自己下载。
-   */
-  exportHref?: string;
 }) {
   const [allOpen, setAllOpen] = useState(false);
   const allBoxRef = useDialogFocus<HTMLDivElement>(allOpen, () => setAllOpen(false));
@@ -273,13 +267,6 @@ export default function ChatInfo({
               <li key={line}>{line}</li>
             ))}
           </ul>
-          {exportHref ? (
-            <p className="q-rules__foot">
-              <a href={exportHref} download>
-                导出我在长亭说过的话（CSV）
-              </a>
-            </p>
-          ) : null}
         </section>
       </div>
 

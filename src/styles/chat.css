@@ -3612,6 +3612,25 @@
     font-size: 1.1rem;
   }
 
+  .q-person__export {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 2.75rem;
+    margin-top: 0.35rem;
+    padding: 0.25rem 0.6rem;
+    border: 1px solid color-mix(in srgb, var(--color-crimson) 24%, transparent);
+    border-radius: 0.6rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--color-crimson);
+    transition: background-color var(--dur-micro) ease;
+  }
+
+  .q-person__export:hover {
+    background: color-mix(in srgb, var(--color-rose) 24%, transparent);
+  }
+
   /* 自己的卡上那颗「编辑资料」：整宽虚线，像一张还没填的表 */
   .q-person__edit {
     display: block;
@@ -3631,7 +3650,7 @@
     background: color-mix(in srgb, var(--color-rose) 34%, transparent);
   }
 
-  /* 退出登录：自己那张卡里的第二颗按钮。
+  /* 退出登录：自己那张卡最底下的按钮。
      刻意做得比「编辑资料」轻 —— 它不该是最显眼的动作，但也不能藏起来。 */
   .q-person__logout {
     display: block;
