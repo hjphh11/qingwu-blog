@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useState, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { MorphIcon } from 'morphicons/react';
 import { Bell, BellRing, Search, X } from '../../lib/icons';
 import { avatarFromHash } from '../../lib/avatar';
+import { useDialogFocus } from '../../lib/useDialogFocus';
 import type { SessionAccount } from '../../lib/auth';
 import type { ChatGuest, ChatMember, ChatPeer } from '../../lib/chat';
 import { SITE } from '../../config';
@@ -78,6 +79,10 @@ export default function ChatAside({
   online,
   notify,
   open,
+  collapsed,
+  panelRef,
+  actionsAvailable,
+  notifyBusy,
   onToggleNotify,
   onSearch,
   onLogin,
@@ -98,6 +103,10 @@ export default function ChatAside({
   notify: 'off' | 'on' | 'denied';
   /** 移动端抽屉是否展开（桌面恒定展开，这个类名不起作用） */
   open: boolean;
+  collapsed: boolean;
+  panelRef: Ref<HTMLElement>;
+  actionsAvailable: boolean;
+  notifyBusy: boolean;
   onToggleNotify: () => void;
   onSearch: () => void;
   onLogin: () => void;
@@ -163,14 +172,7 @@ export default function ChatAside({
 
   const peerName = (p: ChatPeer) => p.name || p.host;
 
-  useEffect(() => {
-    if (!askPeer) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setAskPeer(null);
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [askPeer]);
+  const leaveRef = useDialogFocus(Boolean(askPeer), () => setAskPeer(null));
 
   const goPeer = () => {
     const p = askPeer;
@@ -188,7 +190,16 @@ export default function ChatAside({
 
   return (
     <>
-    <aside className={`q-side q-glass${open ? ' is-open' : ''}`} aria-label="长亭侧栏">
+    <aside
+      id="q-chat-side"
+      ref={panelRef}
+      tabIndex={-1}
+      className={`q-side q-glass${open ? ' is-open' : ''}`}
+      aria-label="长亭侧栏"
+      role={open ? 'dialog' : undefined}
+      aria-modal={open || undefined}
+      inert={collapsed || undefined}
+    >
       {/* ——— 品牌 ——— */}
       <div className="q-side__brand">
         <span className="q-side__mark" aria-hidden="true">
@@ -222,6 +233,7 @@ export default function ChatAside({
           type="button"
           className={`q-iconbtn q-side__notify${notify === 'on' ? ' is-on' : ''}`}
           onClick={onToggleNotify}
+          disabled={!actionsAvailable || notifyBusy}
           aria-pressed={notify === 'on'}
           aria-label={notify === 'on' ? '关闭桌面提醒' : '开启桌面提醒'}
           title={
@@ -240,6 +252,7 @@ export default function ChatAside({
           className="q-iconbtn q-side__close"
           onClick={onClose}
           aria-label="收起频道栏"
+          data-dialog-focus
         >
           <MorphIcon icon={X} size={15} color="currentColor" />
         </button>
@@ -247,7 +260,7 @@ export default function ChatAside({
 
       {/* ——— 搜索 ——— */}
       <div className="q-side__search">
-        <button type="button" className="q-searchbtn" onClick={onSearch}>
+        <button type="button" className="q-searchbtn" onClick={onSearch} disabled={!actionsAvailable}>
           <MorphIcon icon={Search} size={15} color="currentColor" />
           搜索聊天记录…
         </button>
@@ -410,10 +423,11 @@ export default function ChatAside({
         ) : (
           <div className="q-me q-me--guest">
             <b>还没进门</b>
-            <p>访客填名字和邮箱即可入座。</p>
-            <button type="button" className="q-me__cta" onClick={onLogin}>
-              坐下聊聊
-            </button>
+            {actionsAvailable ? (
+              <button type="button" className="q-me__cta" onClick={onLogin}>
+                以访客身份加入
+              </button>
+            ) : <p>连接长亭后即可加入聊天。</p>}
           </div>
         )}
       </div>
@@ -427,10 +441,11 @@ export default function ChatAside({
           <button
             type="button"
             className="q-leave__mask"
+            tabIndex={-1}
             aria-label="关掉"
             onClick={() => setAskPeer(null)}
           />
-          <div className="q-leave__box">
+          <div className="q-leave__box" ref={leaveRef} tabIndex={-1}>
             <span className="q-leave__ic" aria-hidden="true">
               {peerName(askPeer).slice(0, 1).toUpperCase()}
               <img

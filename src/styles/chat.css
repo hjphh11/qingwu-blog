@@ -82,10 +82,6 @@
      ② 三栏骨架
      ═══════════════════════════════════════════════════════════════════ */
 
-  /**
-   * 高度不写死 100vh：站内还有导航和页脚，抢满整屏会把它们挤出去。
-   * 12rem 是「导航 + 页脚呼吸」在 1440×940 下的实测值。
-   */
   .q-bento {
     position: relative;
     /**
@@ -119,7 +115,7 @@
      * 1440×900 下卡顶 80、卡底 876。改这里的减数之前先看
      * `.q-chat-wide .page-shell` 的 padding-top —— 两者是配套的。
      */
-    height: clamp(34rem, calc(100svh - 6.5rem), 72rem);
+    height: min(72rem, calc(100dvh - 6.5rem));
   }
 
   /**
@@ -334,7 +330,7 @@
   @media (max-width: 1023px) {
     .q-bento {
       grid-template-columns: minmax(0, 1fr);
-      height: clamp(30rem, calc(100svh - 9rem), 52rem);
+      height: min(52rem, calc(var(--chat-viewport, 100dvh) - 6.5rem));
     }
 
     .q-side {
@@ -1264,10 +1260,8 @@
     padding: 0.5rem 0 0.75rem;
   }
 
-  /* 窄屏放开滚动链：侧栏在聊天卡下面，划到底要能继续划页面 */
   @media (max-width: 1023px) {
     .q-chat__scroll {
-      overscroll-behavior-y: auto;
       padding-inline: 0.85rem;
     }
   }
@@ -2337,17 +2331,21 @@
     color: var(--color-crimson);
   }
 
-  /* 320~374 这一档（iPhone SE 一代、老安卓）：4 个按钮 + 字数 + 发送会差 2px 挤成两行，
-     按钮收到 2rem、间距收到 0.25rem 刚好放得下。仍高于 24px 的命中区下限。 */
   @media (max-width: 374px) {
-    .q-chat__tool {
-      width: 2rem;
-      height: 2rem;
-      border-radius: 0.65rem;
+    .q-chat__tools {
+      gap: 0.2rem;
     }
 
-    .q-chat__tools {
-      gap: 0.25rem;
+    .q-chat__count {
+      position: absolute;
+      right: 0.85rem;
+      bottom: 4rem;
+      padding-left: 0.2rem;
+      background: #fffcf9;
+    }
+
+    .q-chat__input {
+      padding-right: 3.25rem;
     }
   }
 
@@ -2399,7 +2397,19 @@
     /* 未登录那条（「登录之后就能一起聊了」）本身是圆角卡片，补回外边距，
        别跟着输入条一起贴到屏幕边角上 */
     .q-chat__guest {
+      flex-wrap: wrap;
+      justify-content: flex-start;
+      gap: 0.25rem 0.65rem;
       margin: 0.5rem 0.75rem 0.75rem;
+    }
+
+    .q-chat__guest p {
+      flex-basis: 100%;
+    }
+
+    .q-chat__guest button {
+      min-height: 44px;
+      padding-inline: 0.75rem;
     }
 
     .q-chat__inputwrap {
@@ -2490,6 +2500,18 @@
     }
   }
 
+  @media (hover: none), (max-width: 768px) {
+    .q-chat__tool,
+    .q-chat__send {
+      min-width: 44px;
+      min-height: 44px;
+    }
+
+    .q-chat__send {
+      margin-left: auto;
+    }
+  }
+
   .q-chat__send:hover:not(:disabled) {
     filter: brightness(1.06);
     transform: translateY(-1px);
@@ -2510,7 +2532,7 @@
     align-items: center;
     gap: 0.5rem;
     padding: 0.45rem 0.6rem;
-    border-left: 3px solid var(--color-crimson);
+    border: 1px solid color-mix(in srgb, var(--color-crimson) 20%, transparent);
     border-radius: 0.75rem;
     background: color-mix(in srgb, var(--color-rose) 30%, transparent);
   }
@@ -2526,7 +2548,7 @@
   }
 
   .q-chat__replybar.is-editing {
-    border-left-color: var(--color-accent-soft);
+    border-color: var(--color-accent-soft);
     background: color-mix(in srgb, var(--color-amber) 18%, transparent);
   }
 
@@ -2562,6 +2584,27 @@
     height: 3rem;
     border-radius: 0.6rem;
     object-fit: cover;
+  }
+
+  .q-chat__pendingmedia__status {
+    flex: none;
+    margin-left: auto;
+    color: var(--color-muted);
+    font-size: 0.75rem;
+  }
+
+  .q-chat__pendingmedia__remove {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 0.5rem;
+    color: var(--color-crimson);
+  }
+
+  .q-chat__pendingmedia__remove:hover {
+    background: color-mix(in srgb, var(--color-rose) 30%, transparent);
   }
 
   .q-chat__pendingmedia__file {
@@ -3985,6 +4028,14 @@
     padding: 1.4rem 1rem;
     font-size: 0.8125rem;
     color: var(--color-subtle);
+  }
+
+  .q-chatsearch__hint button {
+    min-height: 44px;
+    padding-inline: 0.65rem;
+    color: var(--color-crimson);
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
   }
 
   .q-chatsearch__list li + li {

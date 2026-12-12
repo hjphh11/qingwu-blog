@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { MorphIcon } from 'morphicons/react';
 import { Bell, X } from '../../lib/icons';
@@ -85,6 +85,8 @@ export default function ChatInfo({
   loading,
   open,
   collapsed,
+  panelRef,
+  compact,
   onClose,
   onPick,
   onUnblock,
@@ -113,6 +115,8 @@ export default function ChatInfo({
    * 否则 Tab 会跳进一个看不见的面板里。
    */
   collapsed?: boolean;
+  panelRef: Ref<HTMLElement>;
+  compact: boolean;
   onClose: () => void;
   /** 点了某个人：把「看谁」交给页面层，人卡在那儿统一渲染 */
   onPick: (m: ChatMember) => void;
@@ -143,6 +147,10 @@ export default function ChatInfo({
   return (
     <aside
       id="q-chat-info"
+      ref={panelRef}
+      tabIndex={-1}
+      role={open ? 'dialog' : undefined}
+      aria-modal={open || undefined}
       className={`q-info q-glass${open ? ' is-open' : ''}`}
       aria-label="空间详情"
       aria-hidden={collapsed || undefined}
@@ -153,7 +161,7 @@ export default function ChatInfo({
           <i aria-hidden="true" />
           空间详情
         </span>
-        <button type="button" className="q-iconbtn" onClick={onClose} aria-label="收起空间详情">
+        <button type="button" className="q-iconbtn" onClick={onClose} aria-label="收起空间详情" data-dialog-focus>
           <MorphIcon icon={X} size={15} color="currentColor" />
         </button>
       </div>
@@ -172,9 +180,8 @@ export default function ChatInfo({
             {pin ? (pin.excerpt || `${pin.name} 置顶了一条消息`) : '欢迎来到长亭'}
           </h2>
           <p className="q-notice__b">
-            {pin
-              ? `由 ${pin.name} 置顶。这里是温润柔和的交流客厅 —— 发一条消息试试，路过的人会回你；悬停任意一条还能点回应或引用。`
-              : '这里是温润柔和的交流客厅。发一条消息试试看，路过的人会在片刻后回应你；悬停任意一条还能点回应或引用。'}
+            {pin ? `由 ${pin.name} 置顶。` : '路过就进来坐坐。'}
+            {compact ? '轻点消息即可回应或引用。' : '将鼠标移到消息上即可回应或引用。'}
           </p>
         </section>
 
@@ -286,7 +293,7 @@ export default function ChatInfo({
               aria-label="关掉成员名单"
               onClick={() => setAllOpen(false)}
             />
-            <div className="q-people__box" ref={allBoxRef}>
+            <div className="q-people__box" ref={allBoxRef} tabIndex={-1}>
               <div className="q-people__head">
                 <span className="q-people__t">空间成员</span>
                 <span className="q-people__n">

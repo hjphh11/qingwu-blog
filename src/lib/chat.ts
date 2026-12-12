@@ -501,18 +501,14 @@ export interface SearchHit {
 export async function search(q: string): Promise<SearchHit[]> {
   const query = q.trim();
   if (query.length < 2) return [];
-  try {
-    const res = await fetch(`${BASE}/chat/search?q=${encodeURIComponent(query)}`, {
-      headers: { accept: 'application/json' },
-      credentials: 'include',
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!res.ok) return [];
-    const data = (await res.json()) as { messages?: SearchHit[] };
-    return Array.isArray(data.messages) ? data.messages : [];
-  } catch {
-    return [];
-  }
+  const res = await fetch(`${BASE}/chat/search?q=${encodeURIComponent(query)}`, {
+    headers: { accept: 'application/json' },
+    credentials: 'include',
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!res.ok) throw new Error(`chat search ${res.status}`);
+  const data = (await res.json()) as { messages?: SearchHit[] };
+  return Array.isArray(data.messages) ? data.messages : [];
 }
 
 /**
@@ -891,13 +887,13 @@ export async function setPushSubscription(on: boolean): Promise<boolean> {
       }));
 
     const json = sub.toJSON();
-    await fetch(`${BASE}/chat/push/subscribe`, {
+    const res = await fetch(`${BASE}/chat/push/subscribe`, {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ endpoint: json.endpoint, keys: json.keys }),
     });
-    return true;
+    return res.ok;
   } catch {
     return false;
   }

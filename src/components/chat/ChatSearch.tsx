@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { MorphIcon } from 'morphicons/react';
 import { CircleAlert, LoaderCircle, Search, X } from '../../lib/icons';
 import { search, type SearchHit } from '../../lib/chat';
+import { useDialogFocus } from '../../lib/useDialogFocus';
 
 /**
  * 长亭 · 搜索聊天记录
@@ -25,54 +26,53 @@ export default function ChatSearch({
   const [busy, setBusy] = useState(false);
   /** 搜过一次之后才显示「没找到」—— 一进来就说「没有」很怪 */
   const [asked, setAsked] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const panelRef = useDialogFocus(true, onClose);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    inputRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
-  useEffect(() => {
     const text = q.trim();
-    if (text.length < 2) {
-      setHits([]);
-      setAsked(false);
-      return;
-    }
+    setHits([]);
+    setAsked(false);
+    setFailed(false);
+    setBusy(text.length >= 2);
+    if (text.length < 2) return;
     let alive = true;
-    setBusy(true);
     const timer = window.setTimeout(async () => {
-      const rows = await search(text);
-      if (!alive) return;
-      setHits(rows);
-      setBusy(false);
-      setAsked(true);
+      try {
+        const rows = await search(text);
+        if (!alive) return;
+        setHits(rows);
+        setAsked(true);
+      } catch {
+        if (alive) setFailed(true);
+      } finally {
+        if (alive) setBusy(false);
+      }
     }, 300);
     return () => {
       alive = false;
       window.clearTimeout(timer);
-      setBusy(false);
     };
-  }, [q]);
+  }, [q, attempt]);
 
   return createPortal(
     <div className="q-chatsearch" role="dialog" aria-modal="true" aria-label="搜索聊天记录">
-      {/* 点空白处收起（Esc 也行）。遮罩是按钮，键盘用户才点得到 */}
+      {/* 键盘可用 Esc 或面板内的关闭按钮。 */}
       <button
         type="button"
         className="q-chatsearch__mask"
+        tabIndex={-1}
         aria-label="关掉搜索"
         onClick={onClose}
       />
-      <div className="q-chatsearch__panel">
+      <div className="q-chatsearch__panel" ref={panelRef} tabIndex={-1}>
         <div className="q-chatsearch__head">
           <MorphIcon icon={Search} size={14} color="currentColor" />
           <input
             ref={inputRef}
+            data-dialog-focus
             className="q-chatsearch__input"
             value={q}
             onChange={(e) => setQ(e.target.value)}
@@ -85,13 +85,22 @@ export default function ChatSearch({
           </button>
         </div>
 
-        <div className="q-chatsearch__body">
+        <div className="q-chatsearch__body" aria-busy={busy}>
+          {failed && (
+            <div className="q-chatsearch__hint">
+              <span role="alert">搜索暂时失败。</span>
+              <button type="button" onClick={() => {
+                inputRef.current?.focus();
+                setAttempt((n) => n + 1);
+              }}>再试一次</button>
+            </div>
+          )}
           {q.trim().length > 0 && q.trim().length < 2 && (
             <p className="q-chatsearch__hint">再打一个字</p>
           )}
 
           {asked && hits.length === 0 && !busy && (
-            <p className="q-chatsearch__hint">
+            <p className="q-chatsearch__hint" role="status">
               <MorphIcon icon={CircleAlert} size={13} color="currentColor" />
               没找到「{q.trim()}」
             </p>

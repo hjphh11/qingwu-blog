@@ -29,7 +29,7 @@ import VoiceBubble from './chat/VoiceBubble';
 import { useDialogFocus } from '../lib/useDialogFocus';
 import { renderRich } from '../lib/richText';
 import { EMOJI_MAP } from '../lib/emojis';
-import { fetchMe, logout as logoutApi, type AuthConfig, type SessionAccount } from '../lib/auth';
+import { authFlagText, consumeAuthFlag, fetchMe, logout as logoutApi, type AuthConfig, type SessionAccount } from '../lib/auth';
 import {
   changeGuestSession,
   type ChatGuest,
@@ -369,6 +369,7 @@ export default function ChatRoom() {
   const [signedIn, setSignedIn] = useState(false);
   const [config, setConfig] = useState<AuthConfig | null>(null);
   const [authMode, setAuthMode] = useState<'login' | 'guest' | null>(null);
+  const [authNotice, setAuthNotice] = useState('');
 
   /** 侧栏数据：在线的人（「我是谁」直接用会话里的 account，服务端不再算一遍） */
   const [account, setAccount] = useState<SessionAccount | ChatGuest | null>(boot?.account ?? null);
@@ -447,6 +448,7 @@ export default function ChatRoom() {
    * 不能在进页面时偷偷弹窗。
    */
   const [notify, setNotify] = useState<'off' | 'on' | 'denied'>('off');
+  const [notifyBusy, setNotifyBusy] = useState(false);
   /** 轮询里读的镜像值：写在 ref 里，免得每次开关都重建 setTimeout 链 */
   const notifyOnRef = useRef(false);
 
@@ -457,7 +459,8 @@ export default function ChatRoom() {
   /** 当前置顶（null = 没有）。poll 每次都带，所以站长一改，两秒内所有人可见 */
   const [pin, setPinState] = useState<PinInfo | null>(null);
   /** 正在编辑的那条（null = 不是编辑态）。输入区复用，取消就回到发新消息 */
-  const [editing, setEditing] = useState<{ id: number; body: string } | null>(null);
+  const [editing, setEditing] = useState<number | null>(null);
+  const [editDraft, setEditDraft] = useState('');
   /** 举报弹层的目标消息 */
   const [reporting, setReporting] = useState<ChatMessage | null>(null);
   const [reportBusy, setReportBusy] = useState(false);
@@ -474,6 +477,22 @@ export default function ChatRoom() {
   /** 窄屏抽屉：左（频道）/ 右（空间详情）。桌面宽屏下这两个类名不起作用 */
   const [sideOpen, setSideOpen] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
+  const [sideDrawer, setSideDrawer] = useState(() => window.matchMedia('(max-width: 1023px)').matches);
+  const sideTriggerRef = useRef<HTMLButtonElement>(null);
+  const infoTriggerRef = useRef<HTMLButtonElement>(null);
+  const sidePanelRef = useDialogFocus<HTMLElement>(sideOpen, () => setSideOpen(false), sideTriggerRef);
+  const infoPanelRef = useDialogFocus<HTMLElement>(infoOpen, () => setInfoOpen(false), infoTriggerRef);
+  const drawerOpen = sideOpen || infoOpen;
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 1023px)');
+    const sync = () => {
+      setSideDrawer(mq.matches);
+      if (!mq.matches) setSideOpen(false);
+    };
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
 
   /**
    * 桌面（≥1200）三栏的列宽：只有左右两栏是数，中栏吃掉剩下的。
@@ -487,7 +506,7 @@ export default function ChatRoom() {
   /** 桌面上把右栏整列收起来（窄屏走抽屉，用 infoOpen）。默认展开 */
   const [infoHidden, setInfoHidden] = useState(false);
   /** 是否到了「三栏并排」的宽度，决定分隔条渲染与否 */
-  const [wide, setWide] = useState(false);
+  const [wide, setWide] = useState(() => window.matchMedia('(min-width: 1200px)').matches);
   /** 正在拖哪一根分隔条（用来加高亮 + 全局光标） */
   const [splitBusy, setSplitBusy] = useState<'' | 'side' | 'info'>('');
   /**
@@ -644,6 +663,7 @@ export default function ChatRoom() {
     }
     setInfoAnim(true);
     setInfoHidden(true);
+    infoTriggerRef.current?.focus({ preventScroll: true });
     if (infoAnimTimer.current) window.clearTimeout(infoAnimTimer.current);
     infoAnimTimer.current = window.setTimeout(() => setInfoAnim(false), 360);
   };
@@ -707,9 +727,27 @@ export default function ChatRoom() {
   /** 「正在输入」上报节流 */
   const lastTypingRef = useRef(0);
 
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(() => {
+    try {
+      return window.localStorage.getItem(DRAFT_KEY) ?? '';
+    } catch {
+      return '';
+    }
+  });
+  const inputText = editing === null ? draft : editDraft;
   const [sending, setSending] = useState(false);
   const [tip, setTip] = useState<{ kind: 'warn' | 'ok'; text: string } | null>(null);
+
+  useEffect(() => {
+    const feedback = authFlagText(consumeAuthFlag());
+    if (!feedback) return;
+    if (feedback.kind === 'warn') {
+      setAuthNotice(feedback.text);
+      setAuthMode('login');
+    } else {
+      setTip({ kind: 'ok', text: '账号已登录，可以在长亭发言。' });
+    }
+  }, []);
 
   /**
    * 提示的寿命：**成功类 4 秒自动收，警告类留着**。
@@ -1014,22 +1052,30 @@ export default function ChatRoom() {
       setNotify('denied');
       return;
     }
-    const perm = await Notification.requestPermission();
-    if (perm === 'granted') {
+    setNotifyBusy(true);
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') {
+        if (perm === 'denied') setNotify('denied');
+        return;
+      }
       try {
         window.localStorage.setItem(NOTIFY_KEY, '1');
       } catch {
-        /* 忽略 */
+        /* 隐私模式可能不允许存储偏好。 */
       }
       setNotify('on');
-      /**
-       * 顺带订阅离线推送：桌面提醒只在页面开着时有效，
-       * 浏览器关掉就全靠 Service Worker 那条路。两个一起开，用户只看到一颗开关。
-       */
-      void setPushSubscription(true);
-      setTip({ kind: 'ok', text: '开着页面放后台会提醒你；关掉浏览器也能收到推送' });
-    } else {
-      setNotify('denied');
+      const subscribed = await setPushSubscription(true);
+      setTip({
+        kind: subscribed ? 'ok' : 'warn',
+        text: subscribed
+          ? '桌面提醒和离线推送已开启'
+          : '桌面提醒已开启。离线推送未能开通，请保留长亭页面。',
+      });
+    } catch {
+      setTip({ kind: 'warn', text: '没能开启桌面提醒，请检查浏览器的通知设置。' });
+    } finally {
+      setNotifyBusy(false);
     }
   };
 
@@ -1217,16 +1263,7 @@ export default function ChatRoom() {
     if (newest && newest.status === 'visible') void markRead(newest.id);
   }, [messages, signedIn]);
 
-  /** 草稿：刷新不丢字。只存本机，不同步设备（和阅读位置不同） */
-  useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(DRAFT_KEY);
-      if (saved) setDraft(saved);
-    } catch {
-      /* 隐私模式下 localStorage 会抛异常，忽略 */
-    }
-  }, []);
-
+  /** 新消息草稿保存在本机，编辑旧消息时仍可恢复。 */
   useEffect(() => {
     try {
       if (draft) window.localStorage.setItem(DRAFT_KEY, draft);
@@ -1248,7 +1285,23 @@ export default function ChatRoom() {
     if (!el) return;
     el.style.height = 'auto';
     el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
-  }, [draft, signedIn]);
+  }, [inputText, signedIn]);
+
+  useEffect(() => {
+    const el = bentoRef.current;
+    const viewport = window.visualViewport;
+    if (!el || !viewport) return;
+    const resize = () => {
+      if (viewport.scale === 1 && viewport.height < window.innerHeight - 64) {
+        el.style.setProperty('--chat-viewport', `${viewport.height}px`);
+      } else {
+        el.style.removeProperty('--chat-viewport');
+      }
+    };
+    resize();
+    viewport.addEventListener('resize', resize);
+    return () => viewport.removeEventListener('resize', resize);
+  }, [loading, failed]);
 
   const onScroll = () => {
     const el = scrollRef.current;
@@ -1337,18 +1390,7 @@ export default function ChatRoom() {
     }
   };
 
-  /**
-   * 处理一个文件：压图 → 上传 → 挂到「待发送」上。
-   *
-   * 为什么不直接发出去：图片经常要配一句话（「你看这个」），
-   * 上传完先挂着、等用户按发送，比「先发图再补文字」自然。
-   */
-  /**
-   * 一条消息发出去之后的收尾。
-   *
-   * 抽出来是因为现在有两个入口：点「发送」（doSend）和「图/文件传完直接发」（handleUploaded）。
-   * 两边的清场动作必须一模一样 —— 漏一个就会出现「图已经发出去了、草稿还挂在输入框里」。
-   */
+  /** 发送成功后清理新消息草稿和附件。 */
   const afterSent = (message: ChatMessage) => {
     setDraft('');
     // 发出去之后引用、@、待发媒体都该清掉 —— 留着会让下一条莫名其妙也带上
@@ -1365,35 +1407,12 @@ export default function ChatRoom() {
     void refreshWho();
   };
 
-  /**
-   * 上传成功后怎么处置这张图 / 这个文件。
-   *
-   * · 没在打字 ⇒ **直接作为独立一条发出去**（选完就发，不用再点一次发送）
-   * · 正在打字 ⇒ 挂成待发，把话说完一起发 —— 这种场景下「图 + 说明」本来就是一体的
-   * · 发送失败 ⇒ 退回待发状态，图不能丢，点发送还能再试
-   */
-  const handleUploaded = async (media: ChatMedia) => {
-    if (draft.trim()) {
-      setPendingMedia(media);
-      return;
-    }
-    setSending(true);
-    setTip(null);
-    const res = await send('', { replyTo: 0, mentions: [], mediaId: media.id });
-    setSending(false);
-    if (res.ok) afterSent(res.message);
-    else {
-      setPendingMedia(media);
-      setTip({ kind: 'warn', text: res.message });
-    }
-  };
-
   const attachFile = async (file: File) => {
     if (!signedIn) {
       setAuthMode('guest');
       return;
     }
-    if (uploading) return;
+    if (uploading || sending || editing !== null || recSec !== null) return;
     setTip(null);
     setUploading(true);
 
@@ -1408,7 +1427,7 @@ export default function ChatRoom() {
           width: shrunk.width,
           height: shrunk.height,
         });
-        if (up.ok) await handleUploaded(up.media);
+        if (up.ok) setPendingMedia(up.media);
         else setTip({ kind: 'warn', text: up.message });
         return;
       }
@@ -1420,7 +1439,7 @@ export default function ChatRoom() {
         }
         const dataUrl = await readAsDataURL(file);
         const up = await uploadMedia(dataUrl);
-        if (up.ok) await handleUploaded(up.media);
+        if (up.ok) setPendingMedia(up.media);
         else setTip({ kind: 'warn', text: up.message });
         return;
       }
@@ -1436,8 +1455,10 @@ export default function ChatRoom() {
       }
       const dataUrl = await readAsDataURL(file);
       const up = await uploadMedia(dataUrl, { filename: file.name });
-      if (up.ok) await handleUploaded(up.media);
+      if (up.ok) setPendingMedia(up.media);
       else setTip({ kind: 'warn', text: up.message });
+    } catch {
+      setTip({ kind: 'warn', text: '没能读取这个附件，请重新选择。' });
     } finally {
       setUploading(false);
     }
@@ -1508,8 +1529,8 @@ export default function ChatRoom() {
     if (mr && mr.state !== 'inactive') mr.stop();
   };
 
-  /** 录音 → 上传 → 直接发出去（语音没有「待发送」预览这一步，和微信一致） */
-  const sendVoice = async (blob: Blob, sec: number) => {
+  /** 录音上传完成后，可先试听，再确认发送。 */
+  const prepareVoice = async (blob: Blob, sec: number) => {
     setUploading(true);
     try {
       const dataUrl = await readAsDataURL(blob);
@@ -1518,16 +1539,7 @@ export default function ChatRoom() {
         setTip({ kind: 'warn', text: up.message });
         return;
       }
-      const res = await send('', { mediaId: up.media.id });
-      if (!res.ok) {
-        setTip({ kind: 'warn', text: res.message });
-        if (res.reason === 'login') setAuthMode('guest');
-        return;
-      }
-      setMessages((prev) => mergeMessages(prev, [res.message], []));
-      lastIdRef.current = Math.max(lastIdRef.current, res.message.id);
-      requestAnimationFrame(() => scrollToBottom(true));
-      void refreshWho();
+      setPendingMedia(up.media);
     } catch {
       setTip({ kind: 'warn', text: '这段语音没传上去，再录一次？' });
     } finally {
@@ -1565,7 +1577,7 @@ export default function ChatRoom() {
           setTip({ kind: 'warn', text: '这段太短了，说一句再停？' });
           return;
         }
-        void sendVoice(blob, sec);
+        void prepareVoice(blob, sec);
       };
 
       recT0.current = Date.now();
@@ -1623,23 +1635,23 @@ export default function ChatRoom() {
      * 复用同一个输入区（而不是弹个框）—— 改一句话不该换一个界面，
      * 而且 EmojiPicker / @ / 粘贴都在原位可用。
      */
-    if (editing) {
-      const text = draft.trim();
+    if (editing !== null) {
+      const text = editDraft.trim();
       if (!text || sending) return;
       setSending(true);
       setTip(null);
-      const res = await editApi(editing.id, text);
+      const res = await editApi(editing, text);
       setSending(false);
       if (res.ok) {
         setMessages((prev) =>
           prev.map((m) =>
-            m.id === editing.id
+            m.id === editing
               ? { ...m, body: res.body ?? text, editedAt: res.editedAt || new Date().toISOString() }
               : m,
           ),
         );
         setEditing(null);
-        setDraft('');
+        setEditDraft('');
         setTip({ kind: 'ok', text: '改好了' });
       } else {
         setTip({ kind: 'warn', text: res.message ?? '没改成，稍后再试' });
@@ -1649,7 +1661,7 @@ export default function ChatRoom() {
 
     const text = draft.trim();
     // 纯图消息允许没有文字
-    if ((!text && !pendingMedia) || sending || uploading) return;
+    if ((!text && !pendingMedia) || sending || uploading || recSec !== null) return;
     setSending(true);
     setTip(null);
     const res = await send(text, {
@@ -1686,10 +1698,11 @@ export default function ChatRoom() {
 
   /** 进入编辑态：把原文放进输入区，光标落到末尾 */
   const startEdit = (m: ChatMessage) => {
-    setEditing({ id: m.id, body: m.body });
-    setDraft(m.body);
-    setReplyTo(null);
-    setPendingMedia(null);
+    if (sending) return;
+    setEditing(m.id);
+    setEditDraft(m.body);
+    setMention(null);
+    setMentionAllOpen(false);
     setEmojiOpen(false);
     requestAnimationFrame(() => {
       const el = inputRef.current;
@@ -1701,8 +1714,9 @@ export default function ChatRoom() {
   };
 
   const cancelEdit = () => {
+    if (sending) return;
     setEditing(null);
-    setDraft('');
+    setEditDraft('');
   };
 
   /** 举报：只把选择交给服务端，处置权在站长 —— 前端不做任何「自动隐藏」 */
@@ -1749,7 +1763,8 @@ export default function ChatRoom() {
   };
 
   const pickEmoji = (key: string) => {
-    setDraft((d) => `${d}:${key}`);
+    const setText = editing === null ? setDraft : setEditDraft;
+    setText((d) => `${d}:${key}`.slice(0, 500));
     inputRef.current?.focus();
   };
 
@@ -1890,7 +1905,6 @@ export default function ChatRoom() {
   // —— 渲染 ——
   //
   // 左栏在三个分支里都渲染：加载骨架如果只有右边一列，加载完一变两列会横向跳一下。
-  // 加载阶段登录按钮点了没反应（AuthDialog 要等 config 才有），属于必然，不是 bug。
 
   /** 侧栏（三个分支共用一份配置，避免 props 写三遍） */
   /**
@@ -1947,6 +1961,10 @@ export default function ChatRoom() {
       online={loading ? -1 : online}
       notify={notify}
       open={sideOpen}
+      collapsed={(sideDrawer && !sideOpen) || infoOpen}
+      panelRef={sidePanelRef}
+      actionsAvailable={!loading && !failed && config !== null}
+      notifyBusy={notifyBusy}
       onToggleNotify={() => void toggleNotify()}
       onSearch={() => {
         setSideOpen(false);
@@ -1967,10 +1985,12 @@ export default function ChatRoom() {
       pin={pin}
       loading={loading}
       open={infoOpen}
-      collapsed={wide && infoHidden}
+      collapsed={!infoShown || sideOpen}
+      panelRef={infoPanelRef}
+      compact={compact}
       onClose={closeInfo}
       exportHref={signedIn ? '/api/chat/export?format=csv' : undefined}
-            onPick={openPeek}
+      onPick={openPeek}
       onUnblock={toggleBlock}
       remoteMembers={remoteMembers}
     />
@@ -1981,7 +2001,9 @@ export default function ChatRoom() {
     <button
       type="button"
       className="q-mask"
+      tabIndex={-1}
       aria-label="收起浮层"
+      aria-hidden="true"
       onClick={() => {
         setSideOpen(false);
         setInfoOpen(false);
@@ -2085,7 +2107,7 @@ export default function ChatRoom() {
 
   return (
     <div className="q-chatpage">
-      {!wide && (sideOpen || infoOpen) && drawerMask}
+      {drawerOpen && drawerMask}
 
       <div
         ref={bentoRef}
@@ -2104,6 +2126,7 @@ export default function ChatRoom() {
         <section
           className={`q-chat q-glass${dragging > 0 ? ' is-drop' : ''}`}
           aria-label="长亭聊天室"
+          inert={drawerOpen || undefined}
           onDragEnter={(e) => {
             if (!e.dataTransfer?.types.includes('Files')) return;
             e.preventDefault();
@@ -2130,8 +2153,11 @@ export default function ChatRoom() {
             <button
               type="button"
               className="q-chat__searchbtn q-chat__menu"
+              ref={sideTriggerRef}
               onClick={() => setSideOpen(true)}
               aria-label="打开频道栏"
+              aria-controls="q-chat-side"
+              aria-expanded={sideOpen}
             >
               {/* 自绘「左边一条栏」：和站内导航的汉堡区分开，否则手机顶部会并排两个汉堡 */}
               <svg
@@ -2179,6 +2205,7 @@ export default function ChatRoom() {
                 className={`q-chat__searchbtn${!wide && infoOpen ? ' is-on' : ''}${
                   wide && infoHidden ? ' is-off' : ''
                 }`}
+                ref={infoTriggerRef}
                 onClick={toggleInfo}
                 aria-expanded={infoShown}
                 aria-controls="q-chat-info"
@@ -2295,7 +2322,7 @@ export default function ChatRoom() {
                       className="q-chat__blank__cta"
                       onClick={() => setAuthMode('guest')}
                     >
-                      坐下聊聊
+                      以访客身份加入
                     </button>
                   )}
                 </div>
@@ -2373,9 +2400,8 @@ export default function ChatRoom() {
           )}
 
           {(editing ||
-            replyTo ||
+            (!editing && (replyTo || pendingMedia)) ||
             typingNames.length > 0 ||
-            pendingMedia ||
             tip ||
             recSec !== null) && (
             <div className="q-chat__above">
@@ -2393,7 +2419,7 @@ export default function ChatRoom() {
                       : `最长 ${REC_MAX_SEC} 秒 · 再点一下麦克风结束`}
                   </span>
                   <button type="button" className="q-chat__rec__end" onClick={stopRec}>
-                    结束并发送
+                    结束录音
                   </button>
                 </div>
               )}
@@ -2407,7 +2433,7 @@ export default function ChatRoom() {
                   </button>
                 </div>
               )}
-              {replyTo && (
+              {editing === null && replyTo && (
                 <div className="q-chat__replybar">
                   <span className="q-chat__replybar__t">
                     回 <b>{replyTo.name}</b>
@@ -2418,10 +2444,12 @@ export default function ChatRoom() {
                   </button>
                 </div>
               )}
-              {pendingMedia && (
+              {editing === null && pendingMedia && (
                 <div className="q-chat__pendingmedia">
                   {pendingMedia.kind === 'image' ? (
                     <img src={mediaSrc(pendingMedia)} alt="待发送的图片" />
+                  ) : pendingMedia.kind === 'audio' ? (
+                    <VoiceBubble src={mediaSrc(pendingMedia)} duration={pendingMedia.duration} mine={false} />
                   ) : pendingMedia.kind === 'video' ? (
                     <video src={mediaSrc(pendingMedia)} muted playsInline preload="metadata" />
                   ) : (
@@ -2430,10 +2458,13 @@ export default function ChatRoom() {
                       {pendingMedia.filename || '文件'}
                     </span>
                   )}
+                  <span className="q-chat__pendingmedia__status" role="status">待发送</span>
                   <button
                     type="button"
+                    className="q-chat__pendingmedia__remove"
                     onClick={() => setPendingMedia(null)}
-                    aria-label="不用这个附件了"
+                    disabled={sending || uploading}
+                    aria-label="移除待发送附件"
                   >
                     <MorphIcon icon={X} size={11} color="currentColor" />
                   </button>
@@ -2536,16 +2567,17 @@ export default function ChatRoom() {
                     className="q-chat__tool"
                     aria-label="表情"
                     aria-expanded={emojiOpen}
-                    onClick={() => setEmojiOpen((v) => !v)}
+                    disabled={sending}
+                  onClick={() => setEmojiOpen((v) => !v)}
                   >
                     <MorphIcon icon={Smile} size={17} color="currentColor" />
                   </button>
                   <button
                     type="button"
                     className="q-chat__tool"
-                    aria-label="发图片或视频（手机会直接打开相册）"
+                    aria-label="选择图片或视频"
                     onClick={() => imageRef.current?.click()}
-                    disabled={uploading}
+                    disabled={uploading || sending || editing !== null || recSec !== null}
                   >
                     {uploading ? (
                       <MorphIcon icon={LoaderCircle} size={17} color="currentColor" />
@@ -2558,17 +2590,17 @@ export default function ChatRoom() {
                     className="q-chat__tool"
                     aria-label="添加附件"
                     onClick={() => fileRef.current?.click()}
-                    disabled={uploading}
+                    disabled={uploading || sending || editing !== null || recSec !== null}
                   >
                     <MorphIcon icon={Paperclip} size={17} color="currentColor" />
                   </button>
                   <button
                     type="button"
                     className={`q-chat__tool${recSec !== null ? ' is-rec' : ''}`}
-                    aria-label={recSec !== null ? '结束录音并发送' : '录一段语音'}
+                    aria-label={recSec !== null ? '结束录音' : '录一段语音'}
                     aria-pressed={recSec !== null}
                     onClick={toggleRec}
-                    disabled={uploading || sending}
+                    disabled={uploading || sending || editing !== null}
                   >
                     <MorphIcon icon={Mic} size={17} color="currentColor" />
                   </button>
@@ -2611,9 +2643,14 @@ export default function ChatRoom() {
                 <textarea
                   ref={inputRef}
                   className="q-chat__input"
-                  value={draft}
+                  value={inputText}
+                  readOnly={sending}
                   onChange={(e) => {
                     const v = e.target.value.slice(0, 500);
+                    if (editing !== null) {
+                      setEditDraft(v);
+                      return;
+                    }
                     setDraft(v);
                     // 光标前是不是一个「刚打了一半的 @」
                     const pos = e.target.selectionStart ?? v.length;
@@ -2695,14 +2732,17 @@ export default function ChatRoom() {
                   Enter 发送 · Shift + Enter 换行
                 </span>
                 <span className="q-chat__count" aria-hidden="true">
-                  {draft.length}/500
+                  {inputText.length}/500
                 </span>
 
                 <button
                   type="button"
                   className="q-chat__send"
                   onClick={() => void doSend()}
-                  disabled={sending || !draft.trim()}
+                  disabled={
+                    sending || uploading || recSec !== null ||
+                    (!inputText.trim() && (editing !== null || !pendingMedia))
+                  }
                   aria-label={editing ? '保存修改' : '发送'}
                   title={editing ? '保存修改（Esc 取消）' : '发送（Enter）'}
                 >
@@ -2720,9 +2760,9 @@ export default function ChatRoom() {
           ) : (
             <div className="q-chat__composer">
               <div className="q-chat__guest">
-                <p>填名字和邮箱，就能以访客身份聊天。</p>
+                <p>加入后可在综合大厅发言。消息可能同步到互联站点。</p>
                 <button type="button" onClick={() => setAuthMode('guest')}>
-                  访客进入
+                  以访客身份加入
                 </button>
                 <button type="button" onClick={() => setAuthMode('login')}>账号登录</button>
               </div>
@@ -2751,15 +2791,24 @@ export default function ChatRoom() {
                 initialMode: authMode ?? 'guest',
                 onGuestDone: () => {
                   setAuthMode(null);
-                  void init();
+                  setAuthNotice('');
+                  void init({ quiet: true });
                 },
               }}
               config={config}
-              onClose={() => setAuthMode(null)}
+              returnPage="chat"
+              notice={authNotice}
+              onClose={() => {
+                setAuthMode(null);
+                setAuthNotice('');
+              }}
               onDone={(account) => {
                 setAuthMode(null);
-                setSignedIn(Boolean(account));
-                void init();
+                setAuthNotice('');
+                setAccount(account);
+                setSignedIn(true);
+                setTip({ kind: 'ok', text: '账号已登录，可以在长亭发言。' });
+                void init({ quiet: true });
               }}
             />
           )}
@@ -2772,10 +2821,11 @@ export default function ChatRoom() {
                 <button
                   type="button"
                   className="q-report__mask"
+                  tabIndex={-1}
                   aria-label="关掉"
                   onClick={() => setReporting(null)}
                 />
-                <div className="q-report__box" ref={reportBoxRef}>
+                <div className="q-report__box" ref={reportBoxRef} tabIndex={-1}>
                   <p className="q-report__t">举报给站长</p>
                   <p className="q-report__s">
                     {reporting.name} 的这条会标出来给站长看。不会自动删 ——
@@ -2796,6 +2846,7 @@ export default function ChatRoom() {
                   <button
                     type="button"
                     className="q-report__cancel"
+                    data-dialog-focus
                     onClick={() => setReporting(null)}
                   >
                     算了

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MorphIcon } from 'morphicons/react';
 import { X } from '../../lib/icons';
@@ -84,12 +84,6 @@ export default function PersonCard({
   /** 正在编辑自己的资料（只在 self + 有 account 时可能为 true） */
   const [editing, setEditing] = useState(false);
 
-  // 焦点落在盒子上而不是右上角那个 ×：一打开就给 × 画一圈焦点框，
-  // 看着像报错。落在盒子上读屏一样会念标题，Tab 再进 ×。
-  useEffect(() => {
-    boxRef.current?.focus({ preventScroll: true });
-  }, [boxRef]);
-
   /**
    * 「关于」优先用他自己写的那句（bio）。
    *
@@ -106,7 +100,7 @@ export default function PersonCard({
 
   return createPortal(
     <div className="q-person" role="dialog" aria-modal="true" aria-label={`${m.name} 的个人主页`}>
-      <button type="button" className="q-person__mask" aria-label="关掉个人主页" onClick={onClose} />
+      <button type="button" className="q-person__mask" tabIndex={-1} aria-label="关掉个人主页" onClick={onClose} />
       <div className={`q-person__box${editing ? ' is-editing' : ''}`} ref={boxRef} tabIndex={-1}>
         <div className="q-person__hero" aria-hidden="true" />
         <button type="button" className="q-person__x" onClick={onClose} aria-label="关闭">

@@ -26,20 +26,20 @@ export default function ChatGuestForm({ onBusyChange, onDone }: { onBusyChange: 
       <fieldset disabled={busy}>
         <label>
           昵称
-          <input name="name" required autoComplete="nickname" maxLength={40} />
+          <input name="name" required autoComplete="nickname" maxLength={40} aria-describedby="q-chat-guest-note" />
         </label>
         <label>
           邮箱
           <input name="email" type="email" required autoComplete="email" maxLength={254} />
         </label>
-        <small>聊天时会显示访客标记，邮箱用于生成头像。</small>
+        <small id="q-chat-guest-note">发言会显示访客标记，并可能同步到 Matrix 大厅及互联站点。邮箱用于生成头像。</small>
         {error && (
           <p className="text-crimson" role="alert">
             {error}
           </p>
         )}
         <button type="submit" className="q-auth-primary">
-          {busy ? '正在进入…' : '访客登录'}
+          {busy ? '正在进入…' : '以访客身份加入'}
         </button>
       </fieldset>
     </form>
