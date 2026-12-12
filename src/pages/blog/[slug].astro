@@ -77,6 +77,14 @@ const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
               ))
             }
           </div>
+          {toc.length > 0 && (
+            <details class="q-mobile-toc lg:hidden">
+              <summary>本篇目录 · {toc.length} 节</summary>
+              <nav aria-label="本篇目录">
+                {toc.map(h => <a href={'#' + h.slug} class:list={[h.depth === 3 && 'pl-5']}>{h.text}</a>)}
+              </nav>
+            </details>
+          )}
         </header>
 
         <div class="prose max-w-[68ch]" data-reading-reveal>

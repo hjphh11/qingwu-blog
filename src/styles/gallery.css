@@ -360,9 +360,6 @@ html.q-wall-page {
     height: 40px;
   }
 
-  /* 手机底部被迷你播放器整条占着（fixed inset-0 z-50 的底栏）：
-     底部居中的提示和左下的出处都会被压在它底下，所以一个挪到导航下面、
-     一个抬到播放器上方。 */
   .q-wall__hint {
     bottom: auto;
     top: calc(5.25rem + env(safe-area-inset-top, 0px));
@@ -373,8 +370,7 @@ html.q-wall-page {
   }
 
   .q-wall__credit {
-    /* 播放器在 390 下是 90px 高的整条底栏，让到它上面 */
-    bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
+    bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
   }
 }
 

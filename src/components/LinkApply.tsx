@@ -447,9 +447,8 @@ export default function LinkApply({ siteKey = '' }: { siteKey?: string }) {
             <MorphIcon icon={Info} size={17} color="currentColor" />
           </span>
           <p className="leading-relaxed">
-            <span className="font-medium">在线提交通道还在建设中</span>
-            ：表单已经能填、能校验，但正式接收申请的功能还没开放。
-            现在填好后可以用「用邮件发给我」把整理好的信息一次发过来，我会收到。
+            <span className="font-medium">填好后，请通过邮件发送申请。</span>
+            表单会帮你整理站点资料。也可以直接<a className="text-accent underline" href="/links/#friends-comments">去留言申请</a>。
           </p>
         </motion.div>
       )}
@@ -623,8 +622,8 @@ export default function LinkApply({ siteKey = '' }: { siteKey?: string }) {
                 <p className="leading-relaxed">
                   {fallbackKind === 'building' ? (
                     <>
-                      <span className="font-medium">在线提交通道还在建设中</span>
-                      —— 现在请先用下面的按钮把信息发给我，我一定看得到。
+                      <span className="font-medium">申请资料已整理好</span>
+                      ，请用下方按钮打开邮箱并发送。
                     </>
                   ) : (
                     <>

@@ -163,7 +163,7 @@ export default function BackgroundDecor() {
       <div className="aurora-blob blob-3" />
       <canvas
         ref={canvasRef}
-        className="absolute inset-0 h-full w-full"
+        className="q-falling-petals absolute inset-0 h-full w-full"
       />
     </div>
   );

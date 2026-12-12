@@ -305,6 +305,7 @@ export default function Lyrics({ lines, currentTime, duration, isPlaying, onSeek
       <div
         ref={boxRef}
         className="q-ly-box"
+        data-resting={!isPlaying || active < 0}
         /* 手动滑开时挂 data-pinned：CSS 会把景深整片关掉。
            否则每行都按「离当前唱到的那句多远」去虚化 —— 你翻到远处的段落时，
            眼前每一行都是 far 级模糊 + 0.2 透明度，等于什么都看不见。 */

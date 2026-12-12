@@ -136,11 +136,11 @@ shown.forEach((f, i) => wallColumns[i % WALL_COLS]!.push({ f, i }));
                 {/* 头像兜底（Letter Avatar）：
                     外站头像随时可能 404、防盗链、换域名 —— 只剩一个粉色空圆，
                     看起来就是「这站挂了」。这里预置站点名的首字，加载失败时
-                    由脚本摘掉 hidden 并给容器加 .is-fallback（见页面底部脚本）。
+                    加载时先显示，失败时给容器加 .is-fallback（见页面底部脚本）。
                     首字先在构建期算好，运行时只做「藏图 / 露字」，不造 DOM。
                     ⚠️ 用 Array.from 而不是 name[0]：首字是 emoji / 代理对时
                     下标会切出半个字符（半个码元 = 一个「�」）。 */}
-                <span class="q-links-card__initial" aria-hidden="true" hidden>
+                <span class="q-links-card__initial" aria-hidden="true">
                   {Array.from(f.name)[0]}
                 </span>
               </span>
@@ -410,8 +410,7 @@ shown.forEach((f, i) => wallColumns[i % WALL_COLS]!.push({ f, i }));
         if (!box || box.classList.contains('is-fallback')) return;
         box.classList.add('is-fallback');
         img.setAttribute('aria-hidden', 'true');
-        const initial = box.querySelector<HTMLElement>('.q-links-card__initial');
-        if (initial) initial.hidden = false;
+
       };
 
       const onError = (e: Event) => {

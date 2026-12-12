@@ -577,7 +577,8 @@ export default function GalleryWall() {
         )}
 
         <p className={`q-wall__hint${moved || broken ? ' is-gone' : ''}`} aria-hidden="true">
-          按住拖 · 滚轮缩放 · 点开看大图
+          <span className="hidden md:inline">按住拖动 · 滚轮缩放 · 点击看大图</span>
+          <span className="md:hidden">拖动画墙 · 轻点看大图</span>
         </p>
 
         {gallerySource && (

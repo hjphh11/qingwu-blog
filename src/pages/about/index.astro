@@ -26,10 +26,10 @@ import { SITE } from '../../config';
     <div class="max-w-[68rem]">
       <header class="page-head">
         <h1 class="page-head__title">关于</h1>
-        <p class="page-head__sub">这里是清吾的小屋，和你打个招呼 ~</p>
+        <p class="page-head__sub">在这里写技术，也记下生活里的小事。</p>
       </header>
 
-      <div class="grid gap-10 lg:grid-cols-[minmax(0,16.5rem)_minmax(0,1fr)] lg:gap-12">
+      <div class="grid gap-6 lg:gap-10 lg:grid-cols-[minmax(0,16.5rem)_minmax(0,1fr)] lg:gap-12">
         {/* ── 左：立绘（粘住） ─────────────────────────────────
             用 portrait.webp（71KB）。.q-media 负责「白→图」的淡入；
             圆角写在容器与 img 上，ring 之类**不要**写在 img 上 ——
@@ -39,7 +39,7 @@ import { SITE } from '../../config';
             <span
               class="pointer-events-none absolute top-2 -z-10 h-56 w-56 rounded-full bg-rose/25 blur-3xl"
               aria-hidden="true"></span>
-            <picture class="q-media block w-[13.5rem] max-w-full">
+            <picture class="q-media block w-[9rem] sm:w-[13.5rem] max-w-full">
               <source srcset="/images/emis/portrait.webp" type="image/webp" />
               <img
                 src="/images/emis/portrait.png"
@@ -51,8 +51,8 @@ import { SITE } from '../../config';
                 class="h-auto w-full object-contain drop-shadow-[0_14px_32px_rgba(246,165,184,0.3)]"
               />
             </picture>
-            <p class="text-center font-display text-lg text-ink">{profile.name}</p>
-            <p class="-mt-2 text-center text-xs text-subtle">{profile.tagline}</p>
+            <p class="hidden lg:block text-center font-display text-lg text-ink">{profile.name}</p>
+            <p class="-mt-2 hidden lg:block text-center text-xs text-subtle">{profile.tagline}</p>
           </div>
         </aside>
 
@@ -68,7 +68,7 @@ import { SITE } from '../../config';
               <h2 id="about-01" class="card-head">我是清吾</h2>
             </div>
 
-            <div class="mt-6 flex flex-col items-center gap-5 sm:flex-row sm:items-start">
+            <div class="mt-6 hidden lg:flex items-center gap-5">
               {/* 头像 webp 版 16KB（原 jpg 734KB） */}
               <picture class="q-media block h-20 w-20 shrink-0 rounded-full ring-2 ring-white/70">
                 <source srcset="/images/avatar.webp" type="image/webp" />
@@ -89,9 +89,9 @@ import { SITE } from '../../config';
             </div>
 
             <div class="mt-7 space-y-3.5 leading-[1.85] text-muted">
-              <p>{profile.whyName}</p>
-              <p>{profile.whyBlog}</p>
               <p>{profile.whatWrite}</p>
+              <p>{profile.whyBlog}</p>
+              <p>{profile.whyName}</p>
             </div>
 
             <dl class="mt-7 grid gap-2.5 border-t border-rose/20 pt-6 sm:grid-cols-2">
@@ -151,7 +151,7 @@ import { SITE } from '../../config';
                     项目
                   </span>
                   <span class="mt-1 block text-xs leading-relaxed text-muted">
-                    自己做的小东西，都还在长
+                    用爱弥斯做了一款 Windows 环境检测工具，也写了一套清吾 API。这里有界面截图和开发记录。
                   </span>
                 </span>
               </span>

@@ -4,16 +4,16 @@
       "type": "link",
       "id": "link-1",
       "title": "Astro 官方文档",
-      "url": "https://astro.build/",
-      "note": "做这个博客用的框架,文档很全 ~",
+      "url": "https://docs.astro.build/zh-cn/",
+      "note": "清吾用 Astro 搭建，博客文章交给它的内容集合管理。",
       "tags": []
     },
     {
       "type": "link",
       "id": "link-2",
-      "title": "一张值得收藏的壁纸站",
-      "url": "https://example.com",
-      "note": "配色很治愈,常来逛 ₍ᐢ..ᐢ₎",
+      "title": "Hanzi Writer",
+      "url": "https://hanziwriter.org/",
+      "note": "首页那句「欢迎来到清吾的小屋」，就是用它一笔一画写出来的。",
       "tags": []
     },
     {

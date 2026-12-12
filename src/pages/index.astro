@@ -7,6 +7,6 @@ import { getPublishedPosts, HOME_RECENT } from '../lib/posts';
 const posts = (await getPublishedPosts()).slice(0, HOME_RECENT);
 ---
 <Layout title="清吾 · qingwu.ink">
-  <Hero client:load />
+  <Hero client:load latest={posts[0] && {title: posts[0].data.title, href: `/blog/${posts[0].id}/`}} />
   <ArticleGuide posts={posts} />
 </Layout>

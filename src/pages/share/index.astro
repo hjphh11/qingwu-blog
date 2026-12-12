@@ -5,17 +5,17 @@ import { shares } from '../../data/share';
 const links = shares.filter(s => s.type === 'link');
 const quotes = shares.filter(s => s.type === 'quote');
 const sections = [
-  { kind: 'postcard', title: '语录明信片', items: quotes.slice(0, 1) },
+  { kind: 'postcard', title: '一张明信片', items: quotes.slice(0, 1) },
   { kind: 'bookmarks', title: '收藏夹', items: links },
-  { kind: 'notebook', title: '摘录页', items: quotes.slice(1) },
+  { kind: 'notebook', title: '手记摘录', items: quotes.slice(1) },
 ];
 const tags = [...new Set(shares.flatMap(s => s.tags))].sort((a,b) => a.localeCompare(b,'zh'));
 ---
 <Layout title="分享 · 清吾">
   <div class="page-shell">
-    <header class="share-head">
-      <h1>分享</h1>
-      <p>收藏的好东西，和打动我的句子。</p>
+    <header class="page-head">
+      <h1 class="page-head__title">分享</h1>
+      <p class="page-head__sub">收藏的好东西，和打动我的句子。</p>
     </header>
     {shares.length ? <qingwu-share>
       {tags.length > 0 && <div class="tag-bar" role="group" aria-label="按标签筛选">
@@ -27,7 +27,7 @@ const tags = [...new Set(shares.flatMap(s => s.tags))].sort((a,b) => a.localeCom
           <section class={group.kind} data-share-section aria-labelledby={`share-${group.kind}`}>
             <h2 id={`share-${group.kind}`}>{group.title}</h2>
             <div class="items">
-              {group.items.map(item => item.type === 'link' ? (
+              {group.items.map((item, index) => item.type === 'link' ? (
                 <a class="bookmark" data-type="link" data-tags={JSON.stringify(item.tags)}
                   href={item.url} target="_blank" rel="noopener noreferrer">
                   <span class="domain">{item.url.replace(/^https?:\/\//,'').split('/')[0] || item.url}</span>
@@ -42,13 +42,15 @@ const tags = [...new Set(shares.flatMap(s => s.tags))].sort((a,b) => a.localeCom
                     <span class="flip-face front">
                       {group.kind === 'postcard' && <img class="illustration" src="https://img.qingwu.ink/site/covers/home-reply-5b8979d3a69d.webp" width="1440" height="810" alt="" />}
                       <span class="writing">
+                        {group.kind === 'notebook' && <span class="page-number" aria-hidden="true">{String(index + 1).padStart(2,'0')}</span>}
                         <span class="quotation">{item.text}</span>
+                        {group.kind === 'postcard' && <span class="flip-hint">清吾 · {new Date().getFullYear()} <span>翻到背面 ↻</span></span>}
                         {item.tags.length > 0 && <span class="labels">{item.tags.map(tag => <span>#{tag}</span>)}</span>}
                       </span>
                     </span>
                     <span class="flip-face flip-back" aria-hidden="true">
                       <span class="source-label">摘录来源</span>
-                      <span class="source">{item.author || '未署名'}</span>
+                      <span class="source">{item.author || '未署名'}</span><span class="source-label">翻回正面 ↻</span>
                     </span>
                   </span>
                 </button>
@@ -100,10 +102,8 @@ const tags = [...new Set(shares.flatMap(s => s.tags))].sort((a,b) => a.localeCom
 <style>
   qingwu-share { display:block; }
   qingwu-share [hidden] { display:none; }
-  .share-head { display:flex; align-items:baseline; flex-wrap:wrap; gap:.5rem 1.4rem; margin-bottom:1.6rem; }
-  h1,h2,.quotation,.source,.bookmark-title { font-family:var(--font-display); font-weight:400; }
-  h1 { font-size:clamp(2.6rem,5vw,4rem); line-height:1.12; }
-  .share-head p,.note,.domain,.labels { color:var(--color-muted); }
+  h2,.quotation,.source,.bookmark-title { font-family:var(--font-display); font-weight:400; }
+  .note,.domain,.labels { color:var(--color-muted); }
   .tag-bar,.labels { display:flex; align-items:baseline; flex-wrap:wrap; gap:.5rem 1.6rem; }
   .labels,.domain,.source-label { font-size:.78rem; }
   .tag-bar { margin-top:1rem; gap:.6rem; }
@@ -129,41 +129,21 @@ const tags = [...new Set(shares.flatMap(s => s.tags))].sort((a,b) => a.localeCom
   .arrow { font:1.1rem system-ui; }
   .domain { letter-spacing:.04em; }
   .note { font-size:.94rem; }
-  .notebook .items { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem 1.25rem; }
-  .notebook .flip-card { position:relative; border-radius:1.3rem; }
-  /* The glass stays in the page plane so it samples the background as the text flips. */
-  .notebook .flip-card::before {
-    content:''; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
-    background-color:rgba(255,248,242,.76);
-    background-image:
-      radial-gradient(ellipse at 7% 0%, rgba(255,255,255,.65), transparent 46%),
-      linear-gradient(132deg,rgba(255,255,255,.25),transparent 43%,rgba(255,210,192,.12) 77%,rgba(255,255,255,.35));
-    box-shadow:inset 1px 1.5px 1px rgba(255,255,255,.97),
-      inset -1px -1.5px 1px rgba(255,255,255,.8), inset 0 -3px 5px rgba(178,103,104,.16),
-      0 5px 15px -9px rgba(110,54,67,.36);
-  }
-  @supports (backdrop-filter:blur(1px)) {
-    .notebook .flip-card::before {
-      background-color:rgba(255,249,245,.18);
-
-      backdrop-filter:blur(11px) saturate(150%);
-    }
-  }
-  .notebook .flip-face {
-    min-height:6.25rem; justify-content:center; padding:1.25rem clamp(1.1rem,2.5vw,2rem);
-    border-radius:inherit; background:transparent; backdrop-filter:none;
-  }
-  .notebook .writing { flex:0; padding:0; }
-  .notebook .flip-card:hover::before { background-color:rgba(255,249,245,.4); }
-  :global(html.q-contrast) .notebook .flip-card::before { background:var(--color-cream); }
-  @media (prefers-reduced-transparency: reduce) {
-    .notebook .flip-card::before { background:var(--color-cream); backdrop-filter:none; }
-  }
+  .flip-hint { display:flex; justify-content:space-between; width:100%; border-top:1px dashed var(--color-hairline); padding-top:.85rem; margin-top:.5rem; font-size:.8rem; color:var(--color-accent); }
+  .notebook .items { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 2.5rem; }
+  .notebook .flip-card { position:relative; border-top:1px solid var(--color-hairline); }
+  .notebook .flip-face { min-height:6.5rem; justify-content:center; }
+  .notebook .writing { flex:0; flex-direction:row; gap:1.2rem; align-items:baseline; padding:1rem .5rem; flex-wrap:wrap; }
+  .notebook .quotation { flex:1; font-size:clamp(1.08rem,1.5vw,1.32rem); }
+  .notebook .flip-card:hover .quotation { color:var(--color-accent); }
+  .page-number { font:1.05rem var(--font-display); color:var(--color-accent); }
+  .notebook .front { background:transparent; }
+  .notebook .labels { flex-basis:100%; }
   .tag-bar button:focus-visible,.bookmark:focus-visible,.flip-card:focus-visible { outline:2px solid var(--color-accent); outline-offset:3px; }
   @media (max-width:720px) {
     .collection,.notebook .items { grid-template-columns:1fr; }
     .collection { gap:1.8rem; }
-    .share-head { margin-bottom:1rem; }
+
     .writing { padding:1rem .75rem .7rem; }
   }
   @media (prefers-reduced-motion: reduce) { .flip-inner { transition:none; } }

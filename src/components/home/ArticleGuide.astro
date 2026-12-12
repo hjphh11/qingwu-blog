@@ -24,12 +24,12 @@ const stories = posts.map(({ id, data, body }) => ({
         <img class="standing" src="/images/emis/full.webp" alt="" width="300" height="500" loading="lazy" />
       </aside>
       <div class="stories">
-        {stories.map((story) => (
+        {stories.map((story, index) => (
           <article class="story">
             <div class="sheet">
-              <a class="article-link reveal" href={`/blog/${story.id}`}>
+              <a class:list={["article-link", { reveal: index > 0 }]} href={`/blog/${story.id}`}>
                 <div class="cover">
-                  <img src={story.cover || 'https://img.qingwu.ink/site/covers/home-friends-9d8b71630bd3.webp'} width="1200" height="675" loading="lazy" decoding="async" alt="" />
+                  <img src={story.cover || 'https://img.qingwu.ink/site/covers/home-friends-9d8b71630bd3.webp'} width="1200" height="675" loading={index === 0 ? "eager" : "lazy"} decoding="async" alt="" />
                 </div>
                 <div class="caption">
                   <div class="meta"><span>{categoryLabel(story.category)}</span><time datetime={story.pubDate.toISOString()}>{story.pubDate.toISOString().slice(0,10).replaceAll('-', '.')}</time></div>
@@ -108,7 +108,14 @@ const stories = posts.map(({ id, data, body }) => ({
   .reading-head a, .read { color:var(--color-accent); font-size:.875rem; }
   qingwu-article-guide { display:block; }
   .companion { display:none; }
-  .story { min-height:calc(100svh - 4rem); display:grid; align-content:center; padding-block:2rem; }
+  .story { display:grid; align-content:center; padding-block:2rem; }
+  .story + .story { padding-top:0; }
+  .story + .story .article-link {
+    display:grid; grid-template-columns:35% minmax(0,1fr); align-items:stretch;
+  }
+  .story + .story .cover img { height:100%; object-fit:cover; }
+  .story + .story .caption { align-self:center; padding:clamp(1rem,2vw,1.6rem); }
+  .story + .story h3 { font-size:clamp(1.15rem,1.8vw,1.6rem); }
   .sheet { min-width:0; }
   .article-link { display:block; overflow:hidden; background:var(--color-cream); border-radius:1rem; box-shadow:0 14px 38px -18px rgba(98,52,37,.35); }
   .article-link:focus-visible { outline:3px solid var(--color-accent); outline-offset:4px; }
@@ -141,7 +148,15 @@ const stories = posts.map(({ id, data, body }) => ({
     [ready] .local-guide { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
   }
   @media(max-width:759px) {
-    .story { min-height:calc(100svh - 4rem); padding-block:1.5rem; }
+    .story { padding-block:1.5rem; }
+    .story + .story .tags { display:none; }
+    .story + .story .article-foot { padding-top:0; border:0; }
+    .story + .story .local-guide { margin:.65rem 0; }
+    .story + .story .local-guide img { width:2.75rem; }
+    .story + .story .local-guide > div { padding:.8rem 1rem; }
+    .story + .story .meta { flex-wrap:wrap; gap:.4rem; }
+    [ready] .local-guide [data-summary] { opacity:1; }
+    .local-guide [data-output] { display:none; }
     .cover img { height:auto; aspect-ratio:16/10; }
   }
 </style>

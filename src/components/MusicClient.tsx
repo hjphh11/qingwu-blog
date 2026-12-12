@@ -166,7 +166,7 @@ export default function MusicClient() {
                       <MorphIcon icon={active && isPlaying ? Pause : Play} size={18} color="currentColor" />
                     </span>
                   </span>
-                  {active && (
+                  {active && isPlaying && (
                     <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-crimson/90 px-2 py-0.5 text-[0.625rem] leading-normal text-white">
                       播放中
                     </span>

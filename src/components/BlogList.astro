@@ -16,9 +16,9 @@ const base = category ? `/blog/category/${category}/` : '/blog/';
 const pageHref = (n: number) => n === 1 ? base : `${base}page/${n}/`;
 const date = (day: Date) => day.toISOString().slice(0, 10);
 ---
-<header class="archive-head">
-  <h1>文章</h1>
-  <p>写下的故事，都收在这里。</p>
+<header class="page-head">
+  <h1 class="page-head__title">文章</h1>
+  <p class="page-head__sub">写下的故事，都收在这里。</p>
 </header>
 <div class="archive-list">
   {posts.map((post, index) => {
@@ -26,7 +26,7 @@ const date = (day: Date) => day.toISOString().slice(0, 10);
     const cover = post.data.cover || (feature ? 'https://img.qingwu.ink/site/covers/home-friends-9d8b71630bd3.webp' : undefined);
     const day = date(post.data.pubDate);
     return (
-      <article class:list={['entry', 'reveal', { feature, 'has-cover': Boolean(cover) }]}>
+      <article class:list={['entry', { reveal: index > 0, feature, 'has-cover': Boolean(cover) }]}>
         <a class="entry-link" href={`/blog/${post.id}/`}>
           {cover ? (
             <img class="entry-cover" src={cover} width="1200" height="675" alt=""
@@ -46,6 +46,7 @@ const date = (day: Date) => day.toISOString().slice(0, 10);
             {cover && <span class="read">阅读全文 <span aria-hidden="true">→</span></span>}
           </div>
         </a>
+        {cover && <button type="button" class="preview" data-cover={cover} aria-label={'查看封面 · ' + post.data.title}>看封面</button>}
       </article>
     );
   })}
@@ -57,8 +58,23 @@ const date = (day: Date) => day.toISOString().slice(0, 10);
   {currentPage < lastPage && <a href={pageHref(currentPage+1)} aria-label="下一页">→</a>}
 </nav>}
 
+<dialog class="q-cover-dialog" aria-label="文章封面">
+  <img alt="" />
+  <form method="dialog"><button aria-label="关闭封面">关闭 ×</button></form>
+</dialog>
 <script>
   import { categories } from '../data/categories.json';
+
+  document.addEventListener('click', (event) => {
+    if (!(event.target instanceof Element)) return;
+    const button = event.target.closest<HTMLButtonElement>('[data-cover]');
+    const modal = document.querySelector<HTMLDialogElement>('.q-cover-dialog');
+    if (!modal) return;
+    if (event.target === modal) modal.close();
+    if (!button?.dataset.cover) return;
+    modal.querySelector('img')!.src = button.dataset.cover;
+    modal.showModal();
+  });
 
   // Preserve bookmarks from the original query-based filter.
   function openLegacyCategory() {
@@ -72,11 +88,8 @@ const date = (day: Date) => day.toISOString().slice(0, 10);
 </script>
 
 <style>
-  .archive-head { display:flex; align-items:baseline; gap:1.4rem; flex-wrap:wrap; margin-bottom:1.6rem; }
-  h1, h2, .index-date strong { font-family:var(--font-display); font-weight:400; }
-  h1 { font-size:clamp(2.6rem,5vw,4rem); line-height:1.12; }
-  .archive-head p,.excerpt,.tags,.index-date span { color:var(--color-muted); }
-  .archive-head p { font-size:.96rem; }
+  h2, .index-date strong { font-family:var(--font-display); font-weight:400; }
+  .excerpt,.tags,.index-date span { color:var(--color-muted); }
   .archive-list:has(.has-cover) {
     --column-gap:clamp(1rem,2vw,1.5rem);
     display:flex;
@@ -123,26 +136,30 @@ const date = (day: Date) => day.toISOString().slice(0, 10);
   @media (width >= 1000px) {
     .has-cover:not(.feature) { flex:1 1 calc((100% - var(--column-gap)) / 2); }
   }
-  @media (width > 700px) and (hover: hover) and (pointer: fine) {
-    .has-cover .entry-link { grid-template-columns:minmax(0,3fr) minmax(0,7fr); align-items:stretch; }
-    .feature .entry-link { grid-template-columns:minmax(0,1.18fr) minmax(0,1fr); }
-    .entry-cover { grid-area:1 / 1 / 2 / -1; align-self:center; }
-    .has-cover .entry-copy {
-      grid-area:1 / 2;
-      z-index:1;
-      align-content:center;
-    }
-    .has-cover .entry-link:hover:not(:focus-visible) .entry-copy { transform:translateX(100%); }
-    @media (prefers-reduced-motion: no-preference) {
-      .has-cover .entry-copy { transition:transform var(--dur-move) var(--ease-out-expo); }
-      .has-cover .entry-link:hover:not(:focus-visible) .entry-copy {
-        transition-duration:var(--dur-state);
-        transition-timing-function:var(--ease-soft);
-      }
-    }
+  .has-cover { position:relative; }
+  .preview, .q-cover-dialog button {
+    position:absolute; top:.8rem; left:.8rem; padding:.5rem .9rem;
+    color:var(--color-ink); background:var(--color-cream); border-radius:2rem;
+    font-size:.82rem; min-height:40px; box-shadow:0 2px 12px #30170725;
+  }
+  .preview:hover { color:var(--color-accent); }
+  .q-cover-dialog { margin:auto; padding:0; border:none; border-radius:1rem; max-width:94vw; background:var(--color-cream); }
+  .q-cover-dialog::backdrop { background:rgba(39,26,19,.78); }
+  .q-cover-dialog img { display:block; max-height:88dvh; max-width:94vw; }
+  .q-cover-dialog button { left:auto; right:.8rem; }
+  @media (width >= 760px) {
+    .feature .entry-link { grid-template-columns:1.35fr 1fr; align-items:stretch; }
+    .feature .entry-cover { height:100%; object-fit:cover; min-height:21rem; }
+    .feature .entry-copy { align-self:center; }
+    .entry:not(.feature) .entry-cover { aspect-ratio:2.25; object-fit:cover; }
+    .has-cover:not(.feature) .entry-link { height:100%; align-content:start; }
+    .archive-list:has(.has-cover) { align-items:stretch; }
+  }
+  @media(hover:hover) and (prefers-reduced-motion:no-preference) {
+    .entry-cover { transition:transform var(--dur-move) var(--ease-out-expo); }
+    .entry-link:hover .entry-cover { transform:scale(1.025); }
   }
   @media(max-width:700px) {
-    .archive-head { gap:.8rem; margin-bottom:1rem; }
     .has-cover .entry-copy { padding:1.2rem; }
     .entry:not(.has-cover) .entry-link { display:grid; grid-template-columns:1fr auto; align-items:start; gap:.3rem 1rem; }
     .index-date { width:auto; display:flex; flex-direction:row-reverse; gap:.3rem; justify-content:end; align-items:baseline; grid-row:1; grid-column:2; }

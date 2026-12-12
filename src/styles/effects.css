@@ -639,6 +639,9 @@
      ⚠️ [hidden] 必须带上父级前缀（0,3,0）：上面那条 display:grid 是 (0,2,0)，
         同权重时后写的赢，`[hidden]` 的 UA 样式会被整条盖掉，首字会一直露着。 */
   .q-links-card__avatar .q-links-card__initial {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
     display: grid;
     place-items: center;
     width: 100%;
@@ -657,7 +660,8 @@
       );
     user-select: none;
   }
-  .q-links-card__avatar .q-links-card__initial[hidden] {
+  .q-links-card__avatar.is-loaded:not(.is-fallback) .q-links-card__initial,
+  html:not(.qjs) .q-links-card__initial {
     display: none;
   }
   .q-links-card__avatar.is-fallback img {
@@ -1335,7 +1339,7 @@
   }
   /* ── 项目卡（v6 §9.3，浅色版）──────────────────────────────
      方案原本是深色卡 + 镭射箔膜（暗底才有「稀有卡」质感），这里改成浅色：
-     做法不变（错位排列 / 箔膜随指针 / 倾斜 ±8° / 展开 sheet），只是不上彩虹
+     做法不变（作品展示 / 箔膜随指针 / 倾斜 ±1.5° / 展开 sheet），只是不上彩虹
      —— 彩虹箔膜压在奶油底上会糊成一片脏色，等于把这站的「薄透轻」弄没了。
 
      ⚠️ 这里**没有** preserve-3d。倾斜是 `perspective() rotateX() rotateY()`
@@ -1371,21 +1375,6 @@
     gap: 1.75rem;
   }
 
-  @media (min-width: 768px) {
-    .q-proj-grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      /* 错位：第二张整体下沉，不做等宽齐平的网格 —— 那是列表，不是「两张卡」 */
-      padding-bottom: 2.75rem;
-    }
-    .q-proj--low {
-      transform: translateY(2.75rem);
-    }
-  }
-
-  /* 两张卡等高：网格默认 stretch，卡本身是 <article>，卡片面是里面的 <button>。
-     不给 button 高度，它就只有内容那么高 —— 两张卡正文行数不同时，底部那条
-     「展开看完整记录 →」一高一低（截图里的观感就是「没对齐」）。
-     .q-proj 拉成 flex + inner 撑满，`margin-top: auto` 才真的能把底栏推到底。 */
   .q-proj {
     display: flex;
   }
@@ -1402,7 +1391,6 @@
     align-items: flex-start;
     gap: 0.85rem;
     width: 100%;
-    /* 与 .q-proj 的 stretch 配套 —— 少了这行，flex 子项按内容高度算，前一行白写 */
     height: 100%;
     padding: 1.9rem;
     text-align: left;
@@ -1447,30 +1435,14 @@
   }
 
   /* 内容压在箔膜之上 */
-  .q-proj__top,
-  .q-proj__summary,
-  .q-proj__stack,
-  .q-proj__more {
+  .q-proj__top {
     position: relative;
     z-index: 1;
-  }
-
-  .q-proj__top {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
     gap: 0.75rem;
     width: 100%;
-  }
-
-  .q-proj__name {
-    font-family: var(--font-display);
-    /* 用 --text-cardtitle（18px）。别再写 --text-h3/--text-h2 —— 这两个名字
-       在本项目里根本不存在，font-size 会静默回落到继承值（16px），
-       看起来「就是有点小」，很难联想到是变量名写错。 */
-    font-size: var(--text-cardtitle);
-    color: var(--color-ink);
-    letter-spacing: 0.01em;
   }
 
   .q-proj__year {
@@ -1498,41 +1470,6 @@
     color: var(--color-accent);
   }
 
-  .q-proj__summary {
-    max-width: 26em;
-    font-size: 0.9375rem;
-    line-height: 1.8;
-    color: var(--color-muted);
-  }
-
-  .q-proj__stack {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.375rem;
-  }
-
-  .q-proj__more {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    margin-top: auto;
-    padding-top: 0.5rem;
-    font-size: 0.875rem;
-    color: var(--color-accent);
-  }
-
-  .q-proj__arrow {
-    transition: transform var(--dur-micro) var(--ease-soft);
-  }
-
-  .q-proj__inner:hover .q-proj__arrow {
-    transform: translateX(4px);
-  }
-
-  /* ── 还在折腾（路线图）──────────────────────────────────
-     排在两张卡下面，把「卡 → 页脚」之间那半屏空白接住。
-     刻意做得比项目卡轻：它不是第三张卡，是这两张卡的一次旁白 ——
-     同样的玻璃、同样的圆角，但没有箔膜、没有光扫、不倾斜。 */
   .q-proj-road {
     margin-top: 3.5rem;
     padding: 1.5rem 1.7rem;

@@ -13,13 +13,13 @@
    文章可能有数十段，交由浏览器在过渡期间管理合成层。 */
 .qjs .reveal {
   opacity: 0;
-  transform: translateY(var(--reveal-rise, 22px));
+  transform: translateY(var(--reveal-rise, 12px));
 }
 [data-reading-reveal] {
-  --reveal-rise: 6px;
+  --reveal-rise: 4px;
 }
 .qjs .reveal.is-visible {
-  transition: opacity var(--dur-move) var(--ease-out-expo), transform var(--dur-move) var(--ease-out-expo);
+  transition: opacity var(--dur-state) var(--ease-soft), transform var(--dur-move) var(--ease-out-expo);
 }
 .qjs .reveal.is-visible,
 .qjs .reveal:focus-within {

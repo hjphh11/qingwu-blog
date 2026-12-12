@@ -19,7 +19,7 @@ type NavItem = {
   /**
    * 有 children 的项带下拉（桌面端）。**父项仍然是链接**：
    * 点它直接进 href（「文章」= 默认去看文章），要分享再从下拉里选。
-   * 移动端不用下拉 —— 折叠菜单里直接把 children 平铺成两行，少一层手势。
+   * 移动端不用下拉 —— 折叠菜单里直接按用途分组，少一层手势。
    */
   children?: NavChild[];
 };
@@ -64,6 +64,14 @@ const NAV_ITEMS: NavItem[] = [
   },
 ];
 
+const foldoutItems = NAV_ITEMS.flatMap(item => item.children ?? [item]);
+const mobileGroups = [
+  { label: '阅读', hrefs: ['/', '/blog', '/share'] },
+  { label: '发现', hrefs: ['/music', '/gallery', '/projects'] },
+  { label: '相遇', hrefs: ['/chat', '/links', '/links/posts'] },
+  { label: '小屋', hrefs: ['/about', '/changelog'] },
+];
+
 interface Props {
   pathname?: string;
 }
@@ -82,6 +90,7 @@ export default function Navbar({ pathname = '/' }: Props) {
   const [scrolled, setScrolled] = useState(false);
   /** 向下滚时把导航收起（读文章时省出顶部空间）；向上滚、点目录、开菜单时一定展开 */
   const [collapsed, setCollapsed] = useState(false);
+  const menuTrigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   /** 当前展开的下拉（存父项 href，同时只开一个） */
   const [openGroup, setOpenGroup] = useState<string | null>(null);
@@ -169,8 +178,9 @@ export default function Navbar({ pathname = '/' }: Props) {
   // 内页常驻玻璃;首页则滚动后才浮现玻璃
   const glass = !isHome || scrolled;
 
-  const isActive = (href: string) =>
-    href === '/' ? pathname === '/' : pathname.startsWith(href);
+  const currentPath = pathname.replace(/\/+$/, '') || '/';
+  const isActive = (href: string) => currentPath === href || currentPath.startsWith(href + '/');
+  const selectedLink = (href: string) => isActive(href) && !(href === '/links' && isActive('/links/posts'));
   /** 带下拉的项：自己或任一子项命中当前路径都算激活 */
   const itemActive = (it: NavItem) =>
     isActive(it.href) || !!it.children?.some((c) => isActive(c.href));
@@ -207,6 +217,7 @@ export default function Navbar({ pathname = '/' }: Props) {
 
   useEffect(() => {
     const onResize = () => {
+      if (window.matchMedia("(min-width: 1024px)").matches) setOpen(false);
       const cur = measure(itemRefs.current[activeIdx]);
       x.set(cur.left);
       w.set(cur.width);
@@ -219,12 +230,18 @@ export default function Navbar({ pathname = '/' }: Props) {
      不监听 pointerleave 到 window —— 鼠标移出即关会让「想移到下拉项」变成走钢丝，
      所以只在离开**整个父项容器**时关（容器把下拉包在里面）。 */
   useEffect(() => {
-    if (!openGroup) return;
+    if (!openGroup && !open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpenGroup(null);
+      if (e.key !== 'Escape') return;
+      setOpenGroup(null);
+      if (open) {
+        setOpen(false);
+        menuTrigger.current?.focus();
+      }
     };
     const onDown = (e: PointerEvent) => {
       const t = e.target as HTMLElement | null;
+      if (open && !t?.closest('#q-mobile-menu') && !menuTrigger.current?.contains(t)) setOpen(false);
       if (!t?.closest('[data-nav-group]')) setOpenGroup(null);
     };
     document.addEventListener('keydown', onKey);
@@ -233,7 +250,7 @@ export default function Navbar({ pathname = '/' }: Props) {
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('pointerdown', onDown);
     };
-  }, [openGroup]);
+  }, [openGroup, open]);
 
   // 路由一变就收起（桌面下拉不该跨页残留）
   useEffect(() => {
@@ -259,7 +276,7 @@ export default function Navbar({ pathname = '/' }: Props) {
         实测修正前品牌比页标题右移 68px(1440) / 48px(1024) / 12px(390)。
       */}
       <div className="flex w-full max-w-[var(--shell-max)] px-[var(--shell-gutter)]">
-        <div className="relative -ml-4 flex w-full items-center justify-between gap-4 py-2 pl-4 pr-3">
+        <div className="relative -mx-4 flex grow items-center justify-between gap-1 sm:gap-4 py-2 pl-4 pr-3">
         {/* 液态玻璃背景层:透明 → 玻璃的淡入 */}
         <motion.div
           aria-hidden="true"
@@ -294,11 +311,11 @@ export default function Navbar({ pathname = '/' }: Props) {
               />
             </picture>
           </span>
-          <span className="font-hand text-2xl font-bold leading-none">清吾</span>
+          <span className="font-hand whitespace-nowrap text-2xl font-bold leading-none">清吾</span>
         </a>
 
         {/* 导航项 → 右侧(桌面) · 透明玻璃胶囊滑动指示 */}
-        <nav ref={navRef} className="relative z-10 hidden items-center gap-1 md:flex">
+        <nav ref={navRef} className="relative z-10 hidden items-center gap-1 whitespace-nowrap lg:flex">
           {/* 指示层:透明玻璃胶囊(叠在菜单项之后),随弹簧滑动到当前页 */}
           <div className="pointer-events-none absolute inset-0" aria-hidden="true" hidden={activeIdx < 0}>
             <motion.div
@@ -321,6 +338,7 @@ export default function Navbar({ pathname = '/' }: Props) {
               >
                 <a
                   href={item.href}
+                  aria-current={active ? (currentPath === item.href ? 'page' : 'location') : undefined}
                   ref={(el) => {
                     itemRefs.current[i] = el;
                   }}
@@ -375,9 +393,10 @@ export default function Navbar({ pathname = '/' }: Props) {
                             key={c.href}
                             href={c.href}
                             role="menuitem"
+                            aria-current={currentPath === c.href ? 'page' : undefined}
                             onClick={() => setOpenGroup(null)}
                             className={`block rounded-xl px-3 py-2 text-sm transition-colors ${
-                              isActive(c.href) && pathname === c.href
+                              selectedLink(c.href)
                                 ? 'bg-rose/25 text-accent-soft'
                                 : 'text-muted hover:bg-rose/15 hover:text-crimson'
                             }`}
@@ -410,15 +429,18 @@ export default function Navbar({ pathname = '/' }: Props) {
             <MorphIcon icon={Search} size={18} color="currentColor" />
           </button>
 
+          <span id="q-mini-slot" className="empty:hidden lg:hidden" />
           <ContrastToggle />
 
           {/* 移动端折叠按钮 → 右侧(移动) */}
           <button
             type="button"
-            aria-label="打开菜单"
+            ref={menuTrigger}
+            aria-controls={open ? "q-mobile-menu" : undefined}
+            aria-label={open ? "关闭菜单" : "打开菜单"}
             aria-expanded={open}
             onClick={() => setOpen((v) => !v)}
-            className="relative z-10 grid h-9 w-9 place-items-center rounded-full text-ink transition-colors hover:bg-rose/15 md:hidden"
+            className="relative z-10 grid h-9 w-9 place-items-center rounded-full text-ink transition-colors hover:bg-rose/15 lg:hidden"
           >
             <MorphIcon icon={open ? X : Menu} size={20} color="currentColor" />
           </button>
@@ -426,17 +448,17 @@ export default function Navbar({ pathname = '/' }: Props) {
         </div>
       </div>
 
-      {/* 移动端展开菜单 —— 下拉在这里**平铺成两行**，不做二级展开：
-          手机上多点一层没有收益，反而多一次误触。 */}
+      {/* 移动端按用途分组，所有链接均可直接到达。 */}
       <AnimatePresence>
         {open && (
           <motion.nav
             key="mobile-menu"
+            id="q-mobile-menu"
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
             transition={{ duration: dur, ease: 'easeOut' }}
-            className="absolute inset-x-4 top-[64px] flex flex-col gap-1 rounded-[var(--radius-card)] p-2 md:hidden"
+            className="absolute inset-x-4 top-[64px] mx-auto flex max-h-[calc(100dvh-6rem)] max-w-md flex-col overflow-y-auto overscroll-contain gap-1 rounded-[var(--radius-card)] p-2 lg:hidden"
             style={{
               background: 'rgba(255, 248, 238, 0.9)',
               backdropFilter: 'blur(24px) saturate(160%)',
@@ -458,19 +480,25 @@ export default function Navbar({ pathname = '/' }: Props) {
               搜索文章
             </button>
 
-            {NAV_ITEMS.flatMap((item) => item.children ?? [item]).map((item) => (
-              <a
-                key={item.href}
-                href={item.href}
-                onClick={() => setOpen(false)}
-                className={`rounded-xl px-4 py-2.5 text-base font-medium transition q-press ${
-                  isActive(item.href)
-                    ? 'bg-rose/25 text-accent-soft'
-                    : 'text-muted hover:bg-rose/15'
-                }`}
-              >
-                {item.label}
-              </a>
+            {mobileGroups.map(group => (
+              <div className="q-mobile-group" key={group.label}>
+                <span>{group.label}</span>
+                {foldoutItems.filter(item => group.hrefs.includes(item.href)).map(item => (
+                  <a
+                    key={item.href}
+                    href={item.href}
+                    aria-current={currentPath === item.href ? "page" : undefined}
+                    onClick={() => setOpen(false)}
+                    className={`rounded-xl px-1 py-2.5 text-center text-sm font-medium transition q-press ${
+                      selectedLink(item.href)
+                        ? 'bg-rose/25 text-accent-soft'
+                        : 'text-muted hover:bg-rose/15'
+                    }`}
+                  >
+                    {item.label}
+                  </a>
+                ))}
+              </div>
             ))}
           </motion.nav>
         )}

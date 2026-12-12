@@ -36,7 +36,7 @@ function paintStatic(container: HTMLElement) {
 }
 
 // 首页 Hero:左=Hanzi Writer 笔顺问候,右=爱弥斯（随滚动移入文章导读）。
-export default function Hero() {
+export default function Hero({ latest }: { latest?: { title: string; href: string } }) {
   const heroRef = useRef<HTMLElement>(null);
   const greetingRef = useRef<HTMLDivElement>(null);
   const cancelledRef = useRef(false);
@@ -85,8 +85,13 @@ export default function Hero() {
         .catch((err) => onError(err));
     };
 
-    // 降低动效:不逐笔写,直接给完整静态字(和下面 reduce 分支一致)
-    if (reduceMotion) {
+    // 同一会话回到首页时直接给出完整问候。
+    let seen = false;
+    try {
+      seen = sessionStorage.getItem('qingwu:greeting') === '1';
+      sessionStorage.setItem('qingwu:greeting', '1');
+    } catch { /* 禁用存储时仍可跳过。 */ }
+    if (reduceMotion || seen) {
       paintStatic(container);
       setDone(true);
       return;
@@ -220,14 +225,14 @@ export default function Hero() {
   return (
     <section
       ref={heroRef}
-      className="relative z-[2] flex min-h-[min(88svh,44rem)] items-stretch px-6 pb-16 pt-24 sm:pt-28"
+      className="relative z-[2] flex items-stretch px-[var(--shell-gutter)] pb-5 pt-20 md:pt-28"
     >
-      <div className="mx-auto flex w-full max-w-[var(--shell-max)] flex-col items-center gap-8 md:flex-row md:items-start md:justify-between md:gap-12">
-        {/* 左:大号笔顺问候,顶到左上角。
+      <div className="mx-auto flex w-full max-w-[calc(var(--shell-max)-2*var(--shell-gutter))] flex-col items-center gap-4 md:flex-row md:items-start md:justify-between md:gap-12">
+        {/* 左侧笔顺问候与最新文章入口。
             `q-greet-host` 建立 inline-size 容器（effects.css）——笔顺格子的宽度要按
             **这一列实际有多宽**算，不是按视口算：md 区间右侧立绘固定占 338–374px，
             按视口算式会算出 5 个 92px 的格子，把立绘挤出视口（实测 768 溢出 138px）。 */}
-        <div className="q-greet-host order-2 flex w-full min-w-0 max-w-[680px] flex-1 flex-col md:order-1 md:self-start">
+        <div className="q-greet-host order-2 flex w-full min-w-0 max-w-[680px] flex-1 flex-col md:order-1 md:self-center">
           {/* 首页原本没有任何 h1(笔顺问候是 canvas,不是文本节点),
               屏幕阅读器和 SEO 都拿不到页面主标题。这里补一个视觉隐藏的 h1。 */}
           <h1 className="sr-only">欢迎来到清吾的小屋 · 清吾的个人博客</h1>
@@ -250,18 +255,16 @@ export default function Hero() {
           </div>
           {/* 逐字写完要十几秒,给急性子一个「直接看完整版」的出口。
               用 invisible 而不是从 DOM 里摘掉 —— 按钮自己消失会把下面的副标题
-              往上带 40px,那是白白多出来的一次位移。 */}
-          {!reduce && (
-            <button
-              type="button"
-              onClick={skip}
-              className={`mt-3 -ml-2 w-fit rounded-lg px-2 py-2 text-xs text-subtle underline decoration-dotted underline-offset-4 transition-colors hover:text-accent ${
-                done ? 'invisible' : ''
-              }`}
-            >
-              跳过笔顺动画
-            </button>
-          )}
+              往上带一截,那是白白多出来的一次位移。 */}
+          <button
+            type="button"
+            onClick={skip}
+            className={`-ml-2 w-fit rounded-lg px-2 py-1 text-xs text-subtle underline decoration-dotted underline-offset-4 transition-colors hover:text-accent ${
+              done ? 'invisible' : ''
+            }`}
+          >
+            跳过笔顺动画
+          </button>
           {/* 副标：逐词浮现。
               ⚠️ 这里原来用 motion 的 variants（opacity + blur + y，delayChildren 0.5 /
               stagger 0.14 / duration 0.7）。问题不是「好不好看」，而是**它把首屏
@@ -271,7 +274,7 @@ export default function Hero() {
               现在改成纯 CSS 动画：由 Layout 在首帧前加的 .qjs 驱动，SSR 出来就能播，
               不等水合；去掉 blur（只留位移 + 透明度），观感几乎一样但代价小一个量级。
               每个词的间隔用内联 animation-delay，服务端就能算好。 */}
-          <p className="q-sub mt-7 text-base leading-relaxed text-subtle">
+          <p className="q-sub mt-2 text-base leading-relaxed text-subtle">
             {SUBTITLE_PARTS.map((part, i) => (
               <span key={i} className="q-sub__part" style={{ animationDelay: `${0.12 + i * 0.08}s` }}>
                 {i > 0 && (
@@ -283,6 +286,13 @@ export default function Hero() {
               </span>
             ))}
           </p>
+          {latest && (
+            <a href={latest.href} className="q-latest group">
+              <span className="text-sm text-accent">最近更新</span>
+              <span className="font-display">{latest.title}</span>
+              <span aria-hidden="true">↗</span>
+            </a>
+          )}
         </div>
 
         {/* 右:爱弥斯（外层保留原位，内层立绘移向文章导读）
@@ -324,7 +334,7 @@ export default function Hero() {
                     decoding="async"
                     onLoad={() => setImgReady(true)}
                     onError={() => setImgReady(true)}
-                    className="h-[46svh] w-auto max-w-[70vw] object-contain drop-shadow-[0_18px_40px_rgba(246,165,184,0.35)] sm:h-[58svh] md:h-[64svh] md:max-w-[44vw]"
+                    className="h-[min(35svh,19rem)] w-auto max-w-[70vw] object-contain drop-shadow-[0_18px_40px_rgba(246,165,184,0.35)] sm:h-[36svh] md:h-[min(61svh,36rem)] md:max-w-[44vw]"
                   />
                 </picture>
               </div>

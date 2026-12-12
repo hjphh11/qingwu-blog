@@ -3,19 +3,16 @@
  *
  * 覆盖 §9.5 里能机器验的部分：
  *   · 友链卡片可读（申请页路由与表单**未改动**，这里只确认入口在、卡片可读）
- *   · 关于页 sticky 正常、4 区块齐全、信息未丢
- *   · 项目卡错位、倾斜 ≤ ±8°、箔膜跟随指针、共享光扫只有一层、展开 sheet 正常
+ *   · 关于页 sticky 正常、6 区块齐全、信息未丢
+ *   · 项目纵向排列、倾斜 ≤ ±1.5°、箔膜跟随指针、共享光扫只有一层、展开 sheet 正常
  *   · 404 超大衬线 404 + 手写「?」
  *   · 导航新增「项目」后三档仍无横向溢出
  *
- * 不验的：真实提交到 D1（需要线上环境与 Turnstile）、项目文案（仍是占位）。
+ * 不验的：真实提交到 D1（需要线上环境与 Turnstile）。
  */
-import { createRequire } from 'node:module';
+import puppeteer from 'puppeteer-core';
 
-const require = createRequire(import.meta.url);
-const puppeteer = require('C:/Users/hjiap/.workbuddy/binaries/node/workspace/node_modules/puppeteer-core');
-
-const BASE = 'http://127.0.0.1:4399';
+const BASE = process.env.QINGWU_BASE_URL || 'http://127.0.0.1:4399';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let pass = 0;
@@ -106,6 +103,9 @@ const proj = await page.evaluate(() => {
   const r1 = cards[1]?.querySelector('.q-proj__inner')?.getBoundingClientRect();
   return {
     count: cards.length,
+    screen: inner?.querySelector('.app-shot img')?.naturalWidth ?? 0,
+    facts: cards[1]?.querySelectorAll('.api-sheet li').length,
+    firstBottom: r0?.bottom,
     top0: r0 ? Math.round(r0.top) : null,
     top1: r1 ? Math.round(r1.top) : null,
     left0: r0 ? Math.round(r0.left) : null,
@@ -124,21 +124,22 @@ const proj = await page.evaluate(() => {
 });
 verdict(proj.count === 2, '两张项目卡', `实际 ${proj.count} 张`);
 verdict(
-  proj.top1 !== null && proj.top0 !== null && proj.top1 > proj.top0 + 20,
-  '两卡错位排列（第二张下沉，不是齐平网格）',
+  proj.top1 !== null && proj.top0 !== null && proj.top1 > proj.firstBottom,
+  '两件作品纵向排列，边缘不重叠',
   `top ${proj.top0} → ${proj.top1}（差 ${proj.top1 - proj.top0}px）`,
 );
 verdict(
-  proj.left1 !== null && proj.left0 !== null && proj.left1 > proj.left0,
-  '两卡并排（左右分列）',
+  proj.left1 !== null && proj.left0 !== null && proj.left1 === proj.left0,
+  '项目左缘对齐',
   `left ${proj.left0} → ${proj.left1}`,
 );
+verdict(proj.screen > 0 && proj.facts === 4, '环境检测截图已加载，API 成果数据完整');
 verdict(proj.sweeps === 1, '共享光扫只有一层（不是每卡一个）', `${proj.sweeps} 层`);
 verdict(proj.sweepAnim === 'q-proj-sweep', '光扫动画在跑', `animation-name=${proj.sweepAnim}`);
 verdict(proj.foilOpacity === '0', '未悬停时箔膜不显形', `opacity=${proj.foilOpacity}`);
 verdict(!proj.placeholderLeft, '文案已补全，页面上没有「占位/待补」残留');
 
-// 倾斜 ±8° + 箔膜跟随：把指针移到卡片右上方，再移到左下方，看角度与位移是否跟着变
+// 倾斜 ±1.5° + 箔膜跟随：把指针移到卡片右上方，再移到左下方，看角度与位移是否跟着变
 const box = await page.evaluate(() => {
   const r = document.querySelector('[data-proj-card] .q-proj__inner').getBoundingClientRect();
   return { x: r.left, y: r.top, w: r.width, h: r.height };
@@ -166,13 +167,13 @@ await sleep(250);
 const tiltB = await readTilt();
 
 verdict(
-  tiltA.ry > 2 && tiltB.ry < -2,
+  tiltA.ry > 0.8 && tiltB.ry < -0.8,
   '水平位移真的改变 rotateY（方向也跟手）',
   `右 ${tiltA.ry}° / 左 ${tiltB.ry}°`,
 );
 verdict(
-  Math.abs(tiltA.ry) <= 8.5 && Math.abs(tiltB.ry) <= 8.5 && Math.abs(tiltA.rx) <= 8.5,
-  '倾斜不超过 ±8°',
+  Math.abs(tiltA.ry) <= 1.55 && Math.abs(tiltB.ry) <= 1.55 && Math.abs(tiltA.rx) <= 1.55 && Math.abs(tiltB.rx) <= 1.55,
+  '倾斜不超过 ±1.5°',
   `ry=${tiltA.ry},${tiltB.ry} rx=${tiltA.rx}`,
 );
 verdict(
@@ -282,8 +283,8 @@ const nav = await page.evaluate(() => {
   };
 });
 verdict(
-  nav && nav.labels.length === 7,
-  '顶层导航 7 项（分享并进「文章」，画市是独立一项）',
+  nav && nav.labels.join('/') === '首页/文章/音乐/画市/长亭/友链/项目/关于',
+  '顶层导航 8 项（分享并进「文章」，画市是独立一项）',
   nav ? nav.labels.join(' / ') : '未找到 nav',
 );
 verdict(!nav?.shareTopLevel, '「分享」不再是顶层项');
@@ -382,8 +383,8 @@ const pillSnap = () =>
     const pr = pill.getBoundingClientRect();
     const nr = nav.getBoundingClientRect();
     const items = Array.from(nav.querySelectorAll('a')).filter((a) => !a.closest('[role="menu"]'));
-    // 用 computed color 判激活：className 里含 hover:text-crimson，字符串匹配会误命中
-    const act = items.find((a) => getComputedStyle(a).color === 'rgb(194, 58, 85)');
+    // 以导航的当前项标记为准，同时检查选中样式与胶囊位置。
+    const act = items.find(a => a.hasAttribute('aria-current') && a.classList.contains('text-accent-soft'));
     const ar = act?.getBoundingClientRect();
     return {
       path: location.pathname,
@@ -413,7 +414,12 @@ for (const [label, href] of [
     );
     a?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
   }, label);
-  await sleep(1500);
+  // 先等路由和导航切到目标页，再检查弹簧动画落点。外站头像耗时不计入动画时间。
+  await page.waitForFunction((target) => {
+    const active = document.querySelector('header nav a[aria-current="page"]');
+    return active?.getAttribute('href') === target;
+  }, { timeout: 10000 }, href);
+  await sleep(1000);
   const snap = await pillSnap();
   verdict(
     !!snap &&
@@ -452,14 +458,18 @@ verdict(/Ma Shan Zheng/.test(notFound.qFamily), '「?」是手写体（与 404 �
 
 /* ── 导航与三档溢出 ────────────────────────────────────── */
 console.log('\n【导航与版式】');
-for (const [w, h] of [[1440, 900], [1024, 800], [390, 844]]) {
+for (const [w, h] of [[1440, 900], [1024, 800], [820, 1024], [768, 1024], [390, 844]]) {
   await page.setViewport({ width: w, height: h });
   await page.goto(`${BASE}/projects/`, { waitUntil: 'networkidle2', timeout: 60000 });
   await sleep(500);
   const r = await page.evaluate(() => ({
     navHasProjects: !!document.querySelector('nav a[href="/projects"]'),
+    fits: innerWidth < 1024
+      ? !!document.querySelector('button[aria-label="打开菜单"]')?.offsetWidth
+      : [...document.querySelectorAll('header nav a')].every(a => a.offsetHeight <= 40),
     overflow: document.documentElement.scrollWidth - window.innerWidth,
   }));
+  verdict(r.fits, w + "px 导航折叠或单行显示");
   verdict(r.navHasProjects, `${w}px 导航里有「项目」`);
   verdict(r.overflow <= 1, `${w}px 无横向溢出`, `scrollWidth-innerWidth=${r.overflow}`);
 }

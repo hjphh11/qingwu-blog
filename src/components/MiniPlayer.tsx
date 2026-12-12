@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, useMotionValue } from 'motion/react';
 import { MorphIcon } from 'morphicons/react';
 import { Play, Pause, SkipForward } from '../lib/icons';
@@ -24,7 +25,45 @@ export default function MiniPlayer() {
     };
   }, []);
 
-  const { currentSong, isPlaying, isBuffering, currentLyric } = state;
+  const { currentSong, isPlaying, isBuffering, currentLyric, currentTime } = state;
+  const [expanded, setExpanded] = useState(false);
+  const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width:1023px)').matches);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    const media = window.matchMedia('(max-width:1023px)');
+    const sync = () => {
+      setSlot(document.getElementById('q-mini-slot'));
+      setNarrow(media.matches);
+      setExpanded(false);
+      x.set(0);
+      y.set(0);
+    };
+    sync();
+    media.addEventListener('change', sync);
+    document.addEventListener('astro:page-load', sync);
+    return () => {
+      media.removeEventListener('change', sync);
+      document.removeEventListener('astro:page-load', sync);
+    };
+  }, [x, y]);
+  useEffect(() => {
+    if (!expanded) return;
+    const close = () => setExpanded(false);
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') close();
+    };
+    const outside = (event: Event) => {
+      if (event.target instanceof Node && !ref.current?.contains(event.target) && !slot?.contains(event.target)) close();
+    };
+    document.addEventListener('pointerdown', outside);
+    window.addEventListener('scroll', close, { passive: true });
+    window.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      window.removeEventListener('scroll', close);
+      window.removeEventListener('keydown', escape);
+    };
+  }, [expanded, slot]);
 
   /* 首页、音乐页、长亭与认证页面隐藏。
      ⚠️ 不能直接比 `pathname === '/music'`：Astro 默认 `trailingSlash: 'always'`，
@@ -37,11 +76,26 @@ export default function MiniPlayer() {
   const route = pathname.replace(/\/+$/, '') || '/';
   if (['/', '/music', '/chat', '/login', '/register'].includes(route)) return null;
 
+  if (!isPlaying && !isBuffering && currentTime === 0) return null;
+
   return (
     <div ref={viewportRef} className="pointer-events-none fixed inset-0 z-50">
+      {narrow && slot && createPortal(
+        <button
+          type="button"
+          className="q-mini-toggle"
+          aria-label={expanded ? '收起播放器' : '展开播放器，' + currentSong?.title}
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
+          <img src={currentSong?.cover} alt="" className={isPlaying ? 'disc playing' : 'disc'} />
+        </button>,
+        slot,
+      )}
       <motion.div
+        data-expanded={expanded}
         ref={ref}
-        drag
+        drag={!narrow}
         dragMomentum={false}
         dragConstraints={viewportRef}
         style={{ x, y }}

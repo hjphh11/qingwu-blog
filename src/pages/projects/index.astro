@@ -9,67 +9,52 @@ const pending = projects.filter((p) => p.placeholder).length;
 const ROAD_LABEL = { doing: '正在做', next: '排上了队' } as const;
 ---
 
-<Layout title="项目 · 清吾" description="自己做的小东西 —— 两个都还在长。">
-  {/*
-    v6 §9.3 原本要求「深色卡（#241a14 半透明）+ 镭射箔膜」，理由是箔膜在暗底才有
-    「稀有卡」质感。用户选择了**浅色版**：结构与交互照方案做（两张错位、箔膜流动、
-    倾斜、展开 sheet），但不做深底 —— 这个站的气质是薄透轻，一整块深色会把页面压塌。
-
-    ⚠️ 方案里「不要每张卡一个 WebGL 上下文，改用一张共享光扫画布」这条，
-    在这里自动满足并且更好：箔膜与光扫**全部是 CSS**，WebGL 上下文 0 个。
-    共享光扫是网格上的一层 div，两张卡同一道光扫过，不是各扫各的。
-  */}
+<Layout title="项目 · 清吾" description="从桌面工具到后端服务，记录我做过的东西。">
   <div class="page-shell">
     <header class="page-head">
       <h1 class="page-head__title">项目</h1>
-      <p class="page-head__sub">自己做的小东西 —— 两个都还在长 ~</p>
+      <p class="page-head__sub">从桌面工具到后端服务，记录我做过的东西。</p>
     </header>
 
     <div class="q-proj-wrap" data-proj-grid>
       {/* 共享光扫：一层，铺在两张卡上面。不进布局，也不吃指针事件。 */}
       <div class="q-proj-sweep" aria-hidden="true"></div>
 
-      <div class="q-proj-grid reveal">
+      <div class="q-proj-grid">
         {
           projects.map((p, i) => (
-            <article class={`q-proj ${i % 2 === 1 ? 'q-proj--low' : ''}`} data-proj-card>
-              <button
-                type="button"
-                class="q-proj__inner glass-card"
-                data-proj-open
-                aria-label={`展开项目详情：${p.name}`}
-              >
-                {/* 箔膜：跟着指针走的一团柔光。浅色版不能上彩虹，会糊成一片脏色，
-                    只用玫瑰→琥珀的低透明度柔光。 */}
+            <article class:list={["q-proj",i > 0 && "reveal"]} data-proj-card>
+              <div class="q-proj__inner glass-card">
                 <span class="q-proj__foil" aria-hidden="true" />
-
-                <span class="q-proj__top">
-                  <span class="q-proj__year">{p.year}</span>
-                  <span class="q-proj__kind">{p.kind}</span>
-                </span>
-
-                <span class="q-proj__name">{p.name}</span>
-
-                <span class="q-proj__summary">{p.summary}</span>
-
-                {p.stack.length > 0 && (
-                  <span class="q-proj__stack">
-                    {p.stack.map((s) => (
-                      <span class="chip chip--tag bg-rose/15 px-2">{s}</span>
-                    ))}
-                  </span>
+                <div class="project-copy">
+                  <div class="q-proj__top">
+                    <span class="q-proj__year">{String(i + 1).padStart(2, '0')}　/　{p.year}</span>
+                    <span class="q-proj__kind">{p.kind}</span>
+                  </div>
+                  <h2>{p.name}</h2>
+                  <p>{p.summary}</p>
+                  {p.slug !== 'qingwu-api' && <ul class="facts">
+                    {p.facts.slice(0,2).map(f => <li>{f}</li>)}
+                  </ul>}
+                  <div class="project-actions">
+                    <button type="button" data-proj-open aria-label={'展开项目详情：' + p.name}>开发记录 →</button>
+                    {p.repo && <a href={p.repo} target="_blank" rel="noreferrer">查看源码 ↗</a>}
+                  </div>
+                </div>
+                {p.slug === 'emis-envcheck' ? (
+                  <a class="app-shot" href="/images/envcheck.png" target="_blank" rel="noopener" aria-label="打开环境检测体检页原图">
+                    <img src="/images/envcheck.png" alt="爱弥斯环境检测工具的体检评分、硬件状态和系统信息" />
+                  </a>
+                ) : (
+                  <div class="api-sheet">
+                    <div class="api-name">{p.kind}　/　{p.stack[0]}</div>
+                    <ul>
+                      {p.facts.map(f => <li><strong>{f.split(' ')[0]}</strong>{f.slice(f.indexOf(' ') + 1)}</li>)}
+                    </ul>
+                    <p>{p.stack.slice(1).join('　·　')}</p>
+                  </div>
                 )}
-
-                <span class="q-proj__more">
-                  展开看完整记录
-                  <span aria-hidden="true" class="q-proj__arrow">
-                    →
-                  </span>
-                </span>
-              </button>
-
-              {/* 详情内容放 template 里：SSR 就带在页面里，展开时克隆进 sheet，
-                  不用再请求一次，也不会被搜索引擎当成正文。 */}
+              </div>
               <template data-proj-detail>
                 <div class="q-sheet__head">
                   <span class="q-sheet__name">{p.name}</span>
@@ -194,7 +179,7 @@ const ROAD_LABEL = { doing: '正在做', next: '排上了队' } as const;
    * （文章页和分享页都踩过）。所以 init + astro:page-load + DOM 就绪也跑一次，
    * 并且 teardown 时把监听器摘干净、把 dialog 关掉（否则换页后 modal 还挂着）。
    */
-  const MAX_DEG = 8;
+  const MAX_DEG = 1.5;
 
   let teardown = () => {};
 
@@ -335,3 +320,38 @@ const ROAD_LABEL = { doing: '正在做', next: '排上了队' } as const;
   if (document.readyState !== 'loading') init();
   else document.addEventListener('DOMContentLoaded', init, { once: true });
 </script>
+
+<style>
+  .q-proj__inner {
+    display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1.35fr);
+    align-items:center; padding:0; gap:0;
+  }
+  .project-copy { padding:clamp(1.4rem,3.6vw,3.25rem); position:relative; }
+  .project-copy h2 { font:400 clamp(1.75rem,2.65vw,2.6rem)/1.3 var(--font-display); margin:1.15rem 0 .8rem; text-wrap:balance; }
+  .project-copy p { color:var(--color-muted); line-height:1.85; }
+  .facts,.project-actions { display:flex; flex-wrap:wrap; align-items:center; gap:.65rem 1.4rem; }
+  .facts { margin-top:1.25rem; font-size:.92rem; color:var(--color-accent); }
+  .project-actions { margin-top:1.8rem; font-size:.95rem; }
+  .project-actions button { min-height:44px; padding:.6rem 1.2rem; border-radius:2rem; color:white; background:var(--color-crimson); }
+  .project-actions button:hover { background:var(--color-accent); }
+  .project-actions a { color:var(--color-accent); text-underline-offset:.4rem; }
+  .project-actions a:hover { text-decoration:underline; }
+  .app-shot {
+    display:grid; place-items:center; align-self:stretch; padding:clamp(1.1rem,2.5vw,2.5rem);
+    background:radial-gradient(ellipse at 100% 0%,#ffdfa0a1,transparent 60%),linear-gradient(130deg,#f4c3cb,#f5dcd5);
+  }
+  .app-shot img { display:block; width:100%; border-radius:.55rem; box-shadow:0 14px 32px #72352c30; }
+  .api-sheet {
+    margin:clamp(1rem,2.5vw,2.5rem); padding:clamp(1rem,2.3vw,2rem);
+    background:linear-gradient(90deg,#98562c0a 1px,transparent 1px),linear-gradient(#98562c0a 1px,transparent 1px),var(--color-cream);
+    background-size:20px 20px; border:1px solid var(--color-hairline); border-radius:.9rem;
+    font-size:.85rem; color:var(--color-muted);
+  }
+  .api-sheet ul { display:grid; grid-template-columns:1fr 1fr; gap:1rem; margin:1rem 0; padding:1rem 0; border-block:1px solid var(--color-hairline); }
+  .api-sheet strong { color:var(--color-accent); font:400 2.1rem/1.25 var(--font-display); display:block; }
+  @media (max-width:820px) {
+    .q-proj__inner { grid-template-columns:minmax(0,1fr); }
+    .app-shot { grid-row:1; }
+    .api-sheet { margin-top:0; }
+  }
+</style>

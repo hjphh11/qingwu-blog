@@ -68,7 +68,12 @@
      「没有高亮的 pre」（比如 HTML 块里手写的）兜底，两边不一致就会出现两种深色。
      还有一点：暖棕底 + 一层极淡的内描边，边界才立得住，不会糊在奶油纸上。 */
   .prose pre {
-    background: #241c18;
+    background:
+      linear-gradient(to left,#241c18 40%,transparent) right center / 2.5rem 100% no-repeat local,
+      linear-gradient(to left,#13090799,transparent) right center / 1.5rem 100% no-repeat scroll,
+      #241c18;
+    scrollbar-color: var(--color-rose) #241c18;
+    scrollbar-width: thin;
     color: #ecdccb;
     border: 1px solid rgba(139, 90, 60, 0.28);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
