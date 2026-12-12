@@ -25,7 +25,7 @@ const catLabel = categoryLabel(post.data.category);
 
 <Layout title={`[草稿] ${post.data.title} · 清吾`} description="草稿预览，未发布。" noindex>
   <div class="page-shell">
-    <article class="mx-auto max-w-[63rem] py-10">
+    <article data-post-revision={post.data.revision} class="mx-auto max-w-[63rem] py-10">
       <p class="q-draft-note">
         草稿预览 · 未发布 · 不会出现在博客列表里。发布请回后台取消「草稿」再保存。
       </p>

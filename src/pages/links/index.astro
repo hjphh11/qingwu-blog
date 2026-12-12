@@ -448,7 +448,7 @@ shown.forEach((f, i) => wallColumns[i % WALL_COLS]!.push({ f, i }));
     const LINK_API = (
       import.meta.env.DEV
         ? '/api'
-        : import.meta.env.PUBLIC_HIT_WORKER_URL || 'https://api.qingwu.ink'
+        : import.meta.env.PUBLIC_HIT_WORKER_URL || '/api'
     ).replace(/\/$/, '');
 
     /** 把 `2026-10-28` 说成人话：今天 / 昨天 / N 天前 / N 个月前 */

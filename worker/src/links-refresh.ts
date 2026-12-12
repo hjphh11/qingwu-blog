@@ -12,6 +12,7 @@
 //   1. 只认**日期字面量**（`2026-10-28` 这种），不解析时区也不排序语义 —— 够用
 //   2. 站点没有 feed 也没有 sitemap 就抓不到（纯静态博客很多属于这类），ok=0
 //   3. 有些主题的 sitemap 只列页面不写 lastmod，同样抓不到
+import links from '../../src/data/links.json';
 import type { Env } from './types';
 
 /** 依次尝试的路径，按命中概率排 —— 顺序别随便改，每多试一个就多一次出站请求 */
@@ -32,54 +33,24 @@ const PROBE_PATHS = [
  */
 const MAX_HOSTS = 40;
 
-/**
- * 初始宿主名单。
- *
- * Worker 读不到仓库里的 `src/data/links.json`，所以这里必须有一份种子。
- * 运行时会和 link_clicks 里出现过的 host 取并集 —— 也就是说：
- *   · 点过的友链，即使这里没列，也会被抓
- *   · 新加友链记得在这里补一行（或者等它被人点一次）
- */
-/**
- * 种子：links.json 里所有友链的主机名。
- *
- * ⚠️ **加友链时要同步加到这里** —— 抓取对象 = 种子 + link_clicks 里被点过的站，
- *    漏加的话新站要等第一次被点击之后的第二天才会出现「最近更新」。
- * 注意去掉 `www.`（links.json 里 dreamcenter.top 写的是 www.dreamcenter.top）。
- */
-const SEED_HOSTS = [
-  'rainzt.cn',
-  'hty.rest',
-  'daily.yybb.us',
-  'lygalaxy.cn',
-  'blog.cuteleaf.cn',
-  'dreamcenter.top',
-  'blog.moesam.com',
-  'ragnote.top',
-  'seasir.top',
-  'homulilly.com',
-  'n0v0rland.xyz',
-  'muyudada.dpdns.org',
-  'iamyukino.cn',
-  'detached.online',
-  'blog.mibase.top',
-];
-
-/**
- * 抓取白名单 —— **唯一可信来源**。
- *
- * 2026-11-14 加固：以前抓取对象是「种子 ∪ `link_clicks` 里出现过的 host」，
- * 而 `POST /link-click` 是无鉴权的，任何人塞一个主机名进来，第二天的 cron
- * 就会按 `https://<那个 host>/...` 去抓（盲/非盲 SSRF），塞几百条还能把出站
- * 请求放大成一个小型压测机。现在抓取只认这份硬编码白名单；
- * `link_clicks` 退化成纯计数表。
- */
-export const FRIEND_HOSTS: readonly string[] = SEED_HOSTS;
+// 只从审核后入库的静态友链生成名单，不接受点击请求提供的新抓取目标。
+export const FRIEND_HOSTS: readonly string[] = [...new Set(
+  links.friends.flatMap(({ url, visible }) => {
+    if (visible === false) return [];
+    try {
+      const site = new URL(url);
+      const host = site.hostname.replace(/^www\./i, '');
+      return ['https:', 'http:'].includes(site.protocol) && !isPrivateHostname(host) ? [host] : [];
+    } catch {
+      return []; // 站内相对路径不参与外站探测
+    }
+  }),
+)];
 
 /** 是否在友链白名单里（去 www、转小写后比较） */
 export function isFriendHost(host: string): boolean {
   const h = String(host || '').replace(/^www\./i, '').toLowerCase();
-  return SEED_HOSTS.includes(h);
+  return FRIEND_HOSTS.includes(h);
 }
 
 /**
@@ -365,10 +336,10 @@ async function probeOgImage(host: string): Promise<string | null> {
  *
  * 以前这里会并上 `link_clicks` 里出现过的所有 host —— 而 `/link-click` 无鉴权，
  * 等于「公开的抓取目标列表」。2026-11-14 起点击表只用于计数，不再影响出站。
- * 加新友链时记得同步 `SEED_HOSTS`。
+ * 名单与静态站使用同一份 JSON。
  */
 async function collectHosts(_env: Env): Promise<string[]> {
-  return SEED_HOSTS.slice(0, MAX_HOSTS);
+  return FRIEND_HOSTS.slice(0, MAX_HOSTS);
 }
 
 export interface RefreshSummary {

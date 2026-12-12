@@ -39,7 +39,7 @@ const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
   <div class="page-shell">
     <div class="grid max-w-[63rem] gap-8 lg:grid-cols-[minmax(0,1fr)_240px]">
       {/* 正文 */}
-      <article class="min-w-0">
+      <article data-post-revision={post.data.revision} class="min-w-0">
         <header class="mb-10">
           <button
             id="back-btn"
@@ -165,7 +165,7 @@ const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
     };
     back?.addEventListener('click', onBack);
 
-    const toc = document.querySelector('[data-toc]');
+    const toc = document.querySelector<HTMLElement>('[data-toc]');
     if (!toc) {
       teardown = () => back?.removeEventListener('click', onBack);
       return;
@@ -326,7 +326,7 @@ const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
 
     function apiBase() {
       var meta = document.querySelector('meta[name="q-hit-endpoint"]');
-      var ep = (meta && meta.getAttribute('content')) || 'https://api.qingwu.ink/hit';
+      var ep = (meta && meta.getAttribute('content')) || '/api/hit';
       return ep.replace(/\/hit$/, '');
     }
 

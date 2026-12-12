@@ -68,11 +68,16 @@ def check_site() -> list[tuple[bool, str, str, str]]:
                     "--max-time", "10", "-H", "Host: www.qingwu.ink", "https://127.0.0.1/"])
     ok = code == "200"
     out = [(ok, "danger", "站点首页", "HTTP " + (code or "无响应"))]
-    # /api 打点链路（Worker 是否活着）
-    rc2, code2 = run(["curl", "-k", "-s", "-o", "/dev/null", "-w", "%{http_code}",
-                      "--max-time", "10", "-H", "Host: www.qingwu.ink",
-                      "https://127.0.0.1/api/hit"])
-    out.append((code2 == "200", "danger", "接口 /api/hit", "HTTP " + (code2 or "无响应")))
+    # 打点能力接口永远返回 200，改查真实读库结果和采集启用状态。
+    for endpoint, field in (("site-summary", "ok"), ("hit", "enabled")):
+        rc, body = run(["curl", "-kfsS", "-H", "Cache-Control: no-cache", "--max-time", "10", "-H", "Host: www.qingwu.ink",
+                        "https://127.0.0.1/api/" + endpoint])
+        try:
+            data = json.loads(body)
+            ok = rc == 0 and isinstance(data, dict) and data.get(field) is True
+        except ValueError:
+            ok = False
+        out.append((ok, "danger", "接口 /api/" + endpoint, "正常" if ok else "读取失败或未开启"))
     return out
 
 
@@ -148,15 +153,18 @@ def check_bridge() -> list[tuple[bool, str, str, str]]:
     dbs = [x for x in _glob.glob(
         "/data/qingwu/worker/.wrangler/state/v3/d1/miniflare-D1DatabaseObject/*.sqlite")
         if "metadata" not in x]
-    if not dbs:
-        return [(True, "info", "长亭互联", "找不到本地库，跳过")]
+    if len(dbs) != 1:
+        return [(False, "warn", "长亭互联", "未能唯一确定本地数据库")]
 
     try:
-        conn = sqlite3.connect(dbs[0])
+        conn = sqlite3.connect("file:" + dbs[0] + "?mode=ro", uri=True)
         row = conn.execute("SELECT updated_at FROM chat_sync WHERE id = 1").fetchone()
         paused = conn.execute("SELECT paused FROM chat_bridge_state WHERE id = 1").fetchone()
         failed = conn.execute(
             "SELECT COUNT(*) FROM chat_outbox WHERE status = 'failed'").fetchone()
+        overdue = conn.execute(
+            "SELECT COUNT(*) FROM chat_outbox WHERE status IN ('queued','sending') AND next_at < ?",
+            (int(time.time() * 1000) - 1200000,)).fetchone()[0]
         conn.close()
     except Exception as e:  # noqa: BLE001
         return [(False, "warn", "长亭互联", "查库失败：%r" % (e,))]
@@ -176,6 +184,8 @@ def check_bridge() -> list[tuple[bool, str, str, str]]:
         out.append((False, "warn", "长亭互联", "chat_sync 没有游标（还没成功同步过）"))
 
     n_failed = failed[0] if failed else 0
+    if overdue:
+        out.append((False, "warn", "长亭积压", f"{overdue} 条已超时超过 20 分钟"))
     if n_failed > 5:
         out.append((False, "warn", "长亭出站",
                     "%d 条卡在 failed（看 /var/log/qingwu-api.log 的 [bridge]）" % n_failed))
@@ -189,13 +199,13 @@ def check_backup() -> list[tuple[bool, str, str, str]]:
     newest = max(files, key=os.path.getmtime)
     hours = (time.time() - os.path.getmtime(newest)) / 3600
     size = os.path.getsize(newest) / 1024
-    return [(hours < BACKUP_STALE_H, "danger", "本地备份",
+    return [(0 <= hours < BACKUP_STALE_H and size > 0, "danger", "本地备份",
              f"最新 {os.path.basename(newest)}（{hours:.1f} 小时前，{size:.0f} KB）")]
 
 
 def check_r2() -> list[tuple[bool, str, str, str]]:
     if not os.path.exists(R2_CONF):
-        return [(True, "warn", "R2 备份", "未配置，跳过")]
+        return [(False, "warn", "R2 备份", "未配置，无法核实异地备份")]
     env = dict(os.environ)
     try:
         with open(R2_CONF) as f:
@@ -216,23 +226,29 @@ def check_r2() -> list[tuple[bool, str, str, str]]:
         "RCLONE_CONFIG_R2_REGION": "auto",
     })
     try:
-        p = subprocess.run(["rclone", "lsf", f"r2:{env.get('R2_BUCKET','')}/{R2_PREFIX}/"],
+        p = subprocess.run(["rclone", "lsf", "--files-only", "--format", "sp", "--separator", "|", f"r2:{env.get('R2_BUCKET','')}/{R2_PREFIX}/"],
                            capture_output=True, text=True, timeout=40, env=env)
     except subprocess.TimeoutExpired:
         return [(False, "warn", "R2 备份", "列举超时")]
-    names = [n.strip() for n in (p.stdout or "").splitlines() if n.strip()]
-    if not names:
-        return [(False, "danger", "R2 备份", "远端一个文件都没有")]
-    newest = sorted(names)[-1]
+    if p.returncode:
+        return [(False, "danger", "R2 备份", "远端列举失败")]
+    files = {}
+    for line in p.stdout.splitlines():
+        size, _, name = line.partition("|")
+        if name.startswith("qingwu-") and name.endswith(".age") and size.strip().isdigit():
+            files[name] = int(size)
+    if not files:
+        return [(False, "danger", "R2 备份", "没有识别到备份文件")]
+    newest = max(files)
     # 文件名里带时间戳：qingwu-20261110-1907.tar.gz.age
     try:
         stamp = newest.replace("qingwu-", "")[:13]
         ts = time.mktime(time.strptime(stamp, "%Y%m%d-%H%M"))
         hours = (time.time() - ts) / 3600
     except Exception:
-        return [(True, "warn", "R2 备份", f"最新 {newest}，时间解析失败")]
-    return [(hours < BACKUP_STALE_H, "danger", "R2 备份",
-             f"最新 {newest}（{hours:.1f} 小时前，共 {len(names)} 份）")]
+        return [(False, "warn", "R2 备份", f"最新 {newest}，时间解析失败")]
+    return [(0 <= hours < BACKUP_STALE_H and files[newest] > 0, "danger", "R2 备份",
+             f"最新 {newest}（{hours:.1f} 小时前，共 {len(files)} 份）")]
 
 
 def check_traffic() -> list[tuple[bool, str, str, str]]:

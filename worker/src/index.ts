@@ -44,6 +44,13 @@ import type { Env } from './types';
 const ALLOW_METHODS = 'GET, POST, PATCH, DELETE, OPTIONS';
 const ALLOW_HEADERS = 'content-type, authorization';
 
+// 账号、聊天室、后台的 GET 也可能更新会话、游标或触发第三方同步。
+const archiveReads = new Set([
+  '/health', '/hit', '/stats', '/post-views', '/site-summary',
+  '/link-stats', '/link-posts', '/link-status', '/apply',
+  '/friends-board', '/post-comments',
+]);
+
 /**
  * 转发账号上一次设置过的 presence。
  *
@@ -86,7 +93,8 @@ export default {
     // 旧缓存页面 / 外部脚本打过来，就会往死库里写，分叉了也看不出来。
     // 这里把写口全关，只留 GET/HEAD —— 观测还能做，数据回不去。
     // 开关只在 Cloudflare 那份配（secret READONLY），本地不配，行为不变。
-    if (isReadOnly(env) && request.method !== 'GET' && request.method !== 'HEAD') {
+    const archived = isReadOnly(env);
+    if (archived && (!archiveReads.has(path) || !['GET', 'HEAD'].includes(request.method))) {
       return json(
         {
           ok: false,
@@ -95,6 +103,13 @@ export default {
         },
         410,
       );
+    }
+
+    // 归档只展示公共数据，避免评论读取触发过期会话清理。
+    if (archived && request.headers.has('cookie')) {
+      const headers = new Headers(request.headers);
+      headers.delete('cookie');
+      request = new Request(request, { headers });
     }
 
     if (path === '/health') {
@@ -144,6 +159,7 @@ export default {
 
     // —— 友链申请（第 2 步）——
     if (path === '/apply') {
+      if (archived && !request.headers.has('authorization')) return json({ enabled: false });
       if (request.method === 'POST') return postApply(request, env);
       if (request.method === 'GET') return getApply(request, env);
       return json({ ok: false, reason: 'method_not_allowed' }, 405);
@@ -162,7 +178,7 @@ export default {
 
     if (path === '/link-stats') {
       if (request.method !== 'GET') return json({ ok: false, reason: 'method_not_allowed' }, 405);
-      return getLinkStats(request, env, ctx);
+      return getLinkStats(request, env, archived ? undefined : ctx);
     }
 
     // 友链各站的最新文章（「友文」页）—— 纯读，数据由 /link-stats 的机会式刷新顺手写入

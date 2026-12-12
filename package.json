@@ -8,7 +8,7 @@
     "dev": "astro dev",
     "dev:admin": "node scripts/dev-admin.mjs",
     "new:post": "node scripts/new-post.mjs",
-    "build": "astro sync && npm run check:types && astro build",
+    "build": "astro sync && npm run check:types && astro build && node scripts/music-fallback.mjs",
     "check:types": "tsc --noEmit",
     "preview": "astro preview",
     "check": "astro check",
@@ -40,12 +40,25 @@
     "motion": "^13.1.1",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
-    "three": "^0.187.0"
+    "three": "^0.187.0",
+    "yaml": "^2.9.0"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.10",
     "@tailwindcss/vite": "^4.3.3",
     "puppeteer-core": "^25.18.1",
     "tailwindcss": "^4.3.3"
+  },
+  "overrides": {
+    "@vercel/routing-utils": {
+      "path-to-regexp": "^6.3.0"
+    },
+    "@astrojs/react": {
+      "devalue": "6.0.4"
+    },
+    "@mapbox/node-pre-gyp": {
+      "tar": "^8.0.2"
+    },
+    "css-what": "^8.0.1"
   }
 }

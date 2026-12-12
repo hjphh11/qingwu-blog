@@ -233,14 +233,14 @@ export async function flushOutbox(env: Env, limit = 5): Promise<{ sent: number; 
   if (!env.RESEND_KEY) return { sent: 0, left: 0 };
 
   const now = Math.floor(Date.now() / 1000);
-  let rows: Array<{ id: number; payload: string; tries: number; created_at: number }>;
+  let rows: Array<{ id: number; payload: string; tries: number; created_at: number; next_try_at: number }>;
   try {
     const res = await env.DB.prepare(
-      `SELECT id, payload, tries, created_at FROM mail_outbox
+      `SELECT id, payload, tries, created_at, next_try_at FROM mail_outbox
         WHERE next_try_at <= ?1 ORDER BY id LIMIT ?2`,
     )
       .bind(now, limit)
-      .all<{ id: number; payload: string; tries: number; created_at: number }>();
+      .all<{ id: number; payload: string; tries: number; created_at: number; next_try_at: number }>();
     rows = res.results ?? [];
   } catch {
     // 没有这张表 = 还没跑迁移 → 静默跳过（线上 CF 就属于这种）
@@ -252,7 +252,15 @@ export async function flushOutbox(env: Env, limit = 5): Promise<{ sent: number; 
   let left = 0;
 
   for (const row of rows) {
-    const del = () => env.DB.prepare('DELETE FROM mail_outbox WHERE id = ?1').bind(row.id).run();
+    // 定时任务和留言补发会并发。用原到期值领取单封邮件，崩溃后自动到期。
+    const start = Math.floor(Date.now() / 1000);
+    const lease = start + 90;
+    const claim = await env.DB.prepare(
+      'UPDATE mail_outbox SET next_try_at=? WHERE id=? AND next_try_at=? AND next_try_at<=?',
+    ).bind(lease, row.id, row.next_try_at, start).run();
+    if (!claim.meta.changes) continue;
+    const del = () => env.DB.prepare('DELETE FROM mail_outbox WHERE id=? AND next_try_at=?')
+      .bind(row.id, lease).run();
 
     // 过期 / 试太多次 → 丢弃，别让死信常年占着队列
     if (Number(row.created_at) < now - OUTBOX_TTL_SECONDS || Number(row.tries) >= OUTBOX_MAX_TRIES) {
@@ -287,9 +295,9 @@ export async function flushOutbox(env: Env, limit = 5): Promise<{ sent: number; 
     }
     const backoff = Math.min(OUTBOX_BACKOFF_MAX, OUTBOX_BACKOFF_BASE * 2 ** tries);
     await env.DB.prepare(
-      'UPDATE mail_outbox SET tries = ?1, next_try_at = ?2, last_error = ?3 WHERE id = ?4',
+      'UPDATE mail_outbox SET tries = ?1, next_try_at = ?2, last_error = ?3 WHERE id = ?4 AND next_try_at = ?5',
     )
-      .bind(tries, now + backoff, String(r.reason || '').slice(0, 120), row.id)
+      .bind(tries, now + backoff, String(r.reason || '').slice(0, 120), row.id, lease)
       .run()
       .catch(() => {});
     left++;

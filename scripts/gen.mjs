@@ -56,7 +56,8 @@ const entries = songs
     title: ${JSON.stringify(s.title)},
     artist: ${JSON.stringify(s.artist)},
     cover: ${q(cover)},
-    audio: ${q(audio)},
+    audio: ${q(audio)},${audio === `https://qingwu.cn-nb1.rains3.com/music/audio/song-${n}.mp3` && n >= 1 && n <= 13
+      ? `\n    fallback: '/music/audio/song-${n}.mp3',` : ''}
     note: ${JSON.stringify(s.note ?? '')},
     duration: ${Number.isFinite(s.duration) ? Math.round(s.duration) : 0},
     lrc: \`${lrc}\`,
@@ -69,6 +70,7 @@ const content = `export type Song = {
   artist: string;
   cover: string;
   audio: string;
+  fallback?: string;
   note?: string;
   /** 总时长（秒）。来自 music.json，用来在音频元数据到位之前就先显示真实时长 —— 详见 musicStore 的 primeDuration */
   duration?: number;
@@ -77,7 +79,7 @@ const content = `export type Song = {
 
 // 本文件由 scripts/gen.mjs 从 src/data/music.json 生成,**不要手改** ——
 // 改歌曲信息请改 music.json 再跑 \`node scripts/gen.mjs\`。
-// 《鸣潮》音乐:音频与封面托管在对象存储(雨云 · 浙江宁波,国内节点),
+// 《鸣潮》音乐:音频首选对象存储，备用音频与封面走本站。
 // 歌词仍在仓库 public/music/lrc/,占位封面在 public/music/covers/*.svg。
 // 地址写法与换服务商的办法见 public/music/README.md。
 export const playlist: Song[] = [

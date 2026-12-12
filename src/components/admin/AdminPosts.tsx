@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import AdminTop from './AdminTop';
 import categories from '../../data/categories.json';
 
@@ -27,6 +28,7 @@ interface PostRow {
 }
 
 interface Draft {
+  fields?: Record<string, unknown>;
   slug: string;
   title: string;
   pubDate: string;
@@ -87,64 +89,37 @@ function blank(): Draft {
   };
 }
 
-/** 只解析我们自己写的那种 frontmatter：一行一个 `key: value` */
 function parse(raw: string, slug: string): Draft {
-  const d = blank();
-  d.slug = slug;
-  d.existing = true;
-  /**
-   * 老文章的文件里往往**没有** `draft:` 这一行（schema 的默认值是 `false`）。
-   * `blank()` 给新文章的默认值是 `true`，不带这一步就会把「没写 draft」当成草稿 ——
-   * 打开时按钮指向 `/drafts/`（那里没页面，404），更糟的是**存一次就把正式文章下架了**。
-   * 2026-11-30 站长点「预览草稿」得到 404，根因就是这个。
-   */
-  d.draft = false;
-  if (!raw.startsWith('---')) {
-    d.body = raw;
-    return d;
-  }
-  const end = raw.indexOf('\n---', 3);
-  const head = end < 0 ? raw.slice(3) : raw.slice(3, end);
-  d.body = end < 0 ? '' : raw.slice(end + 4).replace(/^\r?\n/, '');
-
-  for (const line of head.split('\n')) {
-    const i = line.indexOf(':');
-    if (i < 0) continue;
-    const key = line.slice(0, i).trim();
-    let val = line.slice(i + 1).trim().replace(/^["']|["']$/g, '');
-    if (key === 'tags') val = val.replace(/^\[|\]$/g, '').split(',').map((x) => x.trim().replace(/^["']|["']$/g, '')).filter(Boolean).join(', ');
-    switch (key) {
-      case 'title': d.title = val; break;
-      case 'pubDate': d.pubDate = val.slice(0, 10); break;
-      case 'category': d.category = val; break;
-      case 'tags': d.tags = val; break;
-      case 'description': d.description = val; break;
-      case 'cover': d.cover = val; break;
-      case 'guide': d.guide = val; break;
-      case 'draft': d.draft = val === 'true'; break;
-      case 'pinned': d.pinned = val === 'true'; break;
-      case 'pinOrder': d.pinOrder = val; break;
-      default: break;
-    }
-  }
-  d.savedDraft = d.draft;
-  return d;
+  const d = { ...blank(), slug, existing: true, draft: false };
+  const match = /^---[ \t]*\r?\n([\s\S]*?)^---[ \t]*(?:\r?\n|$)/m.exec(raw);
+  if (!raw.startsWith('---')) return { ...d, body: raw };
+  if (!match || match.index !== 0) throw new Error('文章头部缺少结束标记');
+  const fields = parseYaml(match[1]) ?? {};
+  if (typeof fields !== 'object' || Array.isArray(fields)) throw new Error('文章头部格式有误');
+  const tags = fields.tags ?? [];
+  if (!Array.isArray(tags)) throw new Error('文章标签应为列表');
+  return {
+    ...d, fields, body: raw.slice(match[0].length).replace(/^\r?\n/, ''),
+    title: String(fields.title ?? ''), description: String(fields.description ?? ''),
+    category: String(fields.category ?? d.category), pubDate: String(fields.pubDate ?? d.pubDate).slice(0, 10),
+    cover: String(fields.cover ?? ''), guide: String(fields.guide ?? ''),
+    draft: fields.draft === true, savedDraft: fields.draft === true,
+    pinned: fields.pinned === true, pinOrder: String(fields.pinOrder ?? ''), tags: tags.join(', '),
+  };
 }
 
-function build(d: Draft): string {
-  const lines = ['---', `title: ${JSON.stringify(d.title.trim())}`];
-  if (d.description.trim()) lines.push(`description: ${JSON.stringify(d.description.trim())}`);
-  if (d.cover.trim()) lines.push(`cover: ${JSON.stringify(d.cover.trim())}`);
-  if (d.guide.trim()) lines.push(`guide: ${JSON.stringify(d.guide.trim())}`);
-  lines.push(`pubDate: ${d.pubDate}`);
-  lines.push(`category: ${d.category}`);
-  const tags = d.tags.split(/[,，]/).map((t) => t.trim()).filter(Boolean);
-  lines.push(`tags: [${tags.map((t) => JSON.stringify(t)).join(', ')}]`);
-  lines.push(`draft: ${d.draft}`);
-  lines.push(`pinned: ${d.pinned}`);
-  if (d.pinned && d.pinOrder.trim()) lines.push(`pinOrder: ${Number(d.pinOrder) || 0}`);
-  lines.push('---', '', d.body.trim(), '');
-  return lines.join('\n');
+function build(d: Draft, revision: string): string {
+  const oldTags = d.fields?.tags;
+  const tags = Array.isArray(oldTags) && oldTags.join(', ') === d.tags
+    ? oldTags : d.tags.split(/[,，]/).map((tag) => tag.trim()).filter(Boolean);
+  const fields = {
+    ...d.fields, title: d.title.trim(), description: d.description.trim() || undefined,
+    cover: d.cover.trim() || undefined, guide: d.guide.trim() || undefined,
+    pubDate: d.pubDate, category: d.category, tags, draft: d.draft, pinned: d.pinned,
+    pinOrder: d.pinned && d.pinOrder.trim() ? Number(d.pinOrder) || 0 : undefined,
+    revision,
+  };
+  return ['---', stringifyYaml(fields, { lineWidth: 0 }).trimEnd(), '---', '', d.body.trimEnd(), ''].join('\n');
 }
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
@@ -169,9 +144,9 @@ export default function AdminPosts() {
    *
    * 保存只是把文件写进仓库，真正有页面要等 `qingwu-build` 跑完（40 秒上下）。
    * 这段窗口里点「预览草稿」必然是 404 —— 站长因此连踩两次（2026-11-30）。
-   * 所以保存后不立刻给链接，而是**轮询目标地址**，200 了才把按钮点亮。
+   * 所以保存后不立刻给链接，而是**轮询目标地址**，校对保存时的版本号后再点亮按钮。
    */
-  const [pending, setPending] = useState<{ target: string; since: number } | null>(null);
+  const [pending, setPending] = useState<{ target: string; since: number; revision: string } | null>(null);
   /** 只为了让「正在生成… Ns」的秒数往前走 */
   const [now, setNow] = useState(() => Date.now());
   const [loading, setLoading] = useState(true);
@@ -234,6 +209,7 @@ export default function AdminPosts() {
     setBusy(true);
     setErr('');
     try {
+      if (file.size > 8 * 1024 * 1024) throw new Error('图片不能超过 8MB');
       const fd = new FormData();
       fd.append('file', file);
       const r = await fetch(`${API}/admin/posts/upload`, {
@@ -274,7 +250,7 @@ export default function AdminPosts() {
     void load();
   }, [load]);
 
-  /** 生成中：每 3 秒戳一次目标地址，成 200 就收起提示（最多等 3 分钟） */
+  /** 生成中：每 3 秒戳一次目标地址，匹配本次版本才收起提示（最多等 3 分钟） */
   useEffect(() => {
     if (!pending) return;
     let stop = false;
@@ -283,7 +259,9 @@ export default function AdminPosts() {
       void (async () => {
         try {
           const r = await fetch(pending.target, { cache: 'no-store', credentials: 'omit' });
-          if (r.ok) {
+          const page = r.ok ? await r.text() : '';
+          if (stop) return;
+          if (page.includes(`data-post-revision="${pending.revision}"`)) {
             stop = true;
             window.clearInterval(id);
             setPending(null);
@@ -293,6 +271,7 @@ export default function AdminPosts() {
         } catch {
           /* 网络抖一下不算失败，继续等 */
         }
+        if (stop) return;
         if (Date.now() - pending.since > 180_000) {
           stop = true;
           window.clearInterval(id);
@@ -335,16 +314,18 @@ export default function AdminPosts() {
     setBusy(true);
     setErr('');
     try {
+      const revision = crypto.randomUUID();
       const r = await api<{ pushed: boolean; building: boolean }>('/admin/posts/save', {
         method: 'POST',
-        body: JSON.stringify({ slug: draft.slug, raw: build(draft) }),
+        body: JSON.stringify({ slug: draft.slug, raw: build(draft, revision) }),
       });
+      setPending(null);
       const wasDraft = draft.draft;
       setToast(
         r.building
           ? wasDraft
             ? '已保存草稿，正在生成。出页面后「预览草稿」会自动亮起来；要发布就取消「草稿」再存一次。'
-            : '已保存并发布，正在生成。出页面后「看正式页」会自动亮起来。'
+            : '已保存，正在生成正式页。出页面后「看正式页」会自动亮起来。'
           : '已保存，但没能触发生成，稍后手动点一次「重新生成」',
       );
       // 不关编辑器：保存完最常做的是「预览」，关了还得再点开
@@ -353,11 +334,13 @@ export default function AdminPosts() {
         const since = Date.now();
         setNow(since); // 立刻对齐，别让「正在生成… 0s」卡住三秒才动
         setPending({
+          revision,
           target: draft.draft ? `/drafts/${draft.slug}/` : `/blog/${draft.slug}/`,
           since,
         });
       }
       await load();
+      if (!r.pushed) setErr('文章已保存在服务器，尚未同步到 Git 仓库。');
     } catch (e) {
       setErr(e instanceof Error ? e.message : '保存失败');
     } finally {
@@ -496,7 +479,7 @@ export default function AdminPosts() {
                 <div className="q-admin-setting__ctrl q-post-flags">
                   <label>
                     <input type="checkbox" checked={draft.draft} onChange={(e) => setDraft({ ...draft, draft: e.target.checked })} />
-                    草稿
+                    草稿（生成后，持链接可读）
                   </label>
                   <label>
                     <input type="checkbox" checked={draft.pinned} onChange={(e) => setDraft({ ...draft, pinned: e.target.checked })} />

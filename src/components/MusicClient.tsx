@@ -70,6 +70,7 @@ export default function MusicClient() {
     currentSong,
     isPlaying,
     isBuffering,
+    playbackError,
     currentTime,
     duration,
     volume,
@@ -373,6 +374,7 @@ export default function MusicClient() {
             >
               {currentSong?.title ?? '未选择歌曲'}
             </motion.h2>
+            {playbackError && <p role="status" className="text-sm text-crimson">音频暂时无法加载，请点播放重试或换一首。</p>}
             <p className="q-mp-meta">
               <span>{currentSong?.artist ?? ''}</span>
               {currentSong?.note && (

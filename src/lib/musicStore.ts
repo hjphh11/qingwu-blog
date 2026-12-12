@@ -56,6 +56,7 @@ let queuePos = 0;
 let orderBackup: number[] | null = null;
 
 let audio: HTMLAudioElement | null = null;
+let playbackError = false;
 let loadedIndex: number | null = null;
 let initialized = false; // 整页加载只恢复一次;客户端路由跨页不重复恢复
 const listeners = new Set<Listener>();
@@ -185,6 +186,23 @@ function getAudio(): HTMLAudioElement {
       emit();
     });
     audio.addEventListener('ended', onEnded);
+    audio.addEventListener('error', () => {
+      const a = audio;
+      if (!a?.error || loadedIndex !== currentIndex) return;
+      const fallback = playlist[currentIndex]?.fallback;
+      if (fallback && a.src !== new URL(fallback, location.href).href) {
+        const position = currentTime;
+        a.src = fallback;
+        if (position > 0) a.currentTime = position;
+        void playAudio(a);
+      } else {
+        playbackError = true;
+        isBuffering = isPlaying = false;
+        loadedIndex = -1;
+        syncPlaybackState();
+        emit();
+      }
+    });
 
     // —— 缓冲态:只在这里判一次,MusicClient / MiniPlayer 都只读 isBuffering,
     //    不各写一套(否则两处的「正在缓冲」会在不同时刻亮灭)。
@@ -289,9 +307,25 @@ function restore() {
   }
 }
 
+async function playAudio(a: HTMLAudioElement) {
+  const source = a.src;
+  try {
+    await a.play();
+    if (a.src !== source || a.paused) return;
+    isPlaying = true;
+    syncPosition();
+  } catch {
+    if (a.src !== source) return;
+    isPlaying = false;
+  }
+  syncPlaybackState();
+  emit();
+}
+
 function ensure(index: number) {
   const a = getAudio();
   if (loadedIndex !== index) {
+    playbackError = false;
     a.src = playlist[index].audio;
     a.volume = isMuted ? 0 : volume;
     loadedIndex = index;
@@ -318,17 +352,7 @@ function startSong(index: number) {
   if (loadedIndex === currentIndex && currentTime > 0 && a.currentTime !== currentTime) {
     a.currentTime = currentTime;
   }
-  a.play()
-    .then(() => {
-      isPlaying = true;
-      syncPlaybackState();
-      emit();
-    })
-    .catch(() => {
-      isPlaying = false;
-      syncPlaybackState();
-      emit();
-    });
+  void playAudio(a);
   persist();
   emit();
 }
@@ -375,18 +399,7 @@ function togglePlay() {
     if (loadedIndex === currentIndex && currentTime > 0 && a.currentTime !== currentTime) {
       a.currentTime = currentTime;
     }
-    a.play()
-      .then(() => {
-        isPlaying = true;
-        syncPlaybackState();
-        syncPosition();
-        emit();
-      })
-      .catch(() => {
-        isPlaying = false;
-        syncPlaybackState();
-        emit();
-      });
+    void playAudio(a);
   }
   persist();
   emit();
@@ -505,6 +518,7 @@ function getState() {
     currentSong: currentSong(),
     isPlaying,
     isBuffering,
+    playbackError,
     currentTime,
     duration,
     volume,

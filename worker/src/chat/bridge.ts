@@ -159,7 +159,7 @@ export async function queueBridge(
 
   // 排在队列末尾：取当前最大的 next_at 再加一个 GAP，保证平滑出站
   const tail = await env.DB.prepare(
-    `SELECT MAX(next_at) AS t FROM chat_outbox WHERE status IN ('queued', 'sending')`,
+    `SELECT MAX(next_at) AS t FROM chat_outbox WHERE status = 'queued'`,
   ).first<{ t: number | null }>();
   const floor = Number(tail?.t ?? 0) > now ? Number(tail!.t) : now;
   const nextAt = floor + (floor === now ? 0 : GAP_MS) + delay;
@@ -514,7 +514,7 @@ export async function queueRedact(env: Env, messageId: number): Promise<void> {
 
   const now = Date.now();
   const tail = await env.DB.prepare(
-    `SELECT MAX(next_at) AS t FROM chat_outbox WHERE status IN ('queued', 'sending')`,
+    `SELECT MAX(next_at) AS t FROM chat_outbox WHERE status = 'queued'`,
   ).first<{ t: number | null }>();
   const floor = Number(tail?.t ?? 0) > now ? Number(tail!.t) : now;
   const nextAt = floor + (floor === now ? 0 : GAP_MS);
@@ -769,6 +769,10 @@ export async function flushBridge(env: Env, limit = BATCH): Promise<{ sent: numb
   if (await bridgePaused(env)) return { sent: 0, dropped: 0, failed: 0 };
 
   const now = Date.now();
+  // sending 时 next_at 表示领取截止时间，进程意外退出后沿用原 txn_id。
+  await env.DB.prepare(
+    "UPDATE chat_outbox SET status='queued' WHERE status='sending' AND next_at <= ?",
+  ).bind(now).run();
   const rows = await env.DB.prepare(
     `SELECT o.id AS oid, o.op AS op, o.txn_id AS txn, o.tries AS tries,
             m.id AS mid, m.body AS body, m.kind AS kind, m.status AS status,
@@ -812,29 +816,29 @@ export async function flushBridge(env: Env, limit = BATCH): Promise<{ sent: numb
   let failed = 0;
 
   for (const r of list) {
+    const lease = Date.now() + 300_000;
+    const claim = await env.DB.prepare(
+      `UPDATE chat_outbox SET status = 'sending', next_at = ?
+       WHERE id = ? AND status = 'queued' AND next_at <= ? AND tries = ?`,
+    ).bind(lease, r.oid, now, r.tries).run();
+    if (!changed(claim)) continue;
+
     // ⚠️ 先用 op 分流，再谈状态：撤回任务对应的消息状态本来就是 recalled/deleted，
     //    不能拿 send 的「必须 visible」去筛它，否则撤回头永远发不出去。
     if (r.op === 'redact') {
       if (!r.ev) {
         // 从没出站过（或者出站失败了）⇒ 大厅里没有这条，任务直接销账
-        await env.DB.prepare(`DELETE FROM chat_outbox WHERE id = ?`).bind(r.oid).run();
+        await env.DB.prepare(`DELETE FROM chat_outbox WHERE id = ? AND status = 'sending' AND next_at = ?`).bind(r.oid, lease).run();
         dropped += 1;
         continue;
       }
-
-      const claimed = await env.DB.prepare(
-        `UPDATE chat_outbox SET status = 'sending' WHERE id = ? AND status = 'queued'`,
-      )
-        .bind(r.oid)
-        .run();
-      if (!changed(claimed)) continue;
 
       // 撤回必须用当初发它的那个身份（访客用共用号，登录用户用他自己的号）
       const redactToken = await tokenForSender(env, r.matrix_sender);
       const err = await redactOnMatrix(cfg, r.ev, r.txn, redactToken);
       if (err === null) {
-        await env.DB.prepare(`UPDATE chat_outbox SET status = 'done', last_error = NULL WHERE id = ?`)
-          .bind(r.oid)
+        await env.DB.prepare(`UPDATE chat_outbox SET status = 'done', last_error = NULL WHERE id = ? AND status = 'sending' AND next_at = ?`)
+          .bind(r.oid, lease)
           .run();
         sent += 1;
         continue;
@@ -843,16 +847,16 @@ export async function flushBridge(env: Env, limit = BATCH): Promise<{ sent: numb
       const tries = r.tries + 1;
       if (tries >= MAX_TRIES) {
         await env.DB.prepare(
-          `UPDATE chat_outbox SET status = 'failed', tries = ?, last_error = ? WHERE id = ?`,
+          `UPDATE chat_outbox SET status = 'failed', tries = ?, last_error = ? WHERE id = ? AND status = 'sending' AND next_at = ?`,
         )
-          .bind(tries, err.slice(0, 300), r.oid)
+          .bind(tries, err.slice(0, 300), r.oid, lease)
           .run();
       } else {
         const backoff = Math.min(20_000 * 2 ** (tries - 1), 600_000);
         await env.DB.prepare(
-          `UPDATE chat_outbox SET status = 'queued', tries = ?, next_at = ?, last_error = ? WHERE id = ?`,
+          `UPDATE chat_outbox SET status = 'queued', tries = ?, next_at = ?, last_error = ? WHERE id = ? AND status = 'sending' AND next_at = ?`,
         )
-          .bind(tries, Date.now() + backoff, err.slice(0, 300), r.oid)
+          .bind(tries, Date.now() + backoff, err.slice(0, 300), r.oid, lease)
           .run();
       }
       failed += 1;
@@ -861,24 +865,16 @@ export async function flushBridge(env: Env, limit = BATCH): Promise<{ sent: numb
 
     // 已经不可见 ⇒ 不用发了，直接从队列里去掉
     if (r.status !== 'visible') {
-      await env.DB.prepare(`DELETE FROM chat_outbox WHERE id = ?`).bind(r.oid).run();
+      await env.DB.prepare(`DELETE FROM chat_outbox WHERE id = ? AND status = 'sending' AND next_at = ?`).bind(r.oid, lease).run();
       dropped += 1;
       continue;
     }
     // 不认识/暂不支持的 kind 直接销账，别让它占着重试次数
     if (!OUT_KINDS.has(r.kind)) {
-      await env.DB.prepare(`DELETE FROM chat_outbox WHERE id = ?`).bind(r.oid).run();
+      await env.DB.prepare(`DELETE FROM chat_outbox WHERE id = ? AND status = 'sending' AND next_at = ?`).bind(r.oid, lease).run();
       dropped += 1;
       continue;
     }
-
-    // 占位，避免并发两轮同时发同一条（cron 与「发送后立刻催一次」会撞）
-    const claimed = await env.DB.prepare(
-      `UPDATE chat_outbox SET status = 'sending' WHERE id = ? AND status = 'queued'`,
-    )
-      .bind(r.oid)
-      .run();
-    if (!changed(claimed)) continue;
 
     // 昵称要准：正文协议头的 `[ID:]` 就是它。display_name 为空时别退回邮箱前缀
     // （那等于把邮箱贴到大厅），给个中性兜底。
@@ -919,18 +915,19 @@ export async function flushBridge(env: Env, limit = BATCH): Promise<{ sent: numb
 
     // 「没什么可发的」（图被清了、库里没有 media 行）—— 删队列，别算失败
     if (got.skip) {
-      await env.DB.prepare(`DELETE FROM chat_outbox WHERE id = ?`).bind(r.oid).run();
+      await env.DB.prepare(`DELETE FROM chat_outbox WHERE id = ? AND status = 'sending' AND next_at = ?`).bind(r.oid, lease).run();
       dropped += 1;
       continue;
     }
 
     if (got.err === null) {
       await env.DB.batch([
-        env.DB.prepare(`UPDATE chat_outbox SET status = 'done', last_error = NULL WHERE id = ?`).bind(r.oid),
+        env.DB.prepare(`UPDATE chat_outbox SET status = 'done', last_error = NULL WHERE id = ? AND status = 'sending' AND next_at = ?`).bind(r.oid, lease),
         // matrix_event_id 是已读回执的钥匙：/sync 回来的 m.receipt 按 event id 指认
         env.DB.prepare(
-          `UPDATE chat_messages SET matrix_txn_id = ?, matrix_event_id = ?, matrix_sender = ? WHERE id = ?`,
-        ).bind(r.txn, got.eventId ?? null, sender.userId, r.mid),
+          `UPDATE chat_messages SET matrix_txn_id = ?, matrix_event_id = ?, matrix_sender = ? WHERE id = ?
+           AND EXISTS (SELECT 1 FROM chat_outbox WHERE id = ? AND status = 'done' AND next_at = ?)`,
+        ).bind(r.txn, got.eventId ?? null, sender.userId, r.mid, r.oid, lease),
       ]);
       sent += 1;
       continue;
@@ -941,17 +938,17 @@ export async function flushBridge(env: Env, limit = BATCH): Promise<{ sent: numb
     const tries = r.tries + 1;
     if (tries >= MAX_TRIES) {
       await env.DB.prepare(
-        `UPDATE chat_outbox SET status = 'failed', tries = ?, last_error = ? WHERE id = ?`,
+        `UPDATE chat_outbox SET status = 'failed', tries = ?, last_error = ? WHERE id = ? AND status = 'sending' AND next_at = ?`,
       )
-        .bind(tries, err.slice(0, 300), r.oid)
+        .bind(tries, err.slice(0, 300), r.oid, lease)
         .run();
     } else {
       // 20s → 40s → 80s → … 封顶 10 分钟
       const backoff = Math.min(20_000 * 2 ** (tries - 1), 600_000);
       await env.DB.prepare(
-        `UPDATE chat_outbox SET status = 'queued', tries = ?, next_at = ?, last_error = ? WHERE id = ?`,
+        `UPDATE chat_outbox SET status = 'queued', tries = ?, next_at = ?, last_error = ? WHERE id = ? AND status = 'sending' AND next_at = ?`,
       )
-        .bind(tries, Date.now() + backoff, err.slice(0, 300), r.oid)
+        .bind(tries, Date.now() + backoff, err.slice(0, 300), r.oid, lease)
         .run();
     }
     failed += 1;

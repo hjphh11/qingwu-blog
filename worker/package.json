@@ -11,6 +11,7 @@
     "migrate": "wrangler d1 migrations apply qingwu --remote",
     "migrate:local": "wrangler d1 migrations apply qingwu --local",
     "tail": "wrangler tail",
+    "test": "node scripts/test-reliability.mjs && node scripts/test-account-auth.mjs && node scripts/test-matrix-provisioning.mjs",
     "typecheck": "tsc --noEmit",
     "import-stats": "node scripts/import-stats.mjs"
   },

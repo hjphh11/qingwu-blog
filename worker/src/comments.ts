@@ -398,29 +398,23 @@ export async function getBoard(request: Request, env: Env, slug: string): Promis
       slug,
     );
 
-    const likeRows = await env.DB.prepare(
-      'SELECT comment_id, COUNT(*) AS n FROM friend_likes GROUP BY comment_id',
-    ).all<{ comment_id: number; n: number }>();
-
+    // 只统计本页主楼，最多绑定 50 个主楼和两个身份。
     const likeMap = new Map<number, number>();
-    for (const l of likeRows.results ?? []) likeMap.set(l.comment_id, l.n);
-
-    // 当前访客已点过哪些 —— 一次查完，别在列表里逐条判。
-    // 两种 key 都要认：没登录时点时存的是 IP|UA 哈希，登录后是 a<id>，
-    // 只查一种会让「登录前点过的赞」在登录后忽然变成没点。
+    const likedSet = new Set<number>();
     const account = await currentAccount(request, env);
-    const anonKey = await visitorKey(request, env);
-    const likeKeys = account ? [likeKeyOf(anonKey, account), anonKey] : [anonKey];
-    let likedSet = new Set<number>();
-    try {
-      const mine = await env.DB.prepare(
-        `SELECT comment_id FROM friend_likes WHERE visitor IN (${likeKeys.map(() => '?').join(',')})`,
-      )
-        .bind(...likeKeys)
-        .all<{ comment_id: number }>();
-      likedSet = new Set((mine.results ?? []).map((r) => r.comment_id));
-    } catch {
-      /* 点赞表异常不该让整个列表挂掉 */
+    if (rootRows.length) {
+      const anonKey = await visitorKey(request, env);
+      const keys = account ? [likeKeyOf(anonKey, account), anonKey] : [anonKey];
+      const ids = rootRows.map((row) => row.id);
+      const marks = (values: unknown[]) => values.map(() => '?').join(',');
+      const likes = await env.DB.prepare(
+        `SELECT comment_id, COUNT(*) AS n, MAX(visitor IN (${marks(keys)})) AS mine
+         FROM friend_likes WHERE comment_id IN (${marks(ids)}) GROUP BY comment_id`,
+      ).bind(...keys, ...ids).all<{ comment_id: number; n: number; mine: number }>();
+      for (const row of likes.results ?? []) {
+        likeMap.set(row.comment_id, row.n);
+        if (row.mine) likedSet.add(row.comment_id);
+      }
     }
 
     const byParent = new Map<number, CommentRow[]>();

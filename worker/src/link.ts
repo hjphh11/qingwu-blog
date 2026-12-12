@@ -44,7 +44,7 @@ function withCors(request: Request, env: Env) {
 function toHostKey(raw: string): string {
   const input = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`;
   const u = new URL(input);
-  return u.host.replace(/^www\./i, '').toLowerCase();
+  return u.hostname.replace(/^www\./i, '').toLowerCase();
 }
 
 /** POST /link-click */

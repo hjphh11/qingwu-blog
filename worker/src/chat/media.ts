@@ -368,9 +368,23 @@ export async function uploadMedia(request: Request, env: Env): Promise<Response>
   let bin: Uint8Array | null = null;
 
   if (cfg) {
-    bin = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
+    // 分块解码，避免大视频同时在内存中展开为字符串和逐字符数组。
+    bin = new Uint8Array(bytes);
+    let offset = 0;
+    try {
+      for (let i = 0; i < b64.length; i += 65536) {
+        const chunk = atob(b64.slice(i, i + 65536));
+        for (let j = 0; j < chunk.length; j++) bin[offset++] = chunk.charCodeAt(j);
+      }
+    } catch {
+      return json({ ok: false, reason: 'bad_format', message: '文件编码无效' }, 400);
+    }
+    if (offset !== bytes) return json({ ok: false, reason: 'bad_format', message: '文件长度不符' }, 400);
     url = await putToR2(cfg, key, bin, mime);
-    // 上传失败就当作没配 R2，往下走存库这条路 —— 别让人白传一次
+    // R2 的大文件额度不能直接用于本地库。
+    if (!url && bytes > LIMIT_SQLITE[kind]) {
+      return json({ ok: false, reason: 'storage_unavailable', message: '媒体存储暂不可用，请稍后重试' }, 503);
+    }
   }
 
   try {

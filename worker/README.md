@@ -2,7 +2,7 @@
 
 > **现在的形态**：这套代码不再跑在 Cloudflare 上，而是**跑在自己服务器上**
 > （`wrangler dev --local`，workerd 进程 `qingwu-api.service`，监听 `127.0.0.1:8787`），
-> nginx 把 `/api/` 与 `/admin/` 反代进来；数据库是本地 miniflare D1 的 SQLite 文件
+> nginx 把 `/api/` 反代进来，`/admin/` 由静态页面提供；数据库是本地 miniflare D1 的 SQLite 文件
 > （`worker/.wrangler/state/v3/d1/…sqlite`，**唯一主库**，CF D1 只读归档）。
 > 部署、备份、排障看 `docs/部署说明.md`；换机看 `docs/迁移-新服务器.md`。
 >

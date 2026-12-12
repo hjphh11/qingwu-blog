@@ -7,7 +7,7 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/data/qingwu/scripts/auto-deploy.sh
+ExecStart=/bin/bash /data/qingwu/scripts/auto-deploy.sh
 # 构建通常 40s 左右，给到 10 分钟余量（首次装依赖会久很多）
 TimeoutStartSec=600
 Nice=10

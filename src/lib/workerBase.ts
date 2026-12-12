@@ -19,5 +19,5 @@
 export const WORKER_BASE = (
   import.meta.env.DEV
     ? '/api'
-    : import.meta.env.PUBLIC_HIT_WORKER_URL || 'https://api.qingwu.ink'
+    : import.meta.env.PUBLIC_HIT_WORKER_URL || '/api'
 ).replace(/\/$/, '');

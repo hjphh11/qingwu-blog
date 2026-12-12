@@ -3,6 +3,7 @@ export type Song = {
   artist: string;
   cover: string;
   audio: string;
+  fallback?: string;
   note?: string;
   /** 总时长（秒）。来自 music.json，用来在音频元数据到位之前就先显示真实时长 —— 详见 musicStore 的 primeDuration */
   duration?: number;
@@ -11,15 +12,16 @@ export type Song = {
 
 // 本文件由 scripts/gen.mjs 从 src/data/music.json 生成,**不要手改** ——
 // 改歌曲信息请改 music.json 再跑 `node scripts/gen.mjs`。
-// 《鸣潮》音乐:音频与封面托管在对象存储(雨云 · 浙江宁波,国内节点),
+// 《鸣潮》音乐:音频首选对象存储，备用音频与封面走本站。
 // 歌词仍在仓库 public/music/lrc/,占位封面在 public/music/covers/*.svg。
 // 地址写法与换服务商的办法见 public/music/README.md。
 export const playlist: Song[] = [
   {
     title: "Waking of a World",
     artist: "TerryZhong钟天利 / 炎明熹",
-    cover: 'https://qingwu.cn-nb1.rains3.com/music/covers/cover-1.webp',
+    cover: '/music/covers/cover-1.webp',
     audio: 'https://qingwu.cn-nb1.rains3.com/music/audio/song-1.mp3',
+    fallback: '/music/audio/song-1.mp3',
     note: "《鸣潮》公测主题曲",
     duration: 199,
     lrc: `{"t":0,"c":[{"tx":"特别呈现: "},{"tx":"先约电台"}]}
@@ -77,8 +79,9 @@ export const playlist: Song[] = [
   {
     title: "愿戴荣光坠入天渊",
     artist: "jixwang / VISION SOUND",
-    cover: 'https://qingwu.cn-nb1.rains3.com/music/covers/cover-2.webp',
+    cover: '/music/covers/cover-2.webp',
     audio: 'https://qingwu.cn-nb1.rains3.com/music/audio/song-2.mp3',
+    fallback: '/music/audio/song-2.mp3',
     note: "卡提希娅主题曲",
     duration: 232,
     lrc: `{"t":0,"c":[{"tx":"作词 Lyricist: "},{"tx":"Xulai"}]}
@@ -143,8 +146,9 @@ export const playlist: Song[] = [
   {
     title: "涤罪的咏叹调",
     artist: "十音",
-    cover: 'https://qingwu.cn-nb1.rains3.com/music/covers/cover-3.webp',
+    cover: '/music/covers/cover-3.webp',
     audio: 'https://qingwu.cn-nb1.rains3.com/music/audio/song-3.mp3',
+    fallback: '/music/audio/song-3.mp3',
     note: "罗蕾莱 Boss 主题曲",
     duration: 144,
     lrc: `{"t":0,"c":[{"tx":"作曲 Composer: "},{"tx":"十音"},{"tx":"/"},{"tx":"jixwang"}]}
@@ -164,8 +168,9 @@ export const playlist: Song[] = [
   {
     title: "今州鸾鸣",
     artist: "梨华rika / 不要杀我!",
-    cover: 'https://qingwu.cn-nb1.rains3.com/music/covers/cover-4.webp',
+    cover: '/music/covers/cover-4.webp',
     audio: 'https://qingwu.cn-nb1.rains3.com/music/audio/song-4.mp3',
+    fallback: '/music/audio/song-4.mp3',
     note: "长离与今汐师徒印象曲",
     duration: 256,
     lrc: `{"t":0,"c":[{"tx":"作词: "},{"tx":"梨华rika","li":"http://p1.music.126.net/8ztNf4L7coEkdBl_YaQjtA==/109951165018020054.jpg","or":"orpheus://nm/artist/home?id=28187377&type=artist"}]}
@@ -225,8 +230,9 @@ export const playlist: Song[] = [
   {
     title: "持续瞬间的永恒",
     artist: "jixwang / markmilian",
-    cover: 'https://qingwu.cn-nb1.rains3.com/music/covers/cover-5.webp',
+    cover: '/music/covers/cover-5.webp',
     audio: 'https://qingwu.cn-nb1.rains3.com/music/audio/song-5.mp3',
+    fallback: '/music/audio/song-5.mp3',
     note: "尤诺 BGM",
     duration: 198,
     lrc: `{"t":0,"c":[{"tx":"作曲 Composer: "},{"tx":"jixwang"}]}
@@ -279,8 +285,9 @@ export const playlist: Song[] = [
   {
     title: "悠忽舞于梦中",
     artist: "jixwang / VISION SOUND",
-    cover: 'https://qingwu.cn-nb1.rains3.com/music/covers/cover-6.webp',
+    cover: '/music/covers/cover-6.webp',
     audio: 'https://qingwu.cn-nb1.rains3.com/music/audio/song-6.mp3',
+    fallback: '/music/audio/song-6.mp3',
     note: "罗蕾莱云海隐藏约会曲",
     duration: 200,
     lrc: `{"t":0,"c":[{"tx":"作曲 Composer: "},{"tx":"jixwang"}]}
@@ -333,8 +340,9 @@ export const playlist: Song[] = [
   {
     title: "尘外客",
     artist: "蔡明希(不才) / 宫阁",
-    cover: 'https://qingwu.cn-nb1.rains3.com/music/covers/cover-7.webp',
+    cover: '/music/covers/cover-7.webp',
     audio: 'https://qingwu.cn-nb1.rains3.com/music/audio/song-7.mp3',
+    fallback: '/music/audio/song-7.mp3',
     note: "",
     duration: 256,
     lrc: `{"t":0,"c":[{"tx":"出品: "},{"tx":"鸣潮先约电台"}]}
@@ -395,8 +403,9 @@ export const playlist: Song[] = [
   {
     title: "定玄",
     artist: "黄霄雲 / 杨秉音",
-    cover: 'https://qingwu.cn-nb1.rains3.com/music/covers/cover-8.webp',
+    cover: '/music/covers/cover-8.webp',
     audio: 'https://qingwu.cn-nb1.rains3.com/music/audio/song-8.mp3',
+    fallback: '/music/audio/song-8.mp3',
     note: "",
     duration: 256,
     lrc: `{"t":-1000,"c":[{"tx":"出品: "},{"tx":"鸣潮先约电台"}]}
@@ -474,8 +483,9 @@ export const playlist: Song[] = [
   {
     title: "玄翎谣",
     artist: "jkinss / 薄荷Miint",
-    cover: 'https://qingwu.cn-nb1.rains3.com/music/covers/cover-9.webp',
+    cover: '/music/covers/cover-9.webp',
     audio: 'https://qingwu.cn-nb1.rains3.com/music/audio/song-9.mp3',
+    fallback: '/music/audio/song-9.mp3',
     note: "",
     duration: 278,
     lrc: `{"t":0,"c":[{"tx":"作词: "},{"tx":"冉语优","li":"http://p1.music.126.net/VTaVMTrMCzI8iEP_G4ojAA==/109951163596197517.jpg","or":"orpheus://nm/artist/home?id=34875386&type=artist"}]}
@@ -547,8 +557,9 @@ export const playlist: Song[] = [
   {
     title: "小小奇迹",
     artist: "jixwang / 飞行雪绒",
-    cover: 'https://qingwu.cn-nb1.rains3.com/music/covers/cover-10.webp',
+    cover: '/music/covers/cover-10.webp',
     audio: 'https://qingwu.cn-nb1.rains3.com/music/audio/song-10.mp3',
+    fallback: '/music/audio/song-10.mp3',
     note: "",
     duration: 263,
     lrc: `{"t":0,"c":[{"tx":"作曲 Composer: "},{"tx":"jixwang"}]}
@@ -613,8 +624,9 @@ export const playlist: Song[] = [
   {
     title: "那颗星梦见的春日",
     artist: "jixwang / 小林未郁",
-    cover: 'https://qingwu.cn-nb1.rains3.com/music/covers/cover-11.webp',
+    cover: '/music/covers/cover-11.webp',
     audio: 'https://qingwu.cn-nb1.rains3.com/music/audio/song-11.mp3',
+    fallback: '/music/audio/song-11.mp3',
     note: "",
     duration: 241,
     lrc: `{"t":0,"c":[{"tx":"作曲 Composer: "},{"tx":"jixwang"}]}
@@ -689,8 +701,9 @@ export const playlist: Song[] = [
   {
     title: "纸飞机",
     artist: "飞行雪绒",
-    cover: 'https://qingwu.cn-nb1.rains3.com/music/covers/cover-12.webp',
+    cover: '/music/covers/cover-12.webp',
     audio: 'https://qingwu.cn-nb1.rains3.com/music/audio/song-12.mp3',
+    fallback: '/music/audio/song-12.mp3',
     note: "",
     duration: 234,
     lrc: `{"t":0,"c":[{"tx":"出品: "},{"tx":"鸣潮先约电台"}]}
@@ -746,8 +759,9 @@ export const playlist: Song[] = [
   {
     title: "远航星的告别",
     artist: "jixwang / Tarokiki / Emi Evans",
-    cover: 'https://qingwu.cn-nb1.rains3.com/music/covers/cover-13.webp',
+    cover: '/music/covers/cover-13.webp',
     audio: 'https://qingwu.cn-nb1.rains3.com/music/audio/song-13.mp3',
+    fallback: '/music/audio/song-13.mp3',
     note: "",
     duration: 225,
     lrc: `{"t":0,"c":[{"tx":"作曲 Composer: "},{"tx":"jixwang"}]}

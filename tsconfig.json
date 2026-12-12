@@ -9,6 +9,8 @@
   },
   "exclude": [
     "dist",
+    ".dist-next",
+    ".dist-prev",
     ".vercel",
     "node_modules",
     "admin",

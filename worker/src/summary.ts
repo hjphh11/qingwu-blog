@@ -23,6 +23,8 @@ import { json, originAllowed, parseOrigins } from './util';
 
 /** 浏览器 / 边缘缓存秒数 */
 const CACHE_SECONDS = 60;
+type Summary = { ok: true; pv: number; uv: number; updatedAt: string };
+const cache = new WeakMap<D1Database, { expires: number; data: Summary }>();
 
 const num = (v: unknown): number => {
   const n = Number(v ?? 0);
@@ -41,6 +43,12 @@ export async function getSiteSummary(request: Request, env: Env): Promise<Respon
     headers['vary'] = 'origin';
   }
 
+  const previous = cache.get(env.DB);
+  const refresh = request.headers.get('cache-control')?.includes('no-cache');
+  if (!refresh && previous && previous.expires > Date.now()) {
+    headers['cache-control'] = 'public, max-age=' + Math.max(0, Math.floor((previous.expires - Date.now()) / 1000));
+    return json(previous.data, 200, headers);
+  }
   try {
     const row = await env.DB.prepare(
       `SELECT
@@ -49,19 +57,18 @@ export async function getSiteSummary(request: Request, env: Env): Promise<Respon
          (SELECT COALESCE(SUM(pv), 0) FROM daily_stats) AS old_pv`,
     ).first<{ hit_pv: number; hit_uv: number; old_pv: number }>();
 
-    return json(
-      {
-        ok: true,
-        pv: num(row?.hit_pv) + num(row?.old_pv),
-        uv: num(row?.hit_uv),
-        updatedAt: new Date().toISOString(),
-      },
-      200,
-      headers,
-    );
+    const data: Summary = {
+      ok: true,
+      pv: num(row?.hit_pv) + num(row?.old_pv),
+      uv: num(row?.hit_uv),
+      updatedAt: new Date().toISOString(),
+    };
+    cache.set(env.DB, { expires: Date.now() + CACHE_SECONDS * 1000, data });
+    return json(data, 200, headers);
   } catch (err) {
     // 表还没迁完 / 库暂时读不到：只记日志，前端会退回本地计数
     console.error('[site-summary] 读取失败:', err instanceof Error ? err.message : err);
+    headers['cache-control'] = 'no-store';
     return json({ ok: false, reason: 'error' }, 200, headers);
   }
 }
