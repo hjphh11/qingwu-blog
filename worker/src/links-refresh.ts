@@ -2,16 +2,21 @@
 //
 // 目的只有一个：让访客在友链页一眼看出「这家还在不在写」。
 //
-// 做法：挨个站试几个最常见的 feed 路径，从 XML 里挑出最大的日期当作「最近更新」。
+// 做法：先抓首页，读 `<link rel="alternate" type="application/rss+xml">` 直接问出对方
+// 自己声明的订阅地址；首页没声明才退回去挨个试常见路径：
 //   /atom.xml  /rss.xml  /index.xml  /feed  /sitemap.xml
 //
 // 为什么不用第三方接口（比如各种「友链检测」服务）：多一个依赖、多一份数据外泄，
 // 而且这些服务自己也是这么抓的。
 //
-// ⚠️ 三条实打实的限制，别指望它准：
-//   1. 只认**日期字面量**（`2026-10-28` 这种），不解析时区也不排序语义 —— 够用
+// ⚠️ 四条实打实的限制，别指望它准：
+//   1. 日期只认「标签里的日期」和 `2026-10-28` 字面量，不解析时区也不排序语义 —— 够用
+//      （2026-12-14 修：以前只认 `YYYY-MM-DD` 字面量，**RFC822 的 RSS 全被判死**
+//       —— n0v0rland.xyz 那种 `Fri, 11 Dec 2026 20:08:40 +0800` 的 pubDate
+//       一个都匹配不上，整份 feed 被当成「没有日期」，友文里永远没有这家）
 //   2. 站点没有 feed 也没有 sitemap 就抓不到（纯静态博客很多属于这类），ok=0
 //   3. 有些主题的 sitemap 只列页面不写 lastmod，同样抓不到
+//   4. **只从 feed 里拿文章**：靠 sitemap 保命的站有「最近更新」但没有条目（响应里没有 item）
 import links from '../../src/data/links.json';
 import type { Env } from './types';
 
@@ -146,19 +151,76 @@ async function readTextCapped(res: Response, cap = 200_000): Promise<string> {
   return new TextDecoder().decode(out);
 }
 
-/** 从一段 XML 里挑最大的合法日期。只认 YYYY-MM-DD 字面量。 */
-function pickLatestDate(text: string): string | null {
+/**
+ * 日期类标签。RSS 用 `<pubDate>`/`<lastBuildDate>`（RFC822），
+ * Atom 用 `<updated>`/`<published>`（ISO8601），sitemap 用 `<lastmod>`。
+ * 属性里可能带 `isPermaLink`、`href` 之类，所以不能写死 `<pubDate>`。
+ */
+const DATE_TAGS =
+  /<(?:pubDate|lastBuildDate|updated|published|modified|issued|dc:date|dcterms:modified|lastmod|created)\b[^>]*>\s*([^<]{4,80}?)\s*</gi;
+
+/**
+ * 从一段 XML 里挑最大的合法日期。
+ *
+ * 两遍扫描，顺序不能反：
+ *   ① 先认**标签里的日期** —— 走 toIsoDate，RFC822（`Fri, 11 Dec 2026 20:08:40 +0800`）
+ *      和 ISO8601 都能吃。这是 2026-12-14 之前缺的一块，少了它整份 RSS 2.0 会被判无效。
+ *   ② 再兜底扫全文里的 `YYYY-MM-DD` 字面量 —— 有些极简 feed / sitemap 的日期不在标准标签里。
+ */
+function pickFeedDate(text: string): string | null {
   const today = new Date().toISOString().slice(0, 10);
   let latest: string | null = null;
-
-  for (const m of text.matchAll(/(\d{4}-\d{2}-\d{2})/g)) {
-    const d = m[1];
-    if (!d) continue;
+  const take = (d: string | null) => {
+    if (!d) return;
     // 下限挡掉版权年份之类（© 2008-2026 里的 2008），上限挡掉未来的排期文章
-    if (d < '2015-01-01' || d > today) continue;
+    if (d < '2015-01-01' || d > today) return;
     if (!latest || d > latest) latest = d;
-  }
+  };
+
+  for (const m of text.matchAll(DATE_TAGS)) take(toIsoDate(m[1] ?? ''));
+  if (latest) return latest;
+
+  for (const m of text.matchAll(/(\d{4}-\d{2}-\d{2})/g)) take(m[1] ?? null);
   return latest;
+}
+
+/**
+ * 正文像不像 XML。
+ *
+ * 要它是因为「SPA 站点对任何未知路径都回 200 + index.html」：
+ * n0v0rland.xyz 的 `/atom.xml`、`/index.xml`、`/feed` 全是 200 的 HTML 首页，
+ * `res.ok` 为真，于是每个路径都白读一遍 —— 表现就是对方在自家 nginx 日志里
+ * 看见我们反复请求根本不存在的 `/atom.xml`。
+ */
+function looksLikeFeed(text: string): boolean {
+  const head = text.slice(0, 600);
+  if (/<(?:!doctype\s+html|html|head|body)[\s>]/i.test(head)) return false;
+  return /<\?xml|<rss[\s>]|<feed[\s>]|<rdf:RDF|<urlset[\s>]|<sitemapindex[\s>]/i.test(head);
+}
+
+/**
+ * 从首页 HTML 里读对方自己声明的订阅地址。
+ *
+ * 比盲试路径强的地方：不用赌 `/rss.xml` 还是 `/atom.xml`，也不用先撞三次 404/兜底页。
+ * 只接受**同主机、https**的地址 —— 和 safeFetch 的边界保持一致，不给重定向去别处留口子。
+ */
+function discoverFeeds(html: string, base: string): string[] {
+  const out: string[] = [];
+  const host = new URL(base).hostname;
+  for (const tag of html.match(/<link\b[^>]*>/gi) ?? []) {
+    if (!/\brel\s*=\s*["']?alternate/i.test(tag)) continue;
+    if (!/\btype\s*=\s*["']?application\/(?:rss|atom)\+xml/i.test(tag)) continue;
+    const raw = tag.match(/\bhref\s*=\s*["']([^"']+)["']/i)?.[1];
+    if (!raw) continue;
+    try {
+      const url = new URL(decodeEntities(raw).replace(/&amp;/g, '&'), base);
+      if (url.protocol !== 'https:' || url.hostname !== host) continue;
+      if (!out.includes(url.href)) out.push(url.href);
+    } catch {
+      // 相对路径解析失败就跳过
+    }
+  }
+  return out.slice(0, 2);
 }
 
 /** 每个站从 feed 里留几篇。「友文」是浏览用的，不是归档，5 篇够看个动向 */
@@ -232,7 +294,7 @@ function feedPreview(block: string, articleUrl: string) {
  *
  * 只认 RSS 的 `<item>` 和 Atom 的 `<entry>` 两种块 —— 它们覆盖了绝大多数博客。
  * 不用 XML 解析器：Workers 里塞一个解析器要么体积大、要么对残缺 feed 直接抛错；
- * 正则切块对「格式不标准但结构还在」的 feed 反而更皮实，这也是 pickLatestDate 的口径。
+ * 正则切块对「格式不标准但结构还在」的 feed 反而更皮实，这也是 pickFeedDate 的口径。
  */
 export function parseFeedItems(text: string, host: string, limit = ITEMS_PER_SITE): FeedItem[] {
   const blocks = [
@@ -296,18 +358,45 @@ interface ProbeResult {
   items: FeedItem[];
 }
 
-async function probeHost(host: string): Promise<ProbeResult> {
-  for (const path of PROBE_PATHS) {
+/**
+ * 探测一个站的 feed。
+ *
+ * `hints` 是首页声明的订阅地址（discoverFeeds 的产物），排在最前面 ——
+ * 对方自己说的地址永远比我们猜的准，也省掉「先撞三次兜底页」的出站。
+ */
+async function probeHost(host: string, hints: string[] = []): Promise<ProbeResult> {
+  const targets = [...hints, ...PROBE_PATHS.map((p) => `https://${host}${p}`)]
+    .filter((u, i, arr) => arr.indexOf(u) === i);
+
+  for (const target of targets) {
     try {
-      const res = await safeFetch(`https://${host}${path}`);
+      const res = await safeFetch(target);
       if (!res || !res.ok) continue;
+
+      /**
+       * 先看 content-type：SPA / 404 兜底页一律 text/html，直接跳过，连体都不读。
+       * 少数把 XML 标成 text/html 的站会在下面被 looksLikeFeed 漏掉 —— 代价可接受
+       * （真 feed 基本都给 application/rss+xml / atom+xml / text/xml）。
+       */
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (ct.includes('text/html')) continue;
 
       // 真截断：流式读到 200KB 就停（见 readTextCapped）
       const text = await readTextCapped(res);
-      const date = pickLatestDate(text);
+      if (!looksLikeFeed(text)) continue;
+
+      const date = pickFeedDate(text);
       // 抓到日期就说明这是一份能读的 feed —— 同一次请求里顺手把条目也解析了，
-      // 不额外多发出站请求（免费版每天 50 次出站的上限要省着用）
-      if (date) return { host, date, source: path, og: null, items: parseFeedItems(text, host) };
+      // 不额外多发出站请求
+      if (date) {
+        return {
+          host,
+          date,
+          source: new URL(target).pathname,
+          og: null,
+          items: parseFeedItems(text, host),
+        };
+      }
     } catch {
       // 超时 / DNS 挂 / 证书错 —— 换下一个路径，别中断整轮
     }
@@ -316,18 +405,21 @@ async function probeHost(host: string): Promise<ProbeResult> {
 }
 
 /**
- * 单独抓一次首页取 og:image。
- * 和 feed 探测分开做：feed 抓到日期就提前 return 了，不能再顺手拿 og。
- * 每个站多一次出站请求，8 个站 + 4 路径 = 40 次，仍在免费版 50 的上限内。
+ * 抓一次首页：同时取 og:image 和对方声明的订阅地址。
+ *
+ * 两件事合并不只是省一次出站 —— 以前 og:image 是另开一轮 **并发** 抓的，
+ * 15 个站 × 6 次 = 90 个出站同时在飞；现在每站最多 1（首页）+ N（feed），
+ * 而且首页这一趟本来就是发现 feed 必须的。
  */
-async function probeOgImage(host: string): Promise<string | null> {
+async function probeHome(host: string): Promise<{ og: string | null; feeds: string[] }> {
+  const base = `https://${host}/`;
   try {
-    const res = await safeFetch(`https://${host}/`);
-    if (!res || !res.ok) return null;
+    const res = await safeFetch(base);
+    if (!res || !res.ok) return { og: null, feeds: [] };
     const html = await readTextCapped(res);
-    return pickOgImage(html, `https://${host}/`);
+    return { og: pickOgImage(html, base), feeds: discoverFeeds(html, base) };
   } catch {
-    return null;
+    return { og: null, feeds: [] };
   }
 }
 
@@ -352,17 +444,23 @@ export interface RefreshSummary {
 export async function refreshAllFeeds(env: Env): Promise<RefreshSummary> {
   const hosts = await collectHosts(env);
 
-  // 两件事并发：探测 feed 日期、抓首页 og:image
-  const [probes, ogs] = await Promise.all([
-    Promise.allSettled(hosts.map((h) => probeHost(h))),
-    Promise.allSettled(hosts.map((h) => probeOgImage(h))),
-  ]);
+  // 第一趟只抓首页：拿 og:image + 对方自己声明的 feed 地址（每站 1 次出站）
+  const homes = await Promise.allSettled(hosts.map((h) => probeHome(h)));
+
+  // 第二趟抓 feed：优先试首页声明的那条，其次才退回常见路径
+  const probes = await Promise.allSettled(
+    hosts.map((h, i) => {
+      const home = homes[i];
+      const hints = home?.status === 'fulfilled' ? home.value.feeds : [];
+      return probeHost(h, hints);
+    }),
+  );
   const now = Date.now();
 
   const statements = probes.map((r, i) => {
     const host = hosts[i]!;
-    const ogRes = ogs[i];
-    const og = ogRes && ogRes.status === 'fulfilled' ? ogRes.value : null;
+    const home = homes[i];
+    const og = home && home.status === 'fulfilled' ? home.value.og : null;
 
     if (r.status === 'fulfilled' && r.value.date) {
       return env.DB.prepare(
@@ -396,6 +494,14 @@ export async function refreshAllFeeds(env: Env): Promise<RefreshSummary> {
   } catch {
     return { total: hosts.length, updated: 0, failed: hosts.length };
   }
+
+  // 把「这轮谁没抓到」写进日志：友链那边的抱怨（「为什么没有我的 RSS」）
+  // 全靠这一行定位，不然只能凭猜。
+  const missed = hosts.filter((_h, i) => {
+    const r = probes[i];
+    return !(r && r.status === 'fulfilled' && r.value.date);
+  });
+  if (missed.length) console.warn(`[links-refresh] 未抓到：${missed.join(' ')}`);
 
   /* —— 顺手把解析到的文章写进 link_posts（「友文」页的数据源）——
      单独一批、单独 catch：这张表挂了不该影响「最近更新」已经写好的结果。 */
