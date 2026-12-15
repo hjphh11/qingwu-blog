@@ -493,25 +493,29 @@ export default function FriendsBoard() {
    * 演示模式直接用前端造的那条；真实模式等接口返回再插，
    * 顺便让后端把邮件发给被回复的人（他留言时填了邮箱才会发）。
    */
-  async function addReply(id: string, reply: FriendReply) {
+  async function addReply(
+    id: string,
+    reply: FriendReply,
+  ): Promise<{ ok: true } | { ok: false; message: string }> {
     if (FRIENDS_BOARD_DEMO) {
       setEntries((prev) =>
         prev.map((e) => (e.id === id ? { ...e, replies: [...(e.replies ?? []), reply] } : e)),
       );
-      return;
+      return { ok: true };
     }
     const res = await submitReplyApi(id, {
       name: reply.name,
       email: reply.email,
       url: reply.url,
-      avatar: reply.avatar,
+      // 登录后头像/署名/站点都由服务端从档案取 —— 账号头像是站内相对路径，不参与校验
+      avatar: '',
       notify: reply.notify,
       replyTo: reply.replyToId,
       intro: reply.intro,
     });
     if (!res.ok) {
-      setNotice({ kind: 'warn', text: res.message });
-      return;
+      // 就地显示在回复框下方，不再只往评论区顶部弹（手机长列表中看不到）
+      return { ok: false, message: res.message };
     }
     setEntries((prev) =>
       prev.map((e) =>
@@ -520,6 +524,7 @@ export default function FriendsBoard() {
           : e,
       ),
     );
+    return { ok: true };
   }
 
   function fillTemplate() {
@@ -1096,7 +1101,7 @@ function EntryRow({
   highlight?: boolean;
   liked: boolean;
   onLike: () => void;
-  onReply: (reply: FriendReply) => void;
+  onReply: (reply: FriendReply) => Promise<{ ok: true } | { ok: false; message: string }>;
   /** 我能删这条：账号对得上，或者本机存着当次的删除凭证 */
   canDelete: boolean;
   onDelete: () => void | Promise<void>;
@@ -1119,6 +1124,9 @@ function EntryRow({
   const [rEmail, setREmail] = useState('');
   const [rUrl, setRUrl] = useState('');
   const [rText, setRText] = useState('');
+  /** 回复提交中 / 失败原因 —— 就地显示在回复框里 */
+  const [rSending, setRSending] = useState(false);
+  const [rError, setRError] = useState('');
   /** 回复时默认 @ 主楼作者并发信；访客可以点掉这个开关 */
   const [notify, setNotify] = useState(true);
   /** 加载失败的回复头像 —— 回落到名字首字，别留一个空圆 */
@@ -1198,36 +1206,44 @@ function EntryRow({
       setRUrl((v) => v || account.site);
     }
     setReplyTarget(target);
+    setRError('');
     setReplyOpen(true);
   }
 
-  function submitReply() {
+  async function submitReply() {
     const text = rText.trim();
-    if (!text) return;
+    if (!text || rSending) return;
     if (requireLogin && !account) {
       onNeedLogin();
       return;
     }
     const targetName = replyTarget?.name || entry.name;
-    onReply({
+    setRSending(true);
+    setRError('');
+    const res = await onReply({
       id: `r-${Date.now()}`,
-      // 登录后署名、站点、通知地址都由服务端按账号补，前端不用再编
+      // 登录后署名、站点、头像、通知地址都由服务端按账号补，前端不用再编
       name: account ? account.name : rName.trim() || '匿名朋友',
       email: account ? '' : rEmail.trim(),
-      url: account ? account.site : rUrl.trim(),
+      url: account ? '' : rUrl.trim(),
       // 自动 @ 被回复的人 —— 访客不用自己打，邮件通知也靠这个找到收件人。
       // 访客把 @ 点掉了就不给 to，服务端也就不发信。
       to: notify ? targetName : '',
       notify,
       // 二级回复：告诉服务端这条是在回谁（仍旧平铺，只记指针）
       replyToId: replyTarget?.id || '',
-      // 乐观上屏时先用手上的头像顶着，别等接口回来才从「清」字变成脸
-      avatar: account ? account.avatar : '',
+      avatar: '',
       emailHash: account ? account.emailHash : '',
       intro: text,
       at: new Date().toISOString(),
     });
+    setRSending(false);
+    if (!res.ok) {
+      setRError(res.message || '回复没能发出去，稍后再试');
+      return;
+    }
     setRText('');
+    setRError('');
     setReplyOpen(false);
     setReplyTarget(null);
     setRepliesOpen(true);
@@ -1499,11 +1515,14 @@ function EntryRow({
               <input
                 value={rText}
                 maxLength={200}
-                onChange={(ev) => setRText(ev.target.value)}
+                onChange={(ev) => {
+                  setRText(ev.target.value);
+                  if (rError) setRError('');
+                }}
                 onKeyDown={(ev) => {
                   if (ev.key === 'Enter') {
                     ev.preventDefault();
-                    submitReply();
+                    void submitReply();
                   }
                 }}
                 placeholder="回复这一条…"
@@ -1515,6 +1534,7 @@ function EntryRow({
                 onClick={() => {
                   setReplyOpen(false);
                   setReplyTarget(null);
+                  setRError('');
                 }}
                 className="shrink-0 rounded-full px-2 py-1 text-[11px] text-subtle transition-colors hover:text-ink"
               >
@@ -1522,13 +1542,21 @@ function EntryRow({
               </button>
               <button
                 type="button"
-                onClick={submitReply}
-                disabled={!rText.trim()}
+                onClick={() => void submitReply()}
+                disabled={!rText.trim() || rSending}
                 className="shrink-0 rounded-lg bg-crimson px-3 py-1 text-[11px] font-medium text-white transition-colors disabled:cursor-not-allowed disabled:bg-rose/30 disabled:text-muted"
               >
-                发送
+                {rSending ? '发送中…' : '发送'}
               </button>
             </div>
+            {rError && (
+              <p role="alert" className="mt-1.5 flex items-start gap-1 rounded-lg bg-crimson/8 px-2 py-1.5 text-[11px] leading-relaxed text-crimson">
+                <span className="mt-px shrink-0">
+                  <MorphIcon icon={CircleAlert} size={11} color="currentColor" />
+                </span>
+                {rError}
+              </p>
+            )}
           </div>
         )}
 

@@ -213,11 +213,20 @@ function validate(
   hasAccount: boolean,
   kind: BoardCfg['kind'],
 ): { ok: true; v: Clean } | { ok: false; fields: Record<string, string> } {
+  /**
+   * ⚠️ 登录后署名 / 站点 / 头像 / 邮箱一律取自档案（见 postComment / postReply），
+   *    前端传的会被整包忽略 —— 所以**也不能再拿它们去校验**。
+   *
+   *    2026-12-16 修：登录账号的头像存的是站内相对路径 `/api/auth/avatar/1?v=…`，
+   *    前端回复时顺手把 `account.avatar` 塞进请求体，`normalizeUrl` 拼成 `https:///api/…`
+   *    不达 URL_RE ⇒ 有自定义头像的账号**回复全部 400**（文章评论 + 留言板），
+   *    且校验错误里没有 message，前台看到的就是「点发送没反应」。
+   */
   const v: Clean = {
     name: String(body.name ?? '').trim(),
-    email: String(body.email ?? '').trim(),
-    url: body.url ? normalizeUrl(String(body.url)) : '',
-    avatar: body.avatar ? normalizeUrl(String(body.avatar)) : '',
+    email: hasAccount ? '' : String(body.email ?? '').trim(),
+    url: !hasAccount && body.url ? normalizeUrl(String(body.url)) : '',
+    avatar: !hasAccount && body.avatar ? normalizeUrl(String(body.avatar)) : '',
     intro: String(body.intro ?? '').trim(),
   };
   const bodyMax = BODY_MAX[kind];
@@ -227,11 +236,13 @@ function validate(
   else if (v.name.length > LIMITS.author) e.name = `名字最多 ${LIMITS.author} 个字`;
   if (!v.intro) e.intro = '内容不能为空';
   else if (v.intro.length > bodyMax) e.intro = `内容最多 ${bodyMax} 个字`;
-  if (v.url && (!URL_RE.test(v.url) || v.url.length > LIMITS.url)) e.url = '网址看起来不太对';
-  if (v.avatar && (!URL_RE.test(v.avatar) || v.avatar.length > LIMITS.avatar)) e.avatar = '头像地址看起来不对';
-  // 登录后邮箱来自账号，不再接受前端传的邮箱（避免手填别人的邮箱接通知）
-  if (!hasAccount && v.email && (!EMAIL_RE.test(v.email) || v.email.length > LIMITS.email)) {
-    e.email = '邮箱格式看起来不对';
+  if (!hasAccount) {
+    if (v.url && (!URL_RE.test(v.url) || v.url.length > LIMITS.url)) e.url = '网址看起来不太对';
+    if (v.avatar && (!URL_RE.test(v.avatar) || v.avatar.length > LIMITS.avatar)) e.avatar = '头像地址看起来不对';
+    // 登录后邮箱来自账号，不再接受前端传的邮箱（避免手填别人的邮箱接通知）
+    if (v.email && (!EMAIL_RE.test(v.email) || v.email.length > LIMITS.email)) {
+      e.email = '邮箱格式看起来不对';
+    }
   }
   return Object.keys(e).length ? { ok: false, fields: e } : { ok: true, v };
 }
@@ -486,7 +497,11 @@ export async function postComment(
   }
 
   const v = validate(body, Boolean(account), cfg.kind);
-  if (!v.ok) return json({ ok: false, error: 'validation', fields: v.fields }, 400, headers);
+  if (!v.ok) {
+    // 带上 message：前台失败提示优先读它，没有就只会落成一句笼统的「稍后再试」
+    const message = Object.values(v.fields)[0] || '内容需要改一下';
+    return json({ ok: false, error: 'validation', message, fields: v.fields }, 400, headers);
+  }
 
   const now = Date.now();
   const key = await visitorKey(request, env);
@@ -753,7 +768,10 @@ export async function postReply(
   const cfg: BoardCfg = { slug, path: slug === FRIENDS_SLUG ? '/friends/' : slug, kind };
 
   const v = validate(body, Boolean(account), kind);
-  if (!v.ok) return json({ ok: false, error: 'validation', fields: v.fields }, 400, headers);
+  if (!v.ok) {
+    const message = Object.values(v.fields)[0] || '内容需要改一下';
+    return json({ ok: false, error: 'validation', message, fields: v.fields }, 400, headers);
+  }
 
   const now = Date.now();
   const key = await visitorKey(request, env);

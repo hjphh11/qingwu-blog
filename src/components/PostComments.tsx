@@ -99,6 +99,9 @@ function OwnerBadge() {
 
 const EMPTY = { name: '', email: '', url: '', intro: '' };
 
+/** 回复提交结果：失败时带上能直接给访客看的一句话（由调用方在输入框旁弹出） */
+type ReplyResult = { ok: true } | { ok: false; message: string };
+
 export default function PostComments({ path }: { path: string }) {
   const uid = useId();
   const [entries, setEntries] = useState<FriendEntry[]>([]);
@@ -359,25 +362,27 @@ export default function PostComments({ path }: { path: string }) {
     setNotice({ kind: 'ok', text: '这条已经删掉了。' });
   }
 
-  async function addReply(id: string, reply: FriendReply) {
+  async function addReply(id: string, reply: FriendReply): Promise<ReplyResult> {
     const res = await submitPostReply(id, {
       name: reply.name,
       email: reply.email,
       url: reply.url,
-      avatar: reply.avatar,
+      // 登录后头像/署名/站点都由服务端从档案取（账号头像是站内相对路径，不该再塞进校验）
+      avatar: '',
       notify: reply.notify,
       replyTo: reply.replyToId,
       intro: reply.intro,
     });
     if (!res.ok) {
-      setNotice({ kind: 'warn', text: res.message });
-      return;
+      // 就地显示在回复框下面 —— 顶部提示在长列表上方，手机上根本看不到
+      return { ok: false, message: res.message };
     }
     setEntries((prev) =>
       prev.map((e) =>
         e.id === id ? { ...e, replies: [...(e.replies ?? []), { ...res.reply, to: reply.to }] } : e,
       ),
     );
+    return { ok: true };
   }
 
   /**
@@ -779,7 +784,7 @@ export default function PostComments({ path }: { path: string }) {
                   highlight={e.id === hlId}
                   liked={liked.includes(e.id)}
                   onLike={() => void toggleLike(e.id)}
-                  onReply={(reply) => void addReply(e.id, reply)}
+                  onReply={(reply) => addReply(e.id, reply)}
                   // 两种凭据都算「我的」：账号（换设备也能删）或本机 token
                   canDelete={Boolean(owned[e.id]) || Boolean(e.mine)}
                   onDelete={() => void removeEntry(e.id)}
@@ -866,7 +871,7 @@ function CommentRow({
   highlight?: boolean;
   liked: boolean;
   onLike: () => void;
-  onReply: (reply: FriendReply) => void;
+  onReply: (reply: FriendReply) => Promise<ReplyResult>;
   canDelete: boolean;
   onDelete: () => void | Promise<void>;
   account: SessionAccount | null;
@@ -880,6 +885,9 @@ function CommentRow({
   const [rName, setRName] = useState('');
   const [rEmail, setREmail] = useState('');
   const [rText, setRText] = useState('');
+  /** 回复正在提交 / 失败原因 —— 都就地展示在回复框里，别只往顶部弹一句 */
+  const [rSending, setRSending] = useState(false);
+  const [rError, setRError] = useState('');
   /** 默认 @ 对方并发信；访客可以点掉 */
   const [notify, setNotify] = useState(true);
   const [brokenReplyAvatar, setBrokenReplyAvatar] = useState<Record<string, boolean>>({});
@@ -925,18 +933,21 @@ function CommentRow({
     }
     if (account) setRName((v) => v || account.name);
     setReplyTarget(target);
+    setRError('');
     setReplyOpen(true);
   }
 
-  function submitReply() {
+  async function submitReply() {
     const text = rText.trim();
-    if (!text) return;
+    if (!text || rSending) return;
     if (requireLogin && !account) {
       onNeedLogin();
       return;
     }
     const targetName = replyTarget?.name || entry.name;
-    onReply({
+    setRSending(true);
+    setRError('');
+    const res = await onReply({
       id: `r-${Date.now()}`,
       name: account ? account.name : rName.trim() || '匿名朋友',
       email: account ? '' : rEmail.trim(),
@@ -944,12 +955,19 @@ function CommentRow({
       to: notify ? targetName : '',
       notify,
       replyToId: replyTarget?.id || '',
-      avatar: account ? account.avatar : '',
+      // 头像留空：登录后最终头像由服务端按档案取，访客回复也没有头像
+      avatar: '',
       emailHash: account ? account.emailHash : '',
       intro: text,
       at: new Date().toISOString(),
     });
+    setRSending(false);
+    if (!res.ok) {
+      setRError(res.message || '回复没能发出去，稍后再试');
+      return;
+    }
     setRText('');
+    setRError('');
     setReplyOpen(false);
     setReplyTarget(null);
     setRepliesOpen(true);
@@ -1146,11 +1164,14 @@ function CommentRow({
               <input
                 value={rText}
                 maxLength={500}
-                onChange={(ev) => setRText(ev.target.value)}
+                onChange={(ev) => {
+                  setRText(ev.target.value);
+                  if (rError) setRError('');
+                }}
                 onKeyDown={(ev) => {
                   if (ev.key === 'Enter') {
                     ev.preventDefault();
-                    submitReply();
+                    void submitReply();
                   }
                 }}
                 placeholder="回复这一条…"
@@ -1162,6 +1183,7 @@ function CommentRow({
                 onClick={() => {
                   setReplyOpen(false);
                   setReplyTarget(null);
+                  setRError('');
                 }}
                 className="shrink-0 rounded-full px-2 py-1 text-[11px] text-subtle transition-colors hover:text-ink"
               >
@@ -1169,13 +1191,21 @@ function CommentRow({
               </button>
               <button
                 type="button"
-                onClick={submitReply}
-                disabled={!rText.trim()}
+                onClick={() => void submitReply()}
+                disabled={!rText.trim() || rSending}
                 className="shrink-0 rounded-lg bg-crimson px-3 py-1 text-[11px] font-medium text-white transition-colors disabled:cursor-not-allowed disabled:bg-rose/30 disabled:text-muted"
               >
-                发送
+                {rSending ? '发送中…' : '发送'}
               </button>
             </div>
+            {rError && (
+              <p role="alert" className="mt-1.5 flex items-start gap-1 rounded-lg bg-crimson/8 px-2 py-1.5 text-[11px] leading-relaxed text-crimson">
+                <span className="mt-px shrink-0">
+                  <MorphIcon icon={CircleAlert} size={11} color="currentColor" />
+                </span>
+                {rError}
+              </p>
+            )}
           </div>
         )}
 
