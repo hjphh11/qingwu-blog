@@ -17,7 +17,7 @@ const sites = friends.map(f => ({
       <p role="status" class="status">正在读取朋友们的文章…</p>
       <ul class="wall" data-list aria-label="朋友们最近发布的文章"></ul>
       <template>
-        <li><a class="story" target="_blank" rel="noopener noreferrer">
+        <li><a class="story" target="_blank" rel="noopener noreferrer" aria-haspopup="dialog">
           <div class="panel">
             <img class="cover" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" hidden />
             <div class="paper"><span class="mark" aria-hidden="true">“</span><p class="words"></p></div>
@@ -31,10 +31,75 @@ const sites = friends.map(f => ({
       </template>
     </friend-post-wall>
   </div>
+
+  {/*
+    站内阅读窗。
+    · 用 <template> 而不是 JS 里 createElement 拼字符串：结构留在这里一眼能读完，
+      将来改标题栏不用翻到脚本中段。
+    · 落地方式：clone 后 append 到 <body>（页面容器上有 backdrop-filter / transform，
+      在它们内部做 fixed 遮罩会被裁掉或改变定位参照 —— 和 SiteSearch 那个弹层同一个理由）。
+    · 刻意不用 <dialog>：站内所有浮层都是自己画的（AccountCenter / SiteSearch / ChatInfo），
+      原生 dialog 的 ::backdrop / 居中 / 焦点行为跟这套暖色卡片对不上，还要为 Safari 的老
+      毛病写补丁。这里只借 role="dialog" + aria-modal 的语义，外观与行为全部自理。
+  */}
+  <template id="q-reader-tpl">
+    <div class="q-reader" data-reader>
+      <div class="q-reader__scrim" data-close aria-hidden="true"></div>
+      <section class="q-reader__win" role="dialog" aria-modal="true" aria-labelledby="q-reader-title">
+        <header class="q-reader__bar">
+          <span class="q-reader__face"><img alt="" decoding="async" referrerpolicy="no-referrer" hidden /><span data-initial></span></span>
+          <div class="q-reader__meta">
+            <span class="q-reader__site" data-site></span>
+            <p class="q-reader__title" id="q-reader-title" data-title></p>
+          </div>
+          <div class="q-reader__acts">
+            <a class="q-reader__ext" data-ext target="_blank" rel="noopener noreferrer">原文<span aria-hidden="true"> ↗</span></a>
+            <button class="q-reader__close" type="button" data-close aria-label="关闭阅读窗">✕</button>
+          </div>
+        </header>
+        <div class="q-reader__body">
+          <div class="q-reader__load" data-load>
+            <span class="q-reader__wait" aria-hidden="true"></span>
+            <p data-loadtext>正在把窗推开…</p>
+          </div>
+          <div class="q-reader__frame" data-frame hidden></div>
+          <article class="q-reader__prose prose" data-prose hidden></article>
+          <div class="q-reader__fall" data-fall hidden>
+            <p data-falltext>这扇窗没能打开。</p>
+            <a class="q-reader__go" data-ext2 target="_blank" rel="noopener noreferrer">去原文看</a>
+          </div>
+        </div>
+      </section>
+    </div>
+  </template>
 </Layout>
 <script>
   type FriendPost = { host: string; url: string; title: string; published?: string; image?: string; excerpt?: string };
   type Site = { host: string; name: string; avatar: string };
+  type EmbedResult = { ok: boolean; embeddable?: boolean; reason?: string };
+  type ReadResult = { ok: boolean; reason?: string; title?: string; site?: string; published?: string; html?: string; words?: number };
+
+  /** 阅读窗的一次打开状态。关掉就把整份丢掉 —— 没有「半开」的中间态。 */
+  interface ReaderUi {
+    root: HTMLElement;
+    load: HTMLElement;
+    loadText: HTMLElement;
+    frame: HTMLElement;
+    prose: HTMLElement;
+    fall: HTMLElement;
+    fallText: HTMLElement;
+    site: HTMLElement;
+    title: HTMLElement;
+    ext: HTMLAnchorElement;
+    ext2: HTMLAnchorElement;
+    face: HTMLImageElement;
+    initial: HTMLElement;
+    post: FriendPost;
+    pushed: boolean;
+    closing: boolean;
+    lastFocus: HTMLElement | null;
+    abort: AbortController;
+  }
 
   function dateLabel(day: string) {
     const diff = Math.floor((Date.now() - Date.parse(day)) / 86400000);
@@ -44,16 +109,44 @@ const sites = friends.map(f => ({
     return diff < 30 ? `${diff} 天前` : day;
   }
 
+  /**
+   * 标题尾巴：`云函数和负载均衡 | 雨雪的工作台` 这种，掐掉分隔符后的站名。
+   * 只在前段够长时才掐，避免把「A - B」式真标题砍成一半。
+   */
+  function trimTitle(title: string) {
+    const m = /^(.{6,})\s+[|·\-–—]\s+.{1,32}$/.exec(title.trim());
+    return m ? m[1]!.trim() : title.trim();
+  }
+
   class FriendPostWall extends HTMLElement {
     private request?: AbortController;
     private sizes?: ResizeObserver;
+    private ui?: ReaderUi;
+    private posts = new Map<string, FriendPost>();
+    private sites = new Map<string, Site>();
+    /** host → 能不能嵌。探测一次就够，同一趟浏览里不必反复问后端。 */
+    private embedCache = new Map<string, boolean>();
+    private locked = false;
+
     async connectedCallback() {
       const request = new AbortController();
       this.request = request;
-      const list = this.querySelector('ul')!;
+      const list = this.querySelector<HTMLElement>('ul')!;
       const status = this.querySelector<HTMLElement>('.status')!;
       const template = this.querySelector('template')!;
-      const sites = new Map((JSON.parse(this.dataset.sites!) as Site[]).map(site => [site.host, site]));
+      this.sites = new Map((JSON.parse(this.dataset.sites!) as Site[]).map(site => [site.host, site]));
+
+      // 点卡片不跳转，在本站开窗；中键/⌘ 点击仍然放给浏览器（保留「我就要新标签」这条路）
+      list.addEventListener('click', event => {
+        const link = (event.target as Element | null)?.closest?.('a.story') as HTMLAnchorElement | null;
+        if (!link) return;
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        const post = this.posts.get(link.href);
+        if (!post) return;
+        event.preventDefault();
+        void this.open(post);
+      });
+
       try {
         const api = (import.meta.env.PUBLIC_HIT_WORKER_URL || '/api').replace(/\/$/, '');
         const response = await fetch(`${api}/link-posts`, { signal:request.signal });
@@ -65,10 +158,13 @@ const sites = friends.map(f => ({
         for (const post of data.items as FriendPost[]) {
           if (!post.title || !/^https?:\/\//i.test(post.url)) continue;
           const item = template.content.firstElementChild!.cloneNode(true) as HTMLLIElement;
-          const site = sites.get(post.host);
+          const site = this.sites.get(post.host);
           const name = site?.name || post.host;
           const link = item.querySelector('a')!;
           link.href = post.url;
+          // ⚠️ 索引必须用 link.href（浏览器归一化后的绝对地址），不能用 post.url：
+          //    源里带中文/空格/大写协议时两者不相等，点击时查不到 → 会静默退回原生跳转。
+          this.posts.set(link.href, post);
           const title = item.querySelector('h2')!;
           title.textContent = post.title;
           const paper = item.querySelector<HTMLElement>('.paper')!;
@@ -125,7 +221,304 @@ const sites = friends.map(f => ({
         if (!request.signal.aborted) status.textContent = '友文暂时读取失败，刷新页面可重试。';
       }
     }
-    disconnectedCallback() { this.request?.abort(); this.sizes?.disconnect(); }
+
+    disconnectedCallback() {
+      this.request?.abort();
+      this.sizes?.disconnect();
+      // 页面被 Astro 换走时窗口不能留成孤儿（<body> 上的节点不会跟着元素卸载）
+      if (this.ui) this.hardClose();
+      document.removeEventListener('keydown', this.onKey);
+      window.removeEventListener('popstate', this.onPop);
+    }
+
+    // ——————————————————————————————————————————————
+    // 站内开窗
+    // ——————————————————————————————————————————————
+
+    private async getJson<T>(path: string, signal: AbortSignal): Promise<T | null> {
+      try {
+        const api = (import.meta.env.PUBLIC_HIT_WORKER_URL || '/api').replace(/\/$/, '');
+        const res = await fetch(`${api}${path}`, { signal });
+        if (!res.ok) return null;
+        return (await res.json()) as T;
+      } catch {
+        return null;
+      }
+    }
+
+    private async open(post: FriendPost) {
+      // 窗口里再点一篇：原地换内容，不叠第二层窗，也不再多写一条历史
+      const continueInWindow = Boolean(this.ui);
+      if (this.ui) this.hardClose();
+
+      const tpl = document.getElementById('q-reader-tpl') as HTMLTemplateElement | null;
+      if (!tpl) return;
+
+      const root = (tpl.content.cloneNode(true) as DocumentFragment).firstElementChild as HTMLElement;
+      const ui: ReaderUi = {
+        root,
+        load: root.querySelector<HTMLElement>('[data-load]')!,
+        loadText: root.querySelector<HTMLElement>('[data-loadtext]')!,
+        frame: root.querySelector<HTMLElement>('[data-frame]')!,
+        prose: root.querySelector<HTMLElement>('[data-prose]')!,
+        fall: root.querySelector<HTMLElement>('[data-fall]')!,
+        fallText: root.querySelector<HTMLElement>('[data-falltext]')!,
+        site: root.querySelector<HTMLElement>('[data-site]')!,
+        title: root.querySelector<HTMLElement>('[data-title]')!,
+        ext: root.querySelector<HTMLAnchorElement>('[data-ext]')!,
+        ext2: root.querySelector<HTMLAnchorElement>('[data-ext2]')!,
+        face: root.querySelector<HTMLImageElement>('.q-reader__face img')!,
+        initial: root.querySelector<HTMLElement>('[data-initial]')!,
+        post,
+        pushed: false,
+        closing: false,
+        lastFocus: document.activeElement as HTMLElement | null,
+        abort: new AbortController(),
+      };
+      this.ui = ui;
+
+      const site = this.sites.get(post.host);
+      const name = site?.name || post.host;
+      ui.site.textContent = name;
+      ui.title.textContent = post.title;
+      ui.ext.href = ui.ext2.href = post.url;
+      ui.initial.textContent = Array.from(name)[0] || '·';
+      if (site?.avatar) {
+        ui.face.addEventListener('error', () => { ui.face.hidden = true; }, { once:true });
+        ui.face.src = site.avatar;
+        ui.face.hidden = false;
+      }
+
+      root.addEventListener('click', event => {
+        const target = event.target as Element | null;
+        if (target?.closest('[data-close]')) {
+          event.preventDefault();
+          this.close();
+        }
+      });
+
+      // 阅读正文里的链接：友链站点的继续在窗口里开，别的交给浏览器新窗
+      ui.prose.addEventListener('click', event => {
+        const link = (event.target as Element | null)?.closest?.('a') as HTMLAnchorElement | null;
+        if (!link) return;
+        if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+        const href = link.href;
+        if (!href || !this.isFriendUrl(href)) return;
+        event.preventDefault();
+        const known = this.posts.get(href);
+        void this.open(known ?? { host: this.hostOf(href), url: href, title: link.textContent?.trim() || href });
+      });
+
+      // 外站图片挂了就收起来，别在正文里留一串破图标
+      ui.prose.addEventListener('error', event => {
+        const img = event.target;
+        if (img instanceof HTMLImageElement) img.hidden = true;
+      }, true);
+
+      document.body.append(root);
+      this.lockScroll();
+      document.addEventListener('keydown', this.onKey);
+      window.addEventListener('popstate', this.onPop);
+
+      // 打开才写历史，关掉才退回去 —— 手机返回键第一下先关窗，而不是离开友文页。
+      // 窗口里翻下一篇不重复写，但**照样标记 pushed**：这一条历史仍然欠着一次 back，
+      // 否则关窗后地址栏会残留一个「按返回没反应」的条目。
+      if (!continueInWindow) history.pushState({ qReader: true }, '');
+      ui.pushed = true;
+
+      const cached = this.embedCache.get(post.host);
+      let embeddable = cached;
+      if (embeddable === undefined) {
+        const probe = await this.getJson<EmbedResult>(`/link-embed?url=${encodeURIComponent(post.url)}`, ui.abort.signal);
+        if (this.ui !== ui || ui.closing) return;
+        // 探测失败按「能嵌」处理：让 iframe 自己试一把，比直接放弃强
+        embeddable = probe?.embeddable !== false;
+        // 只有拿到明确结论才缓存；`unknown`（对方连不上/改了 UA 口径）留到下次再问
+        if (probe?.ok && probe.reason !== 'unknown') this.embedCache.set(post.host, embeddable);
+      }
+
+      /**
+       * 探测已经花掉几百毫秒，能嵌的话就别再等第二趟往返 ——
+       * 立刻上 iframe，加载态由它自己的 onload 收尾。
+       */
+      if (embeddable) {
+        this.attachFrame(ui);
+        return;
+      }
+
+      await this.attachRead(ui);
+    }
+
+    private attachFrame(ui: ReaderUi) {
+      const frame = document.createElement('iframe');
+      frame.src = ui.post.url;
+      frame.title = ui.post.title;
+      // 不用 sandbox：友链站的脚本、字体、埋点都得跑，加了反而容易白屏。
+      // referrerpolicy 也不设：默认的 strict-origin-when-cross-origin 正好 ——
+      // 对方统计能看到「来自 qingwu.ink」，我们的具体文章路径不外泄。
+      frame.setAttribute('allow', 'clipboard-write; fullscreen');
+      frame.setAttribute('allowfullscreen', '');
+      frame.addEventListener('load', () => {
+        if (this.ui !== ui || ui.closing) return;
+        ui.load.hidden = true;
+      }, { once:true });
+      ui.frame.append(frame);
+      ui.loadText.textContent = '正在把窗推开…';
+
+      /*
+       * 不等 load 就先把 iframe 露出来。
+       *
+       * 原来只在 onload 时撤骨架 —— 也写过「对方站点有点慢」的提示，
+       * 但实测 rainzt.cn 这种第三方资源多的站，load 事件能被字体/统计脚本拖到十几秒，
+       * 期间整块窗口只有一个转圈，看起来像卡死了。iframe 的内容其实是**渐进渲染**的，
+       * 早点露出来，用户能看到页面一块块长出来，比转圈诚实得多。
+       */
+      ui.frame.hidden = false;
+      window.setTimeout(() => {
+        if (this.ui === ui && !ui.closing) ui.load.hidden = true;
+      }, 700);
+    }
+
+    private async attachRead(ui: ReaderUi) {
+      ui.loadText.textContent = '对方不让嵌，正在把正文抄过来…';
+      const data = await this.getJson<ReadResult>(`/link-read?url=${encodeURIComponent(ui.post.url)}`, ui.abort.signal);
+      if (this.ui !== ui || ui.closing) return;
+
+      if (!data?.ok || !data.html) {
+        this.showFall(ui, data?.reason);
+        return;
+      }
+
+      ui.prose.innerHTML = data.html;
+      if (data.title) ui.title.textContent = trimTitle(data.title);
+
+      /*
+       * 正文开头那个大标题跟窗口标题栏是同一句 —— 去掉。
+       * 抓到正文后第一块常常是 `<h1>标题</h1>`，紧接着才是正文，
+       * 不看一眼就会在窗口里看到一模一样的标题连排两行。
+       * 只在「文本基本一致」时删，避免把真正的第一节小标题误删。
+       */
+      const head = ui.prose.firstElementChild;
+      if (head && /^H[1-3]$/.test(head.tagName)) {
+        const plain = (s: string | null) => (s || '').replace(/[\s\p{P}]/gu, '').slice(0, 40);
+        if (plain(head.textContent) && plain(ui.title.textContent).startsWith(plain(head.textContent))) head.remove();
+      }
+
+      ui.load.hidden = true;
+      ui.prose.hidden = false;
+      ui.prose.scrollTop = 0;
+      // 抄过来的正文可能一张图都没有，也可能首屏就是图：让焦点落到可滚动区，方向键就能读
+      ui.prose.tabIndex = -1;
+      ui.prose.focus({ preventScroll:true });
+    }
+
+    private showFall(ui: ReaderUi, reason?: string) {
+      const text = reason === 'fetch' || reason?.startsWith('http_')
+        ? '这个站这会儿连不上，或者不让别人读它的页面。'
+        : '这个站的正文读不出来（可能要等脚本跑完才显示）。';
+      ui.fallText.textContent = text;
+      ui.load.hidden = true;
+      ui.fall.hidden = false;
+    }
+
+    private hostOf(url: string) {
+      try { return new URL(url).hostname.replace(/^www\./i, '').toLowerCase(); } catch { return ''; }
+    }
+
+    private isFriendUrl(url: string) {
+      const host = this.hostOf(url);
+      if (!host) return false;
+      for (const known of this.sites.keys()) {
+        if (host === known || host.endsWith(`.${known}`)) return true;
+      }
+      return false;
+    }
+
+    // ——————————————————————————————————————————————
+    // 关闭 / 滚动锁 / 按键
+    // ——————————————————————————————————————————————
+
+    private onKey = (event: KeyboardEvent) => {
+      const ui = this.ui;
+      if (!ui) return;
+
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        this.close();
+        return;
+      }
+
+      if (event.key !== 'Tab') return;
+      // 焦点陷阱：iframe 里的焦点我们摸不到，但可以在本层绕圈，别让 Tab 跑到背后的页面
+      const focusables = Array.from(
+        ui.root.querySelectorAll<HTMLElement>('a[href], button, iframe, [tabindex]:not([tabindex="-1"])'),
+      ).filter(el => !el.hidden);
+      if (!focusables.length) return;
+      const first = focusables[0]!;
+      const last = focusables[focusables.length - 1]!;
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || !ui.root.contains(active))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    private onPop = () => {
+      if (this.ui) this.hardClose();
+    };
+
+    private close() {
+      const ui = this.ui;
+      if (!ui || ui.closing) return;
+      if (ui.pushed) {
+        // 交给 popstate 收尾：这样「✕」和「手机返回键」走同一条路，不会退两次
+        ui.closing = true;
+        history.back();
+        return;
+      }
+      this.hardClose();
+    }
+
+    private hardClose() {
+      const ui = this.ui;
+      if (!ui) return;
+      this.ui = undefined;
+      ui.abort.abort();
+      // 先把 iframe 抽掉：否则对方站的视频/音乐会在淡出那 170ms 里继续响
+      ui.frame.replaceChildren();
+      document.removeEventListener('keydown', this.onKey);
+      window.removeEventListener('popstate', this.onPop);
+
+      const finish = () => {
+        ui.root.remove();
+        this.unlockScroll();
+        ui.lastFocus?.focus?.({ preventScroll:true });
+      };
+
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) finish();
+      else {
+        ui.root.dataset.closing = '1';
+        window.setTimeout(finish, 170);
+      }
+    }
+
+    private lockScroll() {
+      if (this.locked) return;
+      this.locked = true;
+      const gap = window.innerWidth - document.documentElement.clientWidth;
+      document.documentElement.style.overflow = 'hidden';
+      if (gap > 0) document.body.style.paddingRight = `${gap}px`;
+    }
+
+    private unlockScroll() {
+      if (!this.locked) return;
+      this.locked = false;
+      document.documentElement.style.overflow = '';
+      document.body.style.paddingRight = '';
+    }
   }
   if (!customElements.get('friend-post-wall')) customElements.define('friend-post-wall', FriendPostWall);
 </script>
@@ -172,4 +565,200 @@ const sites = friends.map(f => ({
     .credit { gap:.25rem; font-size:.72rem; }
   }
   @media(max-width:359px) { .wall { grid-template-columns:1fr; } }
+</style>
+
+<style is:global>
+  /*
+   * 站内阅读窗 —— 全部挂在 .q-reader 前缀上，不碰任何既有选择器。
+   *
+   * 为什么这份必须 is:global：窗口是 clone 到 <body> 末尾的，
+   * Astro 的作用域样式靠 data-astro-cid-* 属性命中，动态创建的节点没有那批属性，
+   * 样式会整片失效（表现为「窗口出来了但完全没样式」）。
+   * 反过来说，模板里那些元素留着 scoped 属性也没用，所以模板本身不依赖 scoped。
+   */
+
+  .q-reader {
+    position: fixed;
+    inset: 0;
+    z-index: 340; /* 高于正文灯箱(300)与搜索层(60)，低于开屏兜底 */
+    display: grid;
+    place-items: center;
+    padding: clamp(.5rem, 1.6vw, 1.75rem);
+  }
+  /* display:grid 会盖掉 UA 的 [hidden]{display:none}，必须显式压回去 */
+  .q-reader[hidden],
+  .q-reader [hidden] { display: none !important; }
+
+  .q-reader__scrim {
+    position: absolute;
+    inset: 0;
+    background: color-mix(in srgb, var(--color-ink) 42%, transparent);
+    backdrop-filter: blur(10px) saturate(1.15);
+  }
+
+  .q-reader__win {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: min(1180px, 100%);
+    height: min(88vh, 920px);
+    height: min(88dvh, 920px);
+    border-radius: var(--radius-card);
+    background: var(--color-cream);
+    overflow: hidden;
+    box-shadow: 0 2px 10px -4px rgba(74, 55, 40, .2), 0 40px 90px -36px rgba(74, 55, 40, .55);
+  }
+
+  .q-reader__bar {
+    display: flex;
+    align-items: center;
+    gap: .7rem;
+    padding: .55rem .55rem .55rem .85rem;
+    border-bottom: 1px solid var(--color-hairline);
+    background: color-mix(in srgb, var(--color-cream) 92%, white);
+  }
+
+  .q-reader__face {
+    position: relative;
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 1.9rem;
+    height: 1.9rem;
+    border-radius: 50%;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--color-crimson) 10%, var(--color-cream));
+    color: var(--color-accent);
+    font-size: .8rem;
+  }
+  .q-reader__face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+  .q-reader__meta { display: flex; align-items: baseline; gap: .55rem; min-width: 0; flex: 1; }
+  .q-reader__site {
+    flex: none;
+    max-width: 9rem;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: .78rem;
+    color: var(--color-subtle);
+  }
+  .q-reader__title {
+    margin: 0;
+    min-width: 0;
+    font-family: var(--font-display);
+    font-size: .95rem;
+    line-height: 1.5;
+    color: var(--color-ink);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .q-reader__acts { display: flex; align-items: center; gap: .1rem; flex: none; }
+  .q-reader__ext {
+    padding: .35rem .7rem;
+    border-radius: var(--radius-pill);
+    border: 1px solid transparent;
+    font-size: .8rem;
+    color: var(--color-accent);
+    transition: background var(--dur-micro) var(--ease-soft), border-color var(--dur-micro) var(--ease-soft);
+  }
+  .q-reader__ext:hover { background: color-mix(in srgb, var(--color-crimson) 8%, transparent); border-color: var(--color-hairline); }
+  .q-reader__close {
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 50%;
+    font-size: .9rem;
+    color: var(--color-muted);
+    transition: background var(--dur-micro) var(--ease-soft), color var(--dur-micro) var(--ease-soft);
+  }
+  .q-reader__close:hover { background: color-mix(in srgb, var(--color-crimson) 10%, transparent); color: var(--color-accent); }
+
+  .q-reader__body { position: relative; flex: 1; min-height: 0; display: flex; }
+  .q-reader__frame { flex: 1; min-height: 0; }
+  .q-reader__frame iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
+
+  /*
+   * 阅读正文复用全站的 .prose 排版（prose.css），只接管「在哪、多宽、怎么滚」。
+   * padding-inline 用 max() 把内容夹到 72ch：窄屏跟着留白走，宽窗自动居中。
+   */
+  /* 中文限宽用 em（1em≈1 个汉字），38em ≈ 一行 38 字，比 ch 直观也不会受字形影响 */
+  .q-reader__prose {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-block: clamp(1.1rem, 2vw, 2.2rem) 4rem;
+    padding-inline: max(clamp(1rem, 3.4vw, 3rem), calc((100% - 38em) / 2));
+  }
+  .q-reader__prose:focus { outline: none; }
+  .q-reader__prose img { height: auto; border-radius: .75rem; }
+
+  .q-reader__load {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: .85rem;
+    padding: 2rem;
+    text-align: center;
+    font-size: .88rem;
+    color: var(--color-muted);
+  }
+  .q-reader__wait {
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 50%;
+    border: 2px solid var(--color-hairline);
+    border-top-color: var(--color-crimson);
+  }
+
+  .q-reader__fall {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 1.1rem;
+    padding: 2rem;
+    text-align: center;
+    color: var(--color-muted);
+    font-size: .9rem;
+  }
+  .q-reader__fall p { max-width: 22em; line-height: 1.8; }
+  .q-reader__go {
+    padding: .6rem 1.15rem;
+    border-radius: var(--radius-pill);
+    background: var(--color-cta);
+    color: #fff;
+    font-size: .85rem;
+    transition: transform var(--dur-press) var(--ease-press), opacity var(--dur-micro) var(--ease-soft);
+  }
+  .q-reader__go:hover { opacity: .9; }
+  .q-reader__go:active { transform: scale(.97); }
+
+  .q-reader :is(a, button):focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; border-radius: .4rem; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .q-reader { animation: q-reader-in 200ms var(--ease-soft) both; }
+    .q-reader__win { animation: q-reader-win 340ms var(--ease-out-expo) both; }
+    .q-reader[data-closing] { animation: q-reader-in 170ms var(--ease-soft) reverse both; }
+    .q-reader[data-closing] .q-reader__win { animation: q-reader-win 170ms var(--ease-soft) reverse both; }
+    .q-reader__wait { animation: q-reader-spin 900ms linear infinite; }
+  }
+  @keyframes q-reader-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes q-reader-win { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: none; } }
+  @keyframes q-reader-spin { to { transform: rotate(360deg); } }
+
+  /* 手机：整屏。地址栏收起/展开时 100dvh 跟着变，比 100vh 少一截白边 */
+  @media (max-width: 760px) {
+    .q-reader { padding: 0; }
+    .q-reader__win { width: 100%; height: 100dvh; border-radius: 0; }
+    .q-reader__site { display: none; }
+    .q-reader__title { font-size: .88rem; }
+  }
 </style>

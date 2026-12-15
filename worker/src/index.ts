@@ -31,6 +31,7 @@ import { runBacklinkCheck } from './admin/friends';
 import { deleteFriendComment, getFriendsBoard, postFriendLike, postFriendReply, postFriendsBoard } from './friends-board';
 import { deletePostComment, getPostComments, postPostComment, postPostLike, postPostReply } from './post-comments';
 import { getLinkPosts, getLinkStats, getLinkStatus, postLinkClick } from './link';
+import { getLinkEmbed, getLinkRead } from './link-open';
 import { refreshAllFeeds } from './links-refresh';
 import { flushOutbox } from './mail';
 import { getHit, postHit } from './hit';
@@ -191,6 +192,20 @@ export default {
     if (path === '/link-status') {
       if (request.method !== 'GET') return json({ ok: false, reason: 'method_not_allowed' }, 405);
       return getLinkStatus(request, env);
+    }
+
+    // —— 友文「站内开窗」——
+    // /link-embed 只读响应头，判「能不能装进 iframe」；/link-read 抽正文给阅读模式用。
+    // 两者都只抓友链白名单里的 host（含子域），详见 link-open.ts 顶部那三条铁律。
+    // ⚠️ 没进 archiveReads：CF 那份归档实例配了 READONLY，这套功能在那儿没有意义，
+    //    410 掉正好，不必让归档实例替线上访客跑抓取。
+    if (path === '/link-embed') {
+      if (request.method !== 'GET') return json({ ok: false, reason: 'method_not_allowed' }, 405);
+      return getLinkEmbed(request, env);
+    }
+    if (path === '/link-read') {
+      if (request.method !== 'GET') return json({ ok: false, reason: 'method_not_allowed' }, 405);
+      return getLinkRead(request, env);
     }
 
     // —— 友链评论区（留言 / 回复 / 点赞）——

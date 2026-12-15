@@ -63,7 +63,7 @@ export function isFriendHost(host: string): boolean {
  * 不用 DNS 解析（Workers 里拿不到解析结果做重绑保护），所以这只是第一道；
  * 真正兜底的是上面那份白名单 —— 白名单外的 host 根本不会被抓。
  */
-function isPrivateHostname(hostname: string): boolean {
+export function isPrivateHostname(hostname: string): boolean {
   const h = hostname.toLowerCase().replace(/^\[|\]$/g, '');
   if (!h) return true;
   if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal')) return true;
@@ -86,8 +86,17 @@ function isPrivateHostname(hostname: string): boolean {
  * `redirect: 'manual'` 是关键 —— 以前是 `'follow'`，攻击者只要让自己的站
  * 302 到 `http://127.0.0.1:8787/...`，抓取器就会跟到明文内网去。
  */
-async function safeFetch(url: string, timeoutMs = 6000): Promise<Response | null> {
-  const ua = 'Mozilla/5.0 (compatible; qingwu-links/1.0; +https://qingwu.ink)';
+export async function safeFetch(
+  url: string,
+  timeoutMs = 6000,
+  /**
+   * 抓取 UA。默认是「老实报自己是谁」的抓取器 UA；友文「站内开窗」传浏览器 UA ——
+   * 有些站对非浏览器 UA 直接回 403/挑战页，用诚实 UA 探测出来的「不可达」是假信号。
+   * 不改默认值：RSS 探测那边一直这么跑，改了会让线上行为漂移。
+   */
+  uaOverride?: string,
+): Promise<Response | null> {
+  const ua = uaOverride || 'Mozilla/5.0 (compatible; qingwu-links/1.0; +https://qingwu.ink)';
   const one = async (target: URL): Promise<Response | null> => {
     if (target.protocol !== 'https:' || isPrivateHostname(target.hostname)) return null;
     const res = await fetch(target.toString(), {
