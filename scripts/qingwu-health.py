@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import fcntl
 import glob
 import json
 import os
@@ -41,6 +42,11 @@ MEM_WARN = 150          # MB 可用
 CERT_WARN_DAYS = 20
 BACKUP_STALE_H = 26     # 备份超过 26 小时算失败
 ALERT_COOLDOWN_H = 6    # 同一类告警的静默期
+DEPLOY_LOCK = "/tmp/qingwu-deploy.lock"
+DEPLOY_WAIT_S = 240     # 巡检撞上自动发布时最多等它让出锁（unit 的 TimeoutStartSec 要更大）
+TRANSIENT_STATES = ("activating", "deactivating", "reloading")
+TRANSIENT_RETRY = 4     # is-active 处于过渡态时的重试次数
+TRANSIENT_WAIT_S = 2
 
 
 def run(cmd: list[str], timeout: int = 20) -> tuple[int, str]:
@@ -61,6 +67,47 @@ def sh(cmd: str, timeout: int = 20) -> str:
         return ""
 
 
+def wait_for_deploy() -> bool:
+    """等自动发布结束再巡检。
+
+    2026-12-15 踩过：release.py 每次自动发布都会 `systemctl restart qingwu-api`，
+    正好和 21:00 的巡检撞上——接口读不到、服务处于 deactivating，发了一封假告警。
+    发布全程持有 /tmp/qingwu-deploy.lock，这里等它让出锁即可。
+    """
+    deadline = time.time() + DEPLOY_WAIT_S
+    while True:
+        try:
+            fd = os.open(DEPLOY_LOCK, os.O_CREAT | os.O_RDWR, 0o644)
+        except OSError:
+            return False
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            os.close(fd)
+            if time.time() >= deadline:
+                return False
+            time.sleep(2)
+            continue
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
+        return True
+
+
+def service_state(name: str) -> str:
+    """is-active 的包装：重启/停止过渡态多等两轮，别把瞬态当故障。"""
+    st = "未知"
+    for attempt in range(TRANSIENT_RETRY):
+        _, st = run(["systemctl", "is-active", name])
+        st = st or "未知"
+        if st == "active" or st not in TRANSIENT_STATES:
+            break
+        if attempt < TRANSIENT_RETRY - 1:
+            time.sleep(TRANSIENT_WAIT_S)
+    return st
+
+
 # ---------- 各项检查：返回 (ok, level, title, detail) ----------
 
 def check_site() -> list[tuple[bool, str, str, str]]:
@@ -70,13 +117,19 @@ def check_site() -> list[tuple[bool, str, str, str]]:
     out = [(ok, "danger", "站点首页", "HTTP " + (code or "无响应"))]
     # 打点能力接口永远返回 200，改查真实读库结果和采集启用状态。
     for endpoint, field in (("site-summary", "ok"), ("hit", "enabled")):
-        rc, body = run(["curl", "-kfsS", "-H", "Cache-Control: no-cache", "--max-time", "10", "-H", "Host: www.qingwu.ink",
-                        "https://127.0.0.1/api/" + endpoint])
-        try:
-            data = json.loads(body)
-            ok = rc == 0 and isinstance(data, dict) and data.get(field) is True
-        except ValueError:
-            ok = False
+        ok = False
+        for attempt in range(3):
+            rc, body = run(["curl", "-kfsS", "-H", "Cache-Control: no-cache", "--max-time", "10", "-H", "Host: www.qingwu.ink",
+                            "https://127.0.0.1/api/" + endpoint])
+            try:
+                data = json.loads(body)
+                ok = rc == 0 and isinstance(data, dict) and data.get(field) is True
+            except ValueError:
+                ok = False
+            if ok:
+                break
+            if attempt < 2:
+                time.sleep(2)
         out.append((ok, "danger", "接口 /api/" + endpoint, "正常" if ok else "读取失败或未开启"))
     return out
 
@@ -84,8 +137,8 @@ def check_site() -> list[tuple[bool, str, str, str]]:
 def check_services() -> list[tuple[bool, str, str, str]]:
     out = []
     for s in SERVICES:
-        _, st = run(["systemctl", "is-active", s])
-        out.append((st == "active", "danger", "服务 " + s, st or "未知"))
+        st = service_state(s)
+        out.append((st == "active", "danger", "服务 " + s, st))
     return out
 
 
@@ -370,6 +423,8 @@ def clear_state() -> None:
 
 def main() -> int:
     mode = sys.argv[1] if len(sys.argv) > 1 else "check"
+    if not wait_for_deploy():
+        print("自动发布占用锁超过 %d 秒，按实际状态继续巡检" % DEPLOY_WAIT_S)
     now = time.strftime("%Y-%m-%d %H:%M")
 
     checks = [check_site, check_services, check_oneshot, check_disk, check_mem, check_bridge]
