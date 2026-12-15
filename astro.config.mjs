@@ -14,7 +14,11 @@ export default defineConfig({
   outDir: process.env.QINGWU_STAGE === '1' ? './.dist-next' : './dist',
   adapter: vercel(),
   // 后台不进 sitemap：它本来就叫 noindex，别一边禁止收录一边把地址交出去
-  integrations: [react(), mdx(), sitemap({ filter: (page) => !page.includes('/admin') && !page.includes('/drafts') })],
+  integrations: [react(), mdx(), sitemap({
+    filter: (page) => !page.includes('/admin') && !page.includes('/drafts'),
+    // public/ 里的独立文章页 sitemap 扫不到，手动补一条（《我给友文页开了扇窗》）
+    customPages: ['https://www.qingwu.ink/blog/friend-window/'],
+  })],
   /*
    * 代码块高亮：换成自定义暖棕主题（见 src/lib/shiki-qingwu.mjs）。
    * 默认 github-dark 的蓝黑底压在这站的奶油纸张上太跳 —— 深色块本身没问题，

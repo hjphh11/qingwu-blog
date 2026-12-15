@@ -27,6 +27,10 @@ const blog = defineCollection({
     // 置顶之间的先后顺序（后台「置顶区上下移动」写入）。数字小的在前；
     // 不填则排在有值的后面，同组内仍按发布时间倒序。只有 pinned=true 时才有意义。
     pinOrder: z.number().int().optional(),
+    // 独立页面：文章正文不走 markdown 模板，页面 HTML 由 public/blog/<id>/index.html 提供
+    // （比如《我给友文页开了扇窗》那种专门排版的单页）。条目照常进列表 / RSS / 搜索 / sitemap，
+    // 只是 [slug].astro 跳过它，避免和 public 里的同名页面打架。
+    custom: z.boolean().default(false),
   }),
 });
 

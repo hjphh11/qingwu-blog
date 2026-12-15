@@ -11,7 +11,9 @@ import { categoryLabel } from '../../data/categories';
 import { SITE } from '../../config';
 
 export async function getStaticPaths() {
-  const posts = (await getCollection('blog')).filter((p) => !p.data.draft);
+  // custom=true 的文章页面是手写 HTML（public/blog/<id>/index.html），这里不生成，
+  // 否则两处都会写同一个 /blog/<id>/index.html
+  const posts = (await getCollection('blog')).filter((p) => !p.data.draft && !p.data.custom);
   return posts.map((post) => ({
     params: { slug: post.id },
     props: { post },
