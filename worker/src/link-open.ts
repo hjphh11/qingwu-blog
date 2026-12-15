@@ -153,6 +153,7 @@ export async function getLinkEmbed(request: Request, env: Env): Promise<Response
   const key = target.hostname.replace(/^www\./i, '').toLowerCase();
   const cached = cacheGet(key);
   if (cached) {
+    allowBrowserCache(headers, 6 * 3600);
     return json({ ok: true, embeddable: cached.embeddable, reason: cached.reason }, 200, headers);
   }
 
@@ -177,7 +178,19 @@ export async function getLinkEmbed(request: Request, env: Env): Promise<Response
     /* 取消失败无所谓，连接自己会断 */
   }
   cacheSet(key, verdict);
+  allowBrowserCache(headers, 6 * 3600);
   return json({ ok: true, embeddable: verdict.embeddable, reason: verdict.reason }, 200, headers);
+}
+
+/**
+ * 让浏览器把结论/正文缓存一会儿。
+ *
+ * 只写 `private`：CORS 的 ACAO 是按请求的 Origin 回显的，公共缓存会把
+ * A 站的源串给 B 站；`Vary: Origin` 一并带上。失败与 `unknown` 不加 —— 那些要立刻重试。
+ */
+function allowBrowserCache(headers: Record<string, string>, seconds: number) {
+  headers['cache-control'] = `private, max-age=${seconds}`;
+  headers['vary'] = 'Origin';
 }
 
 // ——————————————————————————————————————————————
@@ -708,6 +721,8 @@ export async function getLinkRead(request: Request, env: Env): Promise<Response>
 
   const words = textLength(content);
 
+  // 正文抓回来就不会频繁变；浏览器自己缓存半小时，同一访客重开/刷新不用再找 worker
+  allowBrowserCache(headers, 1800);
   return json(
     {
       ok: true,

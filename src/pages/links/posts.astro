@@ -79,7 +79,7 @@ const sites = friends.map(f => ({
   type EmbedResult = { ok: boolean; embeddable?: boolean; reason?: string };
   type ReadResult = { ok: boolean; reason?: string; title?: string; site?: string; published?: string; html?: string; words?: number };
 
-  /** 阅读窗的一次打开状态。关掉就把整份丢掉 —— 没有「半开」的中间态。 */
+  /** 阅读窗的一次打开状态。关掉后不立刻销毁，留进 this.kept，下次同篇直接复用。 */
   interface ReaderUi {
     root: HTMLElement;
     load: HTMLElement;
@@ -95,11 +95,29 @@ const sites = friends.map(f => ({
     face: HTMLImageElement;
     initial: HTMLElement;
     post: FriendPost;
+    /** 归一化后的 URL，用来判断「是不是同一篇」 */
+    key: string;
+    /** 已经装载出来的内容形态；null = 还没走到分流 */
+    mode: 'frame' | 'read' | null;
+    /** 内容已经出来（iframe 已开窗 / 正文已渲染）。只有 settled 的窗口才值得留着复用 */
+    settled: boolean;
+    /** 阅读模式关闭时记住的滚动位置，复用时回到原处 */
+    scroll?: number;
     pushed: boolean;
     closing: boolean;
     lastFocus: HTMLElement | null;
     abort: AbortController;
   }
+
+  /** 同一个 URL 可能写法略有差别（尾部斜杠 / 百分号编码），比之前先归一化 */
+  function urlKey(url: string) {
+    try { return new URL(url).href; } catch { return url; }
+  }
+
+  /** 最多留几扇已经打开过的窗口（含正在看的那扇，iframe 最多同时存在 KEEP_MAX + 1 个） */
+  const KEEP_MAX = 2;
+  /** 阅读模式正文缓存上限（篇） */
+  const READ_CACHE_MAX = 24;
 
   function dateLabel(day: string) {
     const diff = Math.floor((Date.now() - Date.parse(day)) / 86400000);
@@ -126,6 +144,26 @@ const sites = friends.map(f => ({
     private sites = new Map<string, Site>();
     /** host → 能不能嵌。探测一次就够，同一趟浏览里不必反复问后端。 */
     private embedCache = new Map<string, boolean>();
+    /**
+     * 关掉的窗口先不销毁，藏起来留着：同一篇再点时直接拿出来，
+     * iframe 不重新加载、阅读模式不重新抓，滚动位置也还在。
+     * Map 的插入序当 LRU 用，超过 KEEP_MAX 就销毁最久的那扇。
+     */
+    private kept = new Map<string, ReaderUi>();
+    /** url → 已抓到的阅读模式正文（窗口被淘汰后还有这层兜底，不用再找 worker 抓一遍） */
+    private readCache = new Map<string, ReadResult>();
+    /**
+     * 开窗前的 history.state（Astro ClientRouter 放的 { index, scrollX, scrollY }）。
+     *
+     * ⚠️ 为什么打开窗口要先把它置 null 再 push：
+     * ClientRouter 监听了 popstate，只要回到的那条记录 state 非 null 就会当成一次
+     * 页面导航 —— 重新 fetch 当前 URL 并 swap 整页 DOM。关窗时 history.back()
+     * 正好会触发它，于是「看完关掉」看起来就是友文页又刷新了一遍。
+     * 置 null 后 ClientRouter 的 onPopState 直接 return，关窗就只是关窗；
+     * 回到这条记录后我们再 replaceState 把原 state 补回去（index/滚动位置不失）。
+     */
+    private historyBackup: unknown = null;
+    private historyBackedUp = false;
     private locked = false;
 
     async connectedCallback() {
@@ -226,7 +264,10 @@ const sites = friends.map(f => ({
       this.request?.abort();
       this.sizes?.disconnect();
       // 页面被 Astro 换走时窗口不能留成孤儿（<body> 上的节点不会跟着元素卸载）
-      if (this.ui) this.hardClose();
+      if (this.ui) this.hardClose(false);
+      for (const ui of this.kept.values()) this.destroyUi(ui);
+      this.kept.clear();
+      this.readCache.clear();
       document.removeEventListener('keydown', this.onKey);
       window.removeEventListener('popstate', this.onPop);
     }
@@ -254,6 +295,35 @@ const sites = friends.map(f => ({
       const tpl = document.getElementById('q-reader-tpl') as HTMLTemplateElement | null;
       if (!tpl) return;
 
+      const key = urlKey(post.url);
+
+      /*
+       * 命中之前关掉还没销毁的窗口：直接拿出来重新挂上，不重新探测/抓取，
+       * iframe 不重新加载（页面状态、滚动位置都还在）。
+       * 复用的节点上原有的事件监听都还在，这里只补「每次打开」才做的事。
+       */
+      const kept = this.kept.get(key);
+      if (kept) {
+        this.kept.delete(key);
+        kept.post = post;
+        kept.ext.href = kept.ext2.href = post.url;
+        delete kept.root.dataset.closing;
+        kept.root.hidden = false;
+        kept.closing = false;
+        kept.pushed = false;
+        this.ui = kept;
+        this.lockScroll();
+        document.addEventListener('keydown', this.onKey);
+        window.addEventListener('popstate', this.onPop);
+        if (!continueInWindow) this.pushReaderEntry();
+        kept.pushed = true;
+        if (kept.scroll !== undefined && !kept.prose.hidden) {
+          const top = kept.scroll;
+          requestAnimationFrame(() => { kept.prose.scrollTop = top; });
+        }
+        return;
+      }
+
       const root = (tpl.content.cloneNode(true) as DocumentFragment).firstElementChild as HTMLElement;
       const ui: ReaderUi = {
         root,
@@ -270,6 +340,9 @@ const sites = friends.map(f => ({
         face: root.querySelector<HTMLImageElement>('.q-reader__face img')!,
         initial: root.querySelector<HTMLElement>('[data-initial]')!,
         post,
+        key,
+        mode: null,
+        settled: false,
         pushed: false,
         closing: false,
         lastFocus: document.activeElement as HTMLElement | null,
@@ -323,7 +396,7 @@ const sites = friends.map(f => ({
       // 打开才写历史，关掉才退回去 —— 手机返回键第一下先关窗，而不是离开友文页。
       // 窗口里翻下一篇不重复写，但**照样标记 pushed**：这一条历史仍然欠着一次 back，
       // 否则关窗后地址栏会残留一个「按返回没反应」的条目。
-      if (!continueInWindow) history.pushState({ qReader: true }, '');
+      if (!continueInWindow) this.pushReaderEntry();
       ui.pushed = true;
 
       const cached = this.embedCache.get(post.host);
@@ -350,6 +423,7 @@ const sites = friends.map(f => ({
     }
 
     private attachFrame(ui: ReaderUi) {
+      ui.mode = 'frame';
       const frame = document.createElement('iframe');
       frame.src = ui.post.url;
       frame.title = ui.post.title;
@@ -360,6 +434,7 @@ const sites = friends.map(f => ({
       frame.setAttribute('allowfullscreen', '');
       frame.addEventListener('load', () => {
         if (this.ui !== ui || ui.closing) return;
+        ui.settled = true;
         ui.load.hidden = true;
       }, { once:true });
       ui.frame.append(frame);
@@ -375,13 +450,29 @@ const sites = friends.map(f => ({
        */
       ui.frame.hidden = false;
       window.setTimeout(() => {
-        if (this.ui === ui && !ui.closing) ui.load.hidden = true;
+        if (this.ui === ui && !ui.closing) {
+          // 700ms 还没 load 也算「开过」，关掉时可以留着，下次接着展示（iframe 本身还在加载）
+          ui.settled = true;
+          ui.load.hidden = true;
+        }
       }, 700);
     }
 
     private async attachRead(ui: ReaderUi) {
+      ui.mode = 'read';
       ui.loadText.textContent = '对方不让嵌，正在把正文抄过来…';
-      const data = await this.getJson<ReadResult>(`/link-read?url=${encodeURIComponent(ui.post.url)}`, ui.abort.signal);
+      let data = this.readCache.get(ui.key) ?? null;
+      if (!data) {
+        data = await this.getJson<ReadResult>(`/link-read?url=${encodeURIComponent(ui.post.url)}`, ui.abort.signal);
+        if (this.ui !== ui || ui.closing) return;
+        if (data?.ok && data.html) {
+          this.readCache.set(ui.key, data);
+          while (this.readCache.size > READ_CACHE_MAX) {
+            const oldest = this.readCache.keys().next().value as string;
+            this.readCache.delete(oldest);
+          }
+        }
+      }
       if (this.ui !== ui || ui.closing) return;
 
       if (!data?.ok || !data.html) {
@@ -407,6 +498,7 @@ const sites = friends.map(f => ({
       ui.load.hidden = true;
       ui.prose.hidden = false;
       ui.prose.scrollTop = 0;
+      ui.settled = true;
       // 抄过来的正文可能一张图都没有，也可能首屏就是图：让焦点落到可滚动区，方向键就能读
       ui.prose.tabIndex = -1;
       ui.prose.focus({ preventScroll:true });
@@ -466,8 +558,31 @@ const sites = friends.map(f => ({
       }
     };
 
+    /**
+     * 推一条阅读窗的历史记录。先把当前页面的 state 存下来并置 null（见字段注释），
+     * 关窗 back 回来时 ClientRouter 才不会把这一下当成页面导航重新拉一遍。
+     */
+    private pushReaderEntry() {
+      if (!this.historyBackedUp) {
+        this.historyBackup = history.state;
+        this.historyBackedUp = true;
+        history.replaceState(null, '');
+      }
+      history.pushState({ qReader: true }, '');
+    }
+
+    /** 回到友文页那条记录后，把原来的 state（index/滚动位置）补回去 */
+    private restoreReaderEntry() {
+      if (!this.historyBackedUp) return;
+      this.historyBackedUp = false;
+      history.replaceState(this.historyBackup ?? null, '');
+      this.historyBackup = null;
+    }
+
     private onPop = () => {
-      if (this.ui) this.hardClose();
+      if (!this.ui) return;
+      this.restoreReaderEntry();
+      this.hardClose();
     };
 
     private close() {
@@ -482,20 +597,53 @@ const sites = friends.map(f => ({
       this.hardClose();
     }
 
-    private hardClose() {
+    /** 真正销毁一扇窗：中止请求、抽掉 iframe（停掉对方站的音视频）、移除节点 */
+    private destroyUi(ui: ReaderUi) {
+      ui.abort.abort();
+      ui.frame.replaceChildren();
+      ui.root.remove();
+    }
+
+    private hardClose(keepCache = true) {
       const ui = this.ui;
       if (!ui) return;
       this.ui = undefined;
-      ui.abort.abort();
-      // 先把 iframe 抽掉：否则对方站的视频/音乐会在淡出那 170ms 里继续响
-      ui.frame.replaceChildren();
       document.removeEventListener('keydown', this.onKey);
       window.removeEventListener('popstate', this.onPop);
 
+      /*
+       * 已经装载出内容的窗口不销毁，藏起来留进 kept（LRU），同一篇再点直接复用；
+       * 还在加载中 / 加载失败（fall）的不留 —— 留着也只是半成品，下次重新来更干净。
+       */
+      const keep = keepCache && ui.settled;
+      if (keep) {
+        ui.pushed = false;
+        this.kept.set(ui.key, ui);
+        while (this.kept.size > KEEP_MAX) {
+          const oldest = this.kept.keys().next().value as string;
+          const victim = this.kept.get(oldest)!;
+          this.kept.delete(oldest);
+          this.destroyUi(victim);
+        }
+      } else {
+        ui.abort.abort();
+      }
+
       const finish = () => {
-        ui.root.remove();
-        this.unlockScroll();
-        ui.lastFocus?.focus?.({ preventScroll:true });
+        // 淡出这 170ms 里又打开了同一篇：窗口已被复用，别把藏起来 / 销毁掉
+        if (this.ui === ui) return;
+        if (keep) {
+          ui.scroll = ui.prose.hidden ? undefined : ui.prose.scrollTop;
+          ui.root.hidden = true;
+          delete ui.root.dataset.closing;
+        } else {
+          this.destroyUi(ui);
+        }
+        // 只有当前没有别的窗开着时才解锁滚动 / 归还焦点，免得把新开的窗也解了锁
+        if (!this.ui) {
+          this.unlockScroll();
+          ui.lastFocus?.focus?.({ preventScroll:true });
+        }
       };
 
       if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) finish();
