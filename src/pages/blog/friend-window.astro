@@ -9,6 +9,9 @@
  * [slug].astro 会跳过它（否则会生成同路径的普通文章页）。
  */
 import Layout from '../../layouts/Layout.astro';
+import ContactExpand from '../../components/ContactExpand.tsx';
+import PostComments from '../../components/PostComments.tsx';
+import { SITE } from '../../config';
 
 const title = '给友文开了一个窗户';
 const description = '点开一篇，读完接着往下翻。给清吾做友文阅读窗时，我弄丢了 818 个字，又多读出六万字。';
@@ -22,7 +25,12 @@ const description = '点开一篇，读完接着往下翻。给清吾做友文�
 <article>
 <header class="hero">
   <div class="hero__text">
-    <time class="rv-load" style="--d:40ms" datetime="2026-12-15">2026 年 12 月 15 日</time>
+    <div class="hero__meta rv-load" style="--d:40ms">
+      <time datetime="2026-12-15">2026 年 12 月 15 日</time>
+      {/* 真实阅读量（口径同普通文章页 /stats 的 hits）。拿不到就整块藏起来，
+          绝不留一个空的「阅读 次」。 */}
+      <span class="hero__views" data-views-path="/blog/friend-window" hidden>阅读 <b data-views-num></b> 次</span>
+    </div>
     <h1 class="rv-load" style="--d:110ms"><span class="head-a">给友文</span><span>开了<span class="u">一个窗户<svg class="scribble" viewBox="0 0 220 14" preserveAspectRatio="none" aria-hidden="true"><path fill="#f3ac9b" d="M2 9Q89-5 212 5Q223 8 213 11Q135 4 6 14Q-3 14 2 9Z"/></svg></span></span></h1>
     <p class="rv-load" style="--d:180ms">清吾有个<a href="https://www.qingwu.ink/links/posts/">友文页</a>，朋友们最近写了什么，都能在那儿看到。以前每点一篇，浏览器就多开一个标签页。随便逛一圈，标签栏就挤满了。</p>
     <p class="rv-load" style="--d:240ms">我给它加了扇窗。点开文章，就在这页读。看完一关，接着往下翻。</p>
@@ -221,6 +229,25 @@ const description = '点开一篇，读完接着往下翻。给清吾做友文�
   <button class="viewer__nav viewer__nav--next" type="button" aria-label="下一张"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
 </div>
 </div>
+
+{/* 文末：分享 + 评论区（和普通文章页同一套组件、同一套统一身份与后端，
+    评论「点赞」也在 PostComments 里）。
+    ⚠️ 必须放在 .fw 外层：文章自己的 `.fw a` / `.fw button` 重置规则会把组件样式带歪。 */}
+<div class="fw-tail">
+  <div class="fw-tail__in">
+    <div class="fw-tail__share">
+      <ContactExpand
+        client:load
+        variant="share"
+        label="分享"
+        url={`${SITE.url}/blog/friend-window`}
+        title={title}
+        email={SITE.email}
+      />
+    </div>
+    <PostComments client:visible path="/blog/friend-window" />
+  </div>
+</div>
 </Layout>
 
 <style is:global>
@@ -289,6 +316,13 @@ body.q-fw::after{
 }
 .fw main{position:relative;z-index:2}
 
+/* —— 文末：分享 / 评论区 ——
+   挂在 .fw 作用域外（组件不吃文章自己的 a/button 重置），
+   但横轴仍对齐正文列：宽屏贴左缘（与 .layout 的 space-between 同线），窄屏居中。 */
+.fw-tail{position:relative;z-index:2;max-width:var(--shell-max);margin:0 auto;padding:clamp(1rem,2vw,1.5rem) var(--shell-gutter) 0}
+.fw-tail__in{max-width:var(--col);margin:0 auto}
+@media (min-width:1120px){.fw-tail__in{margin-left:0;margin-right:auto}}
+
 /* —— 阅读进度 —— */
 .fw .progress{position:fixed;inset:auto 0 0;height:3px;z-index:80;pointer-events:none}
 .fw .progress i{
@@ -329,8 +363,13 @@ body.q-fw::after{
   display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);
   gap:clamp(20px,4vw,56px);align-items:center;
 }
+.fw .hero__meta{display:flex;align-items:center;flex-wrap:wrap;gap:10px 14px}
 .fw .hero time{display:inline-flex;align-items:center;gap:10px;font-size:13px;letter-spacing:.16em;color:var(--muted);font-variant-numeric:tabular-nums}
 .fw .hero time::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--red);box-shadow:0 0 0 4px rgba(183,53,78,.13)}
+.fw .hero__views{display:inline-flex;align-items:center;gap:10px;font-size:13px;letter-spacing:.06em;color:var(--muted);font-variant-numeric:tabular-nums}
+.fw .hero__views::before{content:"";width:4px;height:4px;border-radius:50%;background:var(--line-2)}
+.fw .hero__views b{font-weight:500}
+.fw .hero__views[hidden]{display:none}
 .fw .hero h1{font:400 clamp(36px,3.85vw,58px)/1.3 var(--book);letter-spacing:.02em;color:var(--ink);margin:16px 0 22px;text-wrap:balance}
 .fw .hero h1 span{position:relative;display:inline-block;white-space:nowrap}
 .fw .hero h1 svg{position:absolute;left:-2%;top:92%;width:104%;height:12px;overflow:visible;transform-origin:0 50%}
@@ -551,6 +590,7 @@ html.locked body{padding-right:var(--sbw,0px)}
   .fw .mast__link{font-size:13px;padding:6px 8px}
   .fw .hero{display:flex;flex-direction:column;align-items:center;padding-top:5.75rem;padding-bottom:22px;gap:0}
   .fw .hero__text{display:contents}
+  .fw .hero__meta{order:0;justify-content:center}
   .fw .hero time{order:0;font-size:12px}
   .fw .hero h1{order:1;text-align:center;margin:10px 0 2px;font-size:clamp(28px,8.6vw,42px)}
   .fw .hero__scene{order:2;width:min(76%,300px);margin:14px auto}
@@ -581,7 +621,7 @@ html.locked body{padding-right:var(--sbw,0px)}
 @media print{
   body.q-fw{background:#fff;font-size:11pt}
   body.q-fw::before, body.q-fw::after{display:none}
-  .fw .progress, .fw .mast, .fw .toc, .fw .viewer, .fw .totop, .fw .gallery__bar, .fw .copy{display:none!important}
+  .fw .progress, .fw .mast, .fw .toc, .fw .viewer, .fw .totop, .fw .gallery__bar, .fw .copy, .fw-tail{display:none!important}
   .fw .hero{display:block;padding:0 0 16pt}
   .fw .hero h1{font-size:22pt;margin:8pt 0}
   .fw .hero__scene{width:62%;margin:10pt auto}
@@ -835,4 +875,74 @@ html.locked body{padding-right:var(--sbw,0px)}
   else boot();
 })();
 
+</script>
+
+<script is:inline>
+  /*
+   * 单篇阅读量（口径同 [slug].astro）：Worker GET /post-views?path=/blog/friend-window。
+   * 失败一律静默：拿不到就不显示这块，绝不留「阅读 次」的空壳。
+   * 首屏直接跑一次 + astro:page-load 补（ClientRouter 切页），用 data-views-done 幂等。
+   */
+  (function () {
+    if (window.__fwViewsFill) { window.__fwViewsFill(); return; }
+    var DONE = 'data-views-done';
+
+    function apiBase() {
+      var meta = document.querySelector('meta[name="q-hit-endpoint"]');
+      var ep = (meta && meta.getAttribute('content')) || '/api/hit';
+      return ep.replace(/\/hit$/, '');
+    }
+
+    function fmt(n) {
+      if (n >= 10000) return (n / 10000).toFixed(1).replace(/\.0$/, '') + ' 万';
+      return String(n);
+    }
+
+    function fill() {
+      var hosts = document.querySelectorAll('[data-views-path]');
+      if (!hosts.length) return;
+      var url = apiBase() + '/post-views';
+      Array.prototype.forEach.call(hosts, function (el) {
+        if (el.getAttribute(DONE) === '1') return;
+        var p = el.getAttribute('data-views-path');
+        if (!p) return;
+        el.setAttribute(DONE, '1');
+        fetch(url + '?path=' + encodeURIComponent(p), { credentials: 'omit' })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (d) {
+            if (!d || d.ok !== true) return;
+            var pv = Number(d.pv);
+            if (!(pv > 0)) return;
+            var num = el.querySelector('[data-views-num]');
+            if (num) num.textContent = fmt(pv);
+            el.hidden = false;
+          })
+          .catch(function () { /* 静默 */ });
+      });
+    }
+
+    window.__fwViewsFill = fill;
+    fill();
+    document.addEventListener('astro:page-load', fill);
+  })();
+</script>
+
+<script is:inline>
+  /*
+   * 从 /account 的「我的留言」点「定位」回来时地址带 `#c-12`。
+   * 评论区是 client:visible —— 不滚进视口就不水合，先把评论区滚进视口触发水合；
+   * 等 React 挂载后 PostComments 会读到 hash、精确滚到那一条并标亮。
+   */
+  (function () {
+    var jump = function () {
+      if (!/^#c-\d+$/.test(location.hash)) return;
+      var box = document.getElementById('comments');
+      if (box) box.scrollIntoView({ block: 'center' });
+    };
+    jump();
+    if (!window.__fwCommentsJumpWired) {
+      window.__fwCommentsJumpWired = true;
+      document.addEventListener('astro:page-load', jump);
+    }
+  })();
 </script>
