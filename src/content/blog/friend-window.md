@@ -1,5 +1,5 @@
 ---
-title: "我给友文页开了扇窗"
+title: "给友文开了一个窗户"
 description: "点开一篇，读完接着往下翻。给清吾做友文阅读窗时，我弄丢了 818 个字，又多读出六万字。"
 cover: https://www.qingwu.ink/images/blog/friend-window.webp
 guide: "清吾的友文页点开文章不再跳走，而是在本站开一扇窗：能嵌的装进原站，不能嵌的把正文抄过来。"
