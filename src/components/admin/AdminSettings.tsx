@@ -672,6 +672,9 @@ export default function AdminSettings() {
                     </div>
                     <p className="q-admin-hint" style={{ margin: '6px 0 0' }}>
                       {keyHint(keyMeta?.writer)}
+                      <br />
+                      DeepSeek 的密钥是以 <code>sk-</code> 开头的完整字符串（创建时只显示一次）；
+                      别把控制台列表里的「密钥 ID」（UUID）当成密钥。
                     </p>
                   </div>
 

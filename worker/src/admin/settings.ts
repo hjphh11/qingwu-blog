@@ -424,6 +424,35 @@ export async function getSettings(_request: Request, env: Env, _admin: Admin): P
   });
 }
 
+/** 是否为 DeepSeek 官方地址（空地址 = 代码默认，也是 DeepSeek）。 */
+function isDeepSeekBase(base: string): boolean {
+  const s = str(base) || 'https://api.deepseek.com';
+  try {
+    return /(^|\.)deepseek\.com$/i.test(new URL(s).hostname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 密钥形态兜底（2026-12-15 加）。
+ *
+ * 站长把 DeepSeek 控制台里的**密钥 ID**（UUID，形如 `8addb7ec-…-fa0c`）当成 key 填了进来，
+ * 上游每次都回 401 Authentication Fails。换了几次「密钥」其实换的都是同一种 ID，
+ * 页面上只看到一段英文报错，很难联想到是粘错了东西。
+ *
+ * DeepSeek 的 API key 一定以 `sk-` 开头，在保存入口直接挡掉并说清楚。
+ * 只对指向 DeepSeek 的通道生效 —— 别的供应商（Jev 的 `apikey_…` 等）不套这个规则。
+ */
+function keyShapeError(ch: 'writer' | 'judge', key: string, base: string): string | null {
+  const k = str(key);
+  if (!k) return null;
+  if (isDeepSeekBase(base) && !/^sk-[A-Za-z0-9_-]{16,}$/.test(k)) {
+    return `${ch} 的密钥格式不对：DeepSeek 的 API key 以 sk- 开头（形如 sk-xxxxxxxx…，创建时只显示一次）。你填的这串看起来是「密钥 ID」或别的内容，不是密钥本身 —— 请到 DeepSeek 控制台重新创建并复制完整密钥。`;
+  }
+  return null;
+}
+
 export async function patchSettings(request: Request, env: Env, admin: Admin): Promise<Response> {
   let body: Record<string, unknown>;
   try {
@@ -446,6 +475,23 @@ export async function patchSettings(request: Request, env: Env, admin: Admin): P
     patch[k] = v;
   }
   if (Object.keys(patch).length === 0) return json({ ok: false, reason: 'empty' }, 400);
+
+  // 密钥形态校验：按「补丁 + 当前库值 + env」算出实际地址，只校验本次真的改了的 key
+  const cur = await loadSettings(env);
+  const curStr = (v: unknown): string => String(v ?? '').trim();
+  if (curStr(patch['ai.writer.key'])) {
+    const base = curStr(patch['ai.writer.base']) || cur.ai.writer.base || str(env.AI_BASE_URL);
+    const err = keyShapeError('writer', curStr(patch['ai.writer.key']), base);
+    if (err) return json({ ok: false, reason: 'bad_key', message: err }, 400);
+  }
+  if (curStr(patch['ai.judge.key'])) {
+    const provider = (curStr(patch['ai.judge.provider']) || cur.ai.judge.provider || str(env.AI_JUDGE_PROVIDER)).toLowerCase();
+    if (provider !== 'jev') {
+      const base = curStr(patch['ai.judge.base']) || cur.ai.judge.base || str(env.AI_BASE_URL);
+      const err = keyShapeError('judge', curStr(patch['ai.judge.key']), base);
+      if (err) return json({ ok: false, reason: 'bad_key', message: err }, 400);
+    }
+  }
 
   try {
     const s = await saveSettings(env, admin, patch);
