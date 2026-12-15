@@ -164,6 +164,12 @@ const sites = friends.map(f => ({
      */
     private historyBackup: unknown = null;
     private historyBackedUp = false;
+    /** pushReaderEntry 之后那一刻的 history.length，用来发现 iframe 里已经翻过页（历史里多了条目） */
+    private readerLen = 0;
+    /** 关窗后等 popstate 的兜底计时（iframe 条目挡在前面时 popstate 不会来） */
+    private closeTimer = 0;
+    /** 兜底清理历史时，一步一步 back 的步间计时 */
+    private sweepTimer = 0;
     private locked = false;
 
     async connectedCallback() {
@@ -263,6 +269,7 @@ const sites = friends.map(f => ({
     disconnectedCallback() {
       this.request?.abort();
       this.sizes?.disconnect();
+      this.cancelPending();
       // 页面被 Astro 换走时窗口不能留成孤儿（<body> 上的节点不会跟着元素卸载）
       if (this.ui) this.hardClose(false);
       for (const ui of this.kept.values()) this.destroyUi(ui);
@@ -291,6 +298,8 @@ const sites = friends.map(f => ({
       // 窗口里再点一篇：原地换内容，不叠第二层窗，也不再多写一条历史
       const continueInWindow = Boolean(this.ui);
       if (this.ui) this.hardClose();
+      // 上一次关窗还在后台清历史：别再叠新的计时器进去（pushReaderEntry 会接着用当前 state）
+      this.cancelPending();
 
       const tpl = document.getElementById('q-reader-tpl') as HTMLTemplateElement | null;
       if (!tpl) return;
@@ -533,6 +542,9 @@ const sites = friends.map(f => ({
     private onKey = (event: KeyboardEvent) => {
       const ui = this.ui;
       if (!ui) return;
+      // 阅读窗里的图点开后是全站灯箱（现在浮在阅读窗上面）：灯箱开着时键盘归它，
+      // 否则 Esc 会把后面的阅读窗一起关掉、Tab 也会被两边各抢一次。
+      if (document.documentElement.classList.contains('q-zoom-open')) return;
 
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -569,6 +581,7 @@ const sites = friends.map(f => ({
         history.replaceState(null, '');
       }
       history.pushState({ qReader: true }, '');
+      this.readerLen = history.length;
     }
 
     /** 回到友文页那条记录后，把原来的 state（index/滚动位置）补回去 */
@@ -585,16 +598,61 @@ const sites = friends.map(f => ({
       this.hardClose();
     };
 
+    private cancelPending() {
+      window.clearTimeout(this.closeTimer);
+      window.clearTimeout(this.sweepTimer);
+      this.closeTimer = 0;
+      this.sweepTimer = 0;
+    }
+
     private close() {
       const ui = this.ui;
       if (!ui || ui.closing) return;
       if (ui.pushed) {
-        // 交给 popstate 收尾：这样「✕」和「手机返回键」走同一条路，不会退两次
         ui.closing = true;
-        history.back();
+        /*
+         * ⚠️ iframe 里的每次导航都会在浏览历史里叠一条条目（在阅读窗条目之上），
+         *    而且这些条目的 history.state 还是 {qReader:true}（看不出区别）。
+         *    history.back() 先退的是它们，popstate 又只在回到同文档的友文页条目时才派发，
+         *    于是窗口卡在 closing=true，之后再点 ✕ / 遮罩都被 `ui.closing` 挡住。
+         */
+        if (history.length === this.readerLen) {
+          // 没翻过页：交给 popstate 收尾，和「手机返回键」走同一条路，不会退两次
+          history.back();
+          window.clearTimeout(this.closeTimer);
+          this.closeTimer = window.setTimeout(() => {
+            this.closeTimer = 0;
+            if (this.ui !== ui || !ui.closing) return;
+            this.hardClose();
+            this.sweepHistory();
+          }, 320);
+          return;
+        }
+        // 历史里已经叠了 iframe 的条目：先关窗（别让用户再等一次 back），再逐步退回去
+        this.hardClose();
+        this.sweepHistory();
         return;
       }
       this.hardClose();
+    }
+
+    /**
+     * 把历史从当前位置逐步退回到友文页原条目（打开时被 replaceState(null) 过的那条）。
+     * 每步之间留点空，等浏览器走完上一次 traversal 再 back —— 叠在一起会被排队/吞掉。
+     * 回到 state === null 的原条目就 restoreReaderEntry() 把原 state 补回去。
+     */
+    private sweepHistory(remaining = 24) {
+      window.clearTimeout(this.sweepTimer);
+      this.sweepTimer = 0;
+      if (history.state === null || remaining <= 0) {
+        this.restoreReaderEntry();
+        return;
+      }
+      history.back();
+      this.sweepTimer = window.setTimeout(() => {
+        this.sweepTimer = 0;
+        this.sweepHistory(remaining - 1);
+      }, 140);
     }
 
     /** 真正销毁一扇窗：中止请求、抽掉 iframe（停掉对方站的音视频）、移除节点 */
@@ -608,6 +666,8 @@ const sites = friends.map(f => ({
       const ui = this.ui;
       if (!ui) return;
       this.ui = undefined;
+      window.clearTimeout(this.closeTimer);
+      this.closeTimer = 0;
       document.removeEventListener('keydown', this.onKey);
       window.removeEventListener('popstate', this.onPop);
 

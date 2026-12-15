@@ -14,7 +14,11 @@
 .q-zoom {
   position: fixed;
   inset: 0;
-  z-index: 300; /* 高于导航(54)/搜索层(60)/爱弥斯(30)，低于开屏兜底层 */
+  /*
+   * 350：必须高于友文阅读窗（.q-reader，340）—— 阅读模式里的正文也能点开放大，
+   * 原来 300 会被遮罩压住，图「显示在阅读窗下面」。仍低于开屏层(55)等其它高层。
+   */
+  z-index: 350;
   display: grid;
   place-items: center;
   padding: clamp(0.75rem, 4vw, 3rem);
