@@ -11,8 +11,8 @@ import { categoryLabel } from '../../data/categories';
 import { SITE } from '../../config';
 
 export async function getStaticPaths() {
-  // custom=true 的文章页面是手写 HTML（public/blog/<id>/index.html），这里不生成，
-  // 否则两处都会写同一个 /blog/<id>/index.html
+  // custom=true 的文章由自己的 .astro 路由渲染（如 friend-window.astro），这里不生成，
+  // 否则两处会抢同一个 /blog/<id>/ 路径
   const posts = (await getCollection('blog')).filter((p) => !p.data.draft && !p.data.custom);
   return posts.map((post) => ({
     params: { slug: post.id },

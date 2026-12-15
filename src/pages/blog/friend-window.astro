@@ -1,0 +1,831 @@
+---
+/*
+ * 《给友文开了一个窗户》—— 专门排版的单篇文章。
+ *
+ * 和普通文章（src/content/blog/*.md 走 [slug].astro）不同：
+ * 这一页走站点 Layout，所以**真导航栏、页脚、搜索、访问统计都是站内的**；
+ * 只保留文章自己的纸张视觉（作用域全在 .fw 里，避免影响导航/页脚）。
+ * 对应的条目 src/content/blog/friend-window.md 带 custom: true，
+ * [slug].astro 会跳过它（否则会生成同路径的普通文章页）。
+ */
+import Layout from '../../layouts/Layout.astro';
+
+const title = '给友文开了一个窗户';
+const description = '点开一篇，读完接着往下翻。给清吾做友文阅读窗时，我弄丢了 818 个字，又多读出六万字。';
+---
+
+<Layout title={`${title} · 清吾`} description={description} image="/images/blog/friend-window.webp" bodyClass="q-fw">
+<div class="fw">
+<div class="progress" aria-hidden="true"><i></i></div>
+
+<main>
+<article>
+<header class="hero">
+  <div class="hero__text">
+    <time class="rv-load" style="--d:40ms" datetime="2026-12-15">2026 年 12 月 15 日</time>
+    <h1 class="rv-load" style="--d:110ms"><span class="head-a">给友文</span><span>开了<span class="u">一个窗户<svg class="scribble" viewBox="0 0 220 14" preserveAspectRatio="none" aria-hidden="true"><path fill="#f3ac9b" d="M2 9Q89-5 212 5Q223 8 213 11Q135 4 6 14Q-3 14 2 9Z"/></svg></span></span></h1>
+    <p class="rv-load" style="--d:180ms">清吾有个<a href="https://www.qingwu.ink/links/posts/">友文页</a>，朋友们最近写了什么，都能在那儿看到。以前每点一篇，浏览器就多开一个标签页。随便逛一圈，标签栏就挤满了。</p>
+    <p class="rv-load" style="--d:240ms">我给它加了扇窗。点开文章，就在这页读。看完一关，接着往下翻。</p>
+    <p class="rv-load" style="--d:300ms">原以为一个下午就能搞定。结果一篇 818 字的文章，我的程序愣是一个字都没找到。换了另一篇，它又给我找出了六万字。</p>
+  </div>
+  <div class="hero__scene rv-load" style="--d:160ms">
+    <div class="scene-float">
+<svg class="scene" viewBox="0 0 500 356" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#91c8cf"/><stop offset=".62" stop-color="#ffeaca"/><stop offset="1" stop-color="#ffb59d"/></linearGradient>
+ <linearGradient id="wood" x2=".24" y2="1"><stop stop-color="#ffedca"/><stop offset="1" stop-color="#eaa27e"/></linearGradient>
+ <linearGradient id="glass" x2=".55" y2="1"><stop stop-color="#fff4dc"/><stop offset="1" stop-color="#fed2bb"/></linearGradient>
+ <clipPath id="outside"><path d="M132 40H371V290H132Z"/></clipPath>
+ <path id="cloud" d="M0 0Q4-7 24-6Q34-24 52-17Q73-49 97-19Q114-21 121-9Q163-7 166-2Q115 3 0 0Z"/>
+ <g id="house"><path d="M0 0V28H31V0Z" fill="#ffe7c8"/><path d="M-4 2L6-11H28L35 2Z" fill="#d87758"/><path stroke="#976863" stroke-width="4" d="M7 9v4m9-4v4m8-4v4"/></g>
+ <path id="tree" d="M0 0q-13-5-4-35q6-23 10 3Q13 1 0 0Z"/>
+ <g id="wing" stroke="#784437" stroke-width="2.6">
+ <path d="M134 40L60 14V306L134 289Z" fill="url(#wood)"/>
+ <path d="M124 51L71 32V286L124 277Z" fill="url(#glass)"/>
+ <path fill="#fffaf0" opacity=".75" stroke="none" d="M73 132l49-68v27l-49 68Zm0 46 49-69v9l-49 68Zm0 58 49-69v36l-49 66Z"/>
+ <path d="M71 151L124 154V164L71 162Z" fill="#ffd7ae"/>
+ <path d="M60 14L55 18V306H60" fill="#cc7654"/>
+ <path d="M64 26V294M131 47V279" stroke="#fff6d9" stroke-width="2"/>
+ <path d="M65 173v18" stroke-width="5"/>
+ </g>
+ <g id="flower" stroke="none"><path d="M0-4C-14-23-23-2-7 1C-27 11-5 21-2 7C3 27 18 11 7 4C25 6 21-13 6-6C11-26-9-23 0-4" fill="currentColor"/><circle r="4.2" fill="#ffcb53"/></g>
+ <path id="leaf" d="M0 0Q-20 1-23-18Q-3-20 0 0" fill="#658b72" stroke="#516855" stroke-width="1.4"/>
+</defs>
+<ellipse cx="251" cy="320" rx="213" ry="10" fill="#d89870" opacity=".18"/>
+<path fill="#efae87" stroke="#784437" stroke-width="3" d="M119 31H382V302H119Z"/>
+<g clip-path="url(#outside)">
+<path fill="url(#sky)" d="M130 37H373V294H130Z"/>
+<circle cx="290" cy="128" r="41" fill="#ffefbe" opacity=".36"/><circle cx="290" cy="128" r="32" fill="#fff9d7"/>
+<g fill="#fff9ef" class="clouds"><use href="#cloud" transform="translate(69 108) scale(.98)"/><use href="#cloud" transform="translate(311 91) scale(.7)"/><use href="#cloud" transform="translate(276 148) scale(.86)"/><use href="#cloud" transform="translate(119 151) scale(.56)"/></g>
+<path fill="none" stroke="#956256" stroke-width="2" d="M207 94q6-3 10 3q2-7 8-7m7-8q4-1 6 2q1-4 6-5m73 26q5-2 8 2q2-5 7-5"/>
+<path d="M112 183Q162 139 202 164T287 165T389 144V302H111Z" fill="#edac9b"/>
+<path d="M115 163Q154 149 221 184T332 170T390 172V282H110Z" fill="#b58d91"/>
+<path d="M120 193Q180 175 240 194Q316 219 389 169V254H111Z" fill="#84959a"/>
+<g fill="#ffead4"><path d="M103 201H370V292H103Z"/><path d="M302 167h13v36h-13Z"/><path d="M300 169l9-24 8 24Z" fill="#a35751"/></g>
+<path d="M120 206H380V276H120Z" fill="#9dbbc0"/>
+<path d="M185 214H278m-34 6h56m-113 6h30m28 7h87m-87-25h59" stroke="#fff1ca" stroke-width="3"/>
+<g fill="#588278"><use href="#tree" transform="translate(155 236) scale(1.6)"/><use href="#tree" transform="translate(176 227)"/><use href="#tree" transform="translate(346 231) scale(1.3)"/><use href="#tree" transform="translate(329 230)"/></g>
+<use href="#house" x="140" y="215"/><use href="#house" x="177" y="228"/><use href="#house" x="296" y="223"/><use href="#house" x="333" y="213"/>
+<path d="M110 248Q144 221 163 240Q194 224 218 259Q281 221 325 243Q364 211 391 225V302H100Z" fill="#779478"/>
+<g fill="#535e52"><use href="#tree" transform="translate(192 278) scale(1.4)"/><use href="#tree" transform="translate(352 285) scale(2)"/><use href="#tree" transform="translate(330 290) scale(1.55)"/></g>
+</g>
+<g class="wing wing--l"><use href="#wing"/></g><g class="wing wing--r"><use href="#wing" transform="translate(501 0) scale(-1 1)"/></g>
+<g stroke="#784437" stroke-width="2.6">
+<path d="M31 303L61 287H439L470 303V315H31Z" fill="url(#wood)"/>
+<path d="M31 303H470" fill="none"/><path d="M43 307H451" stroke="#ffdebb" stroke-width="3"/>
+<g transform="translate(358 239)">
+<path d="M-8 34H89V52H-8Q-17 44-8 34Z" fill="#cd5c55"/><path d="M1 37H89Q86 42 89 49H1Q-7 43 1 37Z" fill="#fff0c9" stroke-width="1.5"/>
+<path d="M12 18H79Q88 26 79 34H12Z" fill="#85a794"/><path d="M12 21H71Q76 25 71 31H12" fill="#ffedce" stroke-width="1.4"/>
+<path d="M6 2H77V18H6Q-3 9 6 2Z" fill="#df9342"/><path d="M11 5H77Q74 9 77 15H11Q5 10 11 5Z" fill="#fff6dc" stroke-width="1.35"/>
+<path d="M55 43v17l5-4 5 4V43" fill="#ca4657" stroke-width="1.4"/>
+</g>
+<g transform="translate(395 213)">
+<path d="M-13-12h33v25q-1 14-16 14q-17 0-17-14Z" fill="#fff3df"/><path d="M20-7C45-16 41 14 21 11V6C34 6 35-7 20-1Z" fill="#fff0db"/><path d="M-13-6h32" stroke="#c84751" stroke-width="3"/>
+<path class="steam" d="M-5-23C6-30-10-34 0-45M10-23C22-33 4-36 17-53" stroke="#cf7956" fill="none"/>
+</g>
+<g transform="translate(106 239)">
+<path d="M-13-2q7-37-19-54M4-8q-5-48 12-87M10 0q5-45 32-64M-19-5q-17-14-39-14M0-1q-10-51-11-77" stroke="#526e53" fill="none"/>
+<use href="#leaf" x="-12" y="-26"/><use href="#leaf" x="-7" y="-55"/><use href="#leaf" transform="translate(10 -69) scale(-1 1)"/><use href="#leaf" transform="translate(19 -31) scale(-1.2 1.2)"/><use href="#leaf" transform="translate(-28 -15) scale(1.2 1.1)"/>
+<use href="#flower" x="-32" y="-58" color="#d4445b"/><use href="#flower" x="40" y="-58" color="#fa8d7b"/><use href="#flower" x="15" y="-96" color="#e6595e"/><use href="#flower" transform="translate(-12 -79) scale(.68)" color="#ffa638"/>
+<path d="M-32-4H30L21 46Q-1 54-24 46Z" fill="#cf674c"/><rect x="-36" y="-11" width="70" height="14" rx="4" fill="#ed9572"/>
+<path d="M-22 10l5 29" stroke="#ffbc93" stroke-width="5"/>
+</g>
+<g transform="translate(251 296)" stroke-width="3.2">
+<path class="tail" fill="#efa35e" d="M20-17C90-25 55 41 109 23C127 19 128 38 109 42C39 60 73 2 20 3Z"/>
+<path d="M-21-74Q-50-84-42-110L-41-139Q-37-145-18-126Q-1-131 20-126Q36-142 41-139L44-112Q52-84 23-74C31-58 50-46 51-21Q54 3 32 4H-32Q-56 2-50-23Q-49-45-21-74Z" fill="#fff0d9"/>
+<path d="M-40-109L-39-137Q-35-139-19-124Q-3-128 18-124L39-137L42-110Q46-89 27-84Q8-81 2-101Q-11-81-30-85Q-44-88-40-109Z" fill="#efa35e" stroke="none"/>
+<path d="M-16-123l5 11m8-12 3 16m10-15-2 10" fill="none" stroke="#b6643b" stroke-width="4"/>
+<path d="M23-67Q-2-60 4-30Q9-14 32-18Q44-21 49-14Q53-34 23-67Z" fill="#efa35e" stroke="none"/>
+<path d="M-25-74Q0-65 25-74L28-67Q0-57-28-67Z" fill="#d24451" stroke-width="2"/>
+<path d="M-41-95l-15-4m15 8-13 2m96-6 14-4m-14 8 13 2" stroke-width="2"/>
+</g>
+</g>
+<g fill="#e98c84"><path class="petal" d="M173 113q17 0 15 12-13 0-15-12"/><path class="petal p2" d="M328 146q-13-4-18 8 10 3 18-8"/><path class="petal p3" d="M358 73q-13-4-18 8 10 3 18-8"/></g>
+<path class="spark" d="M27 80v24m-10-12h20" stroke="#e6a34b" stroke-width="3" fill="none"/>
+<path class="spark spark--2" d="M468 131v21m-9-11h18" stroke="#e6a34b" stroke-width="3" fill="none"/>
+<path class="spark spark--3" d="M305 12v13m-6-6h12" stroke="#e6a34b" stroke-width="3" fill="none"/>
+</svg>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc" aria-label="本文目录">
+    <div class="toc__inner">
+      <ol>
+        <li><a href="#s1">先看看窗里有什么</a></li>
+        <li><a href="#s2">一张图怎么把整篇文章弄丢了</a></li>
+        <li><a href="#s3">这回找到了，六万字</a></li>
+        <li><a href="#s4">怎么知道读到的是正文？</a></li>
+        <li><a href="#s5">开窗等了十几秒，关窗只想按一下</a></li>
+      </ol>
+    </div>
+  </nav>
+
+  <div class="rule" aria-hidden="true"><span></span></div>
+
+  <div class="fw-prose">
+    <h2 id="s1"><i class="no" aria-hidden="true">01</i><span class="t">先看看窗里有什么</span></h2>
+    <p>点开「朝朝听雨」，迎面就是一张铺满窗口的大图。换成 Hyde Blog 那篇介绍照片水印工具的文章，背景、字号、链接的颜色，全跟清吾一样了。</p>
+    <p>同一扇窗，怎么还换了套皮肤？</p>
+
+    <div class="gallery">
+      <div class="gallery__bar">
+        <div class="choices" role="group" aria-label="切换截图" hidden>
+          <span class="choices__pill" aria-hidden="true"></span>
+          <button type="button" aria-pressed="true">原站样式</button>
+          <button type="button" aria-pressed="false">阅读模式</button>
+        </div>
+        <small>点图片放大 ↗</small>
+      </div>
+      <div class="shots" aria-live="polite">
+        <figure>
+          <button type="button" class="zoom" aria-label="放大查看清吾的友文阅读窗里，朝朝听雨保留了原站的大幅插画。">
+            <img width="1440" height="900" src="/images/blog/friend-window/shot-original.webp" alt="清吾的友文阅读窗里，朝朝听雨保留了原站的大幅插画。">
+          </button>
+          <figcaption>在清吾的窗口里，看到的是「朝朝听雨」自己的大幅插画。</figcaption>
+        </figure>
+        <figure hidden>
+          <button type="button" class="zoom" aria-label="放大查看Hyde Blog 的文章用清吾的样式重新排版，开头还混进了系列目录。">
+            <img width="1440" height="900" src="/images/blog/friend-window/shot-reader.webp" alt="Hyde Blog 的文章用清吾的样式重新排版，开头还混进了系列目录。">
+          </button>
+          <figcaption>Hyde Blog 的阅读模式。注意开头那几行，连系列目录也一起进来了。</figcaption>
+        </figure>
+      </div>
+    </div>
+
+    <p>我本来只打算做成「朝朝听雨」那样。往页面里放个 <code>iframe</code>，填上文章地址，朋友怎么布置自己的博客，你就怎么看。逛个人博客嘛，我还挺喜欢看大家各自挑的字体、画的头图。</p>
+    <p>结果把当时的 18 个友链挨个试了一遍，<strong>12 个能直接放进来，另外 6 个不行。</strong></p>
+    <p>比如 Hyde Blog 的服务器会随页面带回一句 <code>X-Frame-Options: SAMEORIGIN</code>。意思是，这个页面只能嵌在自家网站里。你单独打开它当然能看，放到清吾里面，浏览器就会拦下来。</p>
+    <p>于是就有了第二种样子。<strong>能放进来的，原样打开。放不进来的，试试阅读模式。</strong> Hyde Blog 那篇就是我从网页里挑出正文，用清吾的样式重新排了一遍。</p>
+    <p>为此我写了两个接口。<code>/link-embed</code> 只看响应头，先问问能不能嵌。要是这次没问到，我就让浏览器自己试一次，也不把结果记下来。只有明确不让嵌，才轮到 <code>/link-read</code> 去读网页。</p>
+    <p>还有件事差点忘了。就算朋友同意，清吾自己也可能拦着。我原先给本站设的 <code>frame-src</code> 只放行了自家页面和 Cloudflare 的人机验证。这条规则要是忘了改，刚才那 12 个站，一个都进不来。</p>
+
+    <h2 id="s2"><i class="no" aria-hidden="true">02</i><span class="t">一张图怎么把整篇文章弄丢了</span></h2>
+    <p><code>/link-read</code> 只访问友链名单里的站点，只走 HTTPS，遇到跳转也只跟一次，还得是同一个站。拿回来的网页也不能整段塞进清吾，得把脚本、导航、页脚这些去掉，只留下用得上的标签和属性。</p>
+    <p>拿 Hyde Blog 那篇文章一试，问题来了。浏览器里明明写着「818 字，4 分钟」，我的程序却说，一个字也没找到。</p>
+    <p>顺着代码往前找，最后找到了正文前面的一张图。把网页简化一下，大概长这样。</p>
+    <pre><code><span>&#x3C;picture></span>
+<span class="src">  &#x3C;source srcset="cover.webp" type="image/webp"></span>
+<span>  &#x3C;img src="cover.jpg" alt="封面"></span>
+<span>&#x3C;/picture></span>
+<span>&#x3C;p>正文从这里开始。&#x3C;/p></span></code></pre>
+    <p>这里给浏览器备了两种格式的图片。我的阅读模式只打算留下面那张 <code>img</code>，于是碰到 <code>&#x3C;source></code>，就开始往后找 <code>&#x3C;/source></code>，准备把中间的东西一起跳过去。</p>
+    <p>你也可以在上面找找。</p>
+    <p><strong>压根儿就没有。</strong> <code>&#x3C;source></code> 跟 <code>&#x3C;img></code> 一样，写到右尖括号就结束了。程序倒是很有耐心，一直找到了文件末尾。那 818 个字全让它跳过去了。</p>
+    <p>把 <code>source</code> 补进空元素列表，再跑一遍，文章回来了。顺带回来的还有「浏览量加载中」、所属系列和一串目录。翻回去看那张阅读模式的截图就知道了，得往下滚一截才到前言。</p>
+
+    <h2 id="s3"><i class="no" aria-hidden="true">03</i><span class="t">这回找到了，六万字</span></h2>
+    <p>「雨雪冰屋」那篇更让我摸不着头脑。同一张网页，起初怎么也找不到正文，后来居然能读出六万字。</p>
+    <p>有一回，抓回来的 HTML 足有 854 KB，清理完只剩 13 KB。当时我用 <code>HTMLRewriter</code> 删掉不想要的部分，有个标签只找得到开头，找不到结尾。程序以为后面的内容全归它管，一删就把后面那一大段也给删了。</p>
+    <p>网页好端端的，怎么会少了半截？</p>
+    <p>我自己截的。</p>
+    <p>那一页完整下载下来有 1.15 MB，我给阅读模式定的上限是 900 KB。读到上限就停，最后一行很可能还在一大段脚本里。</p>
+    <p>后来我先把脚本和样式整段去掉，连同末尾没读完的半截。剩下的内容交给我自己写的程序，挨个读标签。碰上那些套了十几层、只管排版的 <code>div</code>，就去掉标签，把里面的字留下。</p>
+    <p>再跑一次，六万字。</p>
+    <p>我把那六万字摊开一看，导航、侧栏、时间线，什么都有，唯独没有我要读的那篇。</p>
+    <p>原来这篇文章的数据也放在脚本里。平时用浏览器打开，脚本跑完，文章才出现在页面上。再回头看看我刚才干的第一件事。</p>
+    <p><strong>把脚本全删了。</strong></p>
+    <p>现在碰到这种情况，窗口会告诉你正文没读出来，下面有个「去原文看」。</p>
+
+    <h2 id="s4"><i class="no" aria-hidden="true">04</i><span class="t">怎么知道读到的是正文？</span></h2>
+    <p>我让程序从段落、标题这些地方找开头，再看看有几段话、多少字，里面有多少是链接。比如一块地方有两三百个字，点哪儿都能跳到别的页面，那多半是篇目列表。</p>
+    <p>我给普通文章定的标准是至少两段，合起来满 180 字，其中链接文字最多占一半。遇到分段少的页面，还会看全文有没有 400 字，段落里的链接占比能不能降到三成以内。</p>
+    <p>吃过那六万字的亏，我还加了个上限。段落里的字数一过两万，就请你去原站看。这个办法有点笨，碰上真写了两万多字的长文，也会误判。</p>
+    <p>还有个没弄好的地方。要是作者上来先放一张照片，底下才写第一段话，我从第一段开始截，就可能把照片落在外头。偏偏对一篇摄影随笔来说，开头那张照片可能才是人家最想给你看的。</p>
+    <p>所以不管窗里显示的是什么，右上角都留着「原文 ↗」。</p>
+
+    <h2 id="s5"><i class="no" aria-hidden="true">05</i><span class="t">开窗等了十几秒，关窗只想按一下</span></h2>
+    <p>最早我非要等朋友的网站全部加载完，才把窗口里那个转个不停的小圆圈撤掉。拿「朝朝听雨」一试，我盯着它转了十几秒。其实页面早就能看了，还在等的是字体和统计脚本。现在我直接把页面露出来，能读到哪儿就先读到哪儿。</p>
+    <p>在手机上，阅读窗会铺满整个屏幕，看起来跟跳到了另一个网页差不多。读完以后，手指习惯性地往回一划，会去哪儿？</p>
+    <figure class="mobile">
+      <button type="button" class="zoom" aria-label="放大查看手机上阅读窗铺满屏幕，右上角保留了原文链接和关闭按钮。">
+        <img width="780" height="1688" src="/images/blog/friend-window/shot-mobile.webp" alt="手机上阅读窗铺满屏幕，右上角保留了原文链接和关闭按钮。">
+      </button>
+    </figure>
+    <p><strong>按一次返回，关窗，回到刚才那张卡片。</strong> 为了让浏览器记得这一步，开窗时我会往历史记录里加一条。按返回就退掉这一条，点右上角的叉也走同一遍。电脑上还可以按 <code>Esc</code>，或是点一下窗外。</p>
+    <p>想把几篇文章都开着，留到晚上慢慢读，也行。用鼠标中键点卡片，还是会开新标签页。</p>
+    <p>改完以后，我把那 6 个站又挨个试了一遍。这回光看标题和字数，我可不敢说它好了。还得往下翻几段，跟原文对着读。</p>
+    <p>毕竟那六万字，字字都是真的，没一句是正文。</p>
+  </div>
+</div>
+</article>
+</main>
+
+<button class="totop" type="button" aria-label="回到开头" tabindex="-1">↑</button>
+
+<div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-label="查看大图" hidden>
+  <button class="viewer__close" type="button">关闭 ×</button>
+  <button class="viewer__nav viewer__nav--prev" type="button" aria-label="上一张"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <div class="viewer__stage"><img alt=""></div>
+  <button class="viewer__nav viewer__nav--next" type="button" aria-label="下一张"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+</div>
+</div>
+</Layout>
+
+<style is:global>
+
+/* ============================================================
+   清吾 · 折腾记录 —— 单篇长文版式
+   方向：暖纸手账 × 杂志编辑（Editorial / warm paper）
+   字：标题用站酷小薇（站点同款展示字，按本文用字裁成子集内嵌），
+       正文用系统黑体，代码用等宽。
+   色：纸 #fffaf3 / 墨 #3f2b23 / 绛红 #b7354e，沿用清吾原有的暖色调。
+   ============================================================ */
+:root{
+  --paper:#fffaf3;
+  --ink:#3f2b23;
+  --text:#4a3830;
+  --muted:#7a6155;
+  --faint:#a58d7e;
+  --red:#b7354e;
+  --red-deep:#98253c;
+  --rose:#f3ac9b;
+  --soft:#f9e3d6;
+  --hl:#fbdfd0;
+  --line:#eedccd;
+  --line-2:#dcbfa9;
+  --ui:'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif;
+  --book:"ZCOOL XiaoWei","Noto Serif SC","Songti SC",STZhongsong,SimSun,serif;
+  --mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Consolas,'Liberation Mono',monospace;
+  --ease-out:cubic-bezier(.16,1,.3,1);
+  --ease-soft:cubic-bezier(.22,.61,.36,1);
+  --sh-1:0 1px 2px rgba(90,50,30,.06),0 8px 24px -12px rgba(90,50,30,.18);
+  --sh-2:0 2px 6px rgba(90,50,30,.06),0 26px 50px -24px rgba(90,50,30,.32);
+  --mast-h:68px;
+  --pad:var(--shell-gutter);
+  --col:clamp(720px,58vw,900px);
+}
+
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body.q-fw{
+  margin:0;background:var(--paper);color:var(--text);
+  font:17px/1.96 var(--ui);letter-spacing:.01em;
+  overflow-wrap:anywhere;
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+}
+.fw ::selection{background:#f9d4c8;color:var(--ink)}
+.fw :focus-visible{outline:2px solid var(--red);outline-offset:4px;border-radius:4px}
+.fw a{
+  color:var(--red);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.22em;
+  text-decoration-color:rgba(183,53,78,.42);
+  transition:color .25s,text-decoration-color .25s;
+}
+.fw a:hover{color:var(--red-deep);text-decoration-color:currentColor}
+.fw button{font:inherit;border:0;padding:0;background:none;color:inherit;cursor:pointer}
+
+/* —— 氛围层：纸面暖光 + 细颗粒 —— */
+body.q-fw::before{
+  content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:
+    radial-gradient(52rem 34rem at 84% -8%,rgba(255,180,130,.26),transparent 62%),
+    radial-gradient(46rem 30rem at 4% 10%,rgba(250,214,168,.22),transparent 60%),
+    radial-gradient(60rem 36rem at 50% 112%,rgba(243,172,155,.12),transparent 62%);
+}
+body.q-fw::after{
+  content:"";position:fixed;inset:0;z-index:1;pointer-events:none;opacity:.05;mix-blend-mode:multiply;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.fw main{position:relative;z-index:2}
+
+/* —— 阅读进度 —— */
+.fw .progress{position:fixed;inset:auto 0 0;height:3px;z-index:80;pointer-events:none}
+.fw .progress i{
+  display:block;height:100%;transform:scaleX(0);transform-origin:0 50%;
+  background:linear-gradient(90deg,var(--red),#e2607a 55%,var(--rose));
+  box-shadow:0 0 10px rgba(183,53,78,.35);will-change:transform;
+}
+
+/* —— 顶栏 —— */
+.fw .mast{
+  position:sticky;top:0;z-index:50;height:var(--mast-h);display:flex;align-items:center;
+  background:color-mix(in srgb,var(--paper) 78%,transparent);
+  -webkit-backdrop-filter:blur(14px) saturate(1.25);backdrop-filter:blur(14px) saturate(1.25);
+  border-bottom:1px solid transparent;
+  transition:border-color .3s,box-shadow .3s,background .3s;
+}
+.fw .mast.is-stuck{
+  border-color:var(--line);background:color-mix(in srgb,var(--paper) 90%,transparent);
+  box-shadow:0 14px 30px -26px rgba(90,50,30,.55);
+}
+.fw .mast__in{width:100%;max-width:1400px;margin:auto;padding-inline:var(--pad);display:flex;align-items:center;justify-content:space-between;gap:16px}
+.fw .brand{display:inline-flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);font:400 24px/1 var(--book);letter-spacing:.05em}
+.fw .brand img{width:34px;height:34px;border-radius:10px;box-shadow:0 2px 6px rgba(90,50,30,.14)}
+.fw .brand span{font:13px/1 var(--ui);letter-spacing:.12em;color:var(--muted);margin-left:6px;padding-left:14px;border-left:1px solid var(--line-2)}
+.fw .mast__link{
+  display:inline-flex;align-items:center;gap:6px;font-size:14px;color:var(--red);text-decoration:none;
+  padding:8px 14px;border-radius:999px;border:1px solid transparent;
+  transition:background .25s,border-color .25s;
+}
+.fw .mast__link:hover{background:#fbeee2;border-color:#f1dcc9;color:var(--red)}
+.fw .mast__link svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transition:transform .25s var(--ease-out)}
+.fw .mast__link:hover svg{transform:translate(2px,-2px)}
+
+/* —— 首屏 —— */
+.fw .hero{
+  position:relative;max-width:var(--shell-max);margin:0 auto;
+  padding:clamp(6rem,5rem + 3vw,7.5rem) var(--shell-gutter) clamp(26px,4vw,54px);
+  display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);
+  gap:clamp(20px,4vw,56px);align-items:center;
+}
+.fw .hero time{display:inline-flex;align-items:center;gap:10px;font-size:13px;letter-spacing:.16em;color:var(--muted);font-variant-numeric:tabular-nums}
+.fw .hero time::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--red);box-shadow:0 0 0 4px rgba(183,53,78,.13)}
+.fw .hero h1{font:400 clamp(36px,3.85vw,58px)/1.3 var(--book);letter-spacing:.02em;color:var(--ink);margin:16px 0 22px;text-wrap:balance}
+.fw .hero h1 span{position:relative;display:inline-block;white-space:nowrap}
+.fw .hero h1 svg{position:absolute;left:-2%;top:92%;width:104%;height:12px;overflow:visible;transform-origin:0 50%}
+.fw .hero p{margin:0 0 .85em;font-size:clamp(16px,1.35vw,17.5px);line-height:1.96}
+.fw .hero p:last-child{margin-bottom:0}
+
+.fw .hero__scene{position:relative;min-width:0}
+.fw .hero__scene::before{
+  content:"";position:absolute;inset:-8% -2% 4%;z-index:0;pointer-events:none;
+  background:radial-gradient(closest-side,rgba(255,196,128,.45),rgba(255,196,128,0) 72%);
+  filter:blur(16px);
+}
+.fw .scene-float{position:relative;z-index:1;transition:translate .5s var(--ease-soft)}
+.fw .scene{display:block;width:100%;height:auto;overflow:visible}
+
+/* —— 正文区 —— */
+.fw .layout{position:relative;max-width:var(--shell-max);margin:0 auto;padding-inline:var(--shell-gutter)}
+.fw .rule{max-width:var(--col);margin:0 auto 40px;display:flex;align-items:center;gap:14px;color:var(--line-2)}
+.fw .rule::before, .fw .rule::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,currentColor 28%,currentColor 72%,transparent)}
+.fw .rule span{flex:none;width:9px;height:9px;background:var(--rose);border-radius:50% 50% 50% 0;transform:rotate(-45deg)}
+
+.fw .toc{display:none}
+.fw .toc__inner{position:sticky;top:calc(var(--mast-h) + 30px)}
+.fw .toc ol{list-style:none;margin:0;padding:0;border-left:1px solid var(--line);counter-reset:toc}
+.fw .toc li{counter-increment:toc}
+.fw .toc a{
+  display:block;padding:7px 0 7px 15px;margin-left:-1px;border-left:2px solid transparent;
+  font-size:12.5px;line-height:1.6;color:var(--muted);text-decoration:none;
+  transition:color .25s,border-color .25s;
+}
+.fw .toc a::before{content:counter(toc,decimal-leading-zero);margin-right:8px;font-size:10px;letter-spacing:.1em;color:var(--faint);font-variant-numeric:tabular-nums}
+.fw .toc a:hover{color:var(--ink)}
+.fw .toc a[aria-current="true"]{color:var(--red);border-color:var(--red);font-weight:600}
+.fw .toc a[aria-current="true"]::before{color:var(--red)}
+
+.fw-prose{max-width:var(--col);margin:0 auto;padding-bottom:26px}
+.fw-prose p{margin:0 0 1.18em}
+.fw-prose h2{
+  margin:2.55em 0 .95em;font:400 clamp(24px,3vw,31px)/1.45 var(--book);
+  letter-spacing:.02em;color:var(--ink);text-wrap:balance;
+  scroll-margin-top:calc(var(--mast-h) + 24px);
+}
+.fw-prose h2:first-of-type{margin-top:0}
+.fw-prose h2 .no{display:flex;align-items:center;gap:10px;margin-bottom:13px;font:500 11px/1 var(--ui);letter-spacing:.26em;color:var(--red);font-style:normal}
+.fw-prose h2 .no::after{content:"";width:28px;height:1px;background:currentColor;opacity:.45}
+.fw-prose h2 .t{display:block}
+.fw-prose h2 .t::before{
+  content:"";display:inline-block;width:.46em;height:.58em;margin-right:.42em;
+  border-radius:90% 10% 80% 15%;background:var(--red);
+  transform:rotate(14deg) translateY(-.04em);
+}
+.fw-prose strong{color:var(--ink);font-weight:700;background:linear-gradient(transparent 62%,var(--hl) 62%,var(--hl) 95%,transparent 95%);padding:0 .05em}
+.fw-prose code{
+  font-family:var(--mono);font-size:.86em;color:#9c3746;background:#f8e9e0;
+  padding:.12em .36em;border-radius:5px;border:1px solid rgba(183,53,78,.09);
+}
+
+/* —— 代码块 —— */
+.fw-prose pre{
+  position:relative;margin:1.9em 0;padding:46px 0 22px;border-radius:16px;overflow:hidden;
+  background:linear-gradient(180deg,#3c312e,#332a27);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 22px 44px -26px rgba(40,20,10,.6);
+}
+.fw-prose pre::before{content:"HTML";position:absolute;left:28px;top:19px;font:600 10px/1 var(--ui);letter-spacing:.24em;color:rgba(255,235,205,.32)}
+.fw-prose pre code{display:block;background:none;border:0;padding:0;border-radius:0;color:#fff2dc;font-size:15px;line-height:1.9;white-space:normal}
+.fw-prose pre span{display:block;white-space:pre-wrap;padding:0 6%}
+.fw-prose pre .src{background:linear-gradient(90deg,rgba(255,180,140,.26),rgba(255,180,140,.07));color:#ffdc96;box-shadow:inset 3px 0 #ffb591}
+.fw .copy{
+  position:absolute;top:12px;right:14px;padding:6px 12px;border-radius:999px;font-size:12px;
+  color:rgba(255,240,220,.75);background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);
+  transition:background .2s,color .2s,border-color .2s;
+}
+.fw .copy:hover{background:rgba(255,255,255,.16);color:#fff2dc}
+.fw .copy.done{color:#ffdc96;border-color:rgba(255,220,150,.35)}
+
+/* —— 截图画廊 —— */
+.fw .gallery{margin:1.9em -7% 2.4em}
+.fw .gallery__bar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:14px;min-height:38px}
+.fw .choices{position:relative;display:inline-flex;padding:4px;border-radius:999px;background:#f7e8db;border:1px solid #f0dccb}
+.fw .choices[hidden]{display:none}
+.fw .choices button{position:relative;z-index:1;padding:7px 16px;border-radius:999px;font-size:14px;color:var(--muted);transition:color .25s}
+.fw .choices button[aria-pressed="true"]{color:var(--red);font-weight:600}
+.fw .choices button:hover{color:var(--red)}
+.fw .choices__pill{
+  position:absolute;top:4px;bottom:4px;left:0;width:0;border-radius:999px;background:#fffaf5;
+  box-shadow:0 1px 2px rgba(90,50,30,.12),0 6px 14px -6px rgba(90,50,30,.28);
+  transition:transform .4s var(--ease-out),width .4s var(--ease-out);
+}
+.fw .gallery__bar small{font-size:13px;color:var(--muted);white-space:nowrap}
+.fw .shots figure{margin:0}
+.fw .shots figure[hidden]{display:none}
+.fw .shots .zoom{
+  display:block;width:100%;border-radius:18px;overflow:hidden;cursor:zoom-in;background:#f6e7db;
+  box-shadow:0 0 0 1px rgba(120,60,40,.09),0 26px 54px -28px rgba(90,50,30,.42);
+  transition:transform .4s var(--ease-out),box-shadow .4s var(--ease-out);
+}
+.fw .shots .zoom:hover{transform:translateY(-4px);box-shadow:0 0 0 1px rgba(120,60,40,.09),0 34px 64px -28px rgba(90,50,30,.5)}
+.fw .shots img{display:block;width:100%;height:auto;transition:transform .7s var(--ease-out)}
+.fw .shots .zoom:hover img{transform:scale(1.012)}
+.fw figcaption{margin:14px auto 0;max-width:58ch;text-align:center;font-size:13.5px;line-height:1.75;color:var(--muted)}
+
+/* —— 手机截图：浮在段落右侧的“手机”—— */
+.fw .mobile{
+  float:right;width:32%;margin:10px 0 16px 34px;padding:0;overflow:hidden;
+  border:5px solid #4a352d;border-radius:26px;background:#f8ebe0;
+  box-shadow:0 26px 46px -24px rgba(60,30,15,.5);
+  transform:rotate(1.2deg);transition:transform .4s var(--ease-out);
+}
+.fw .mobile:hover{transform:rotate(0deg)}
+.fw .mobile .zoom{display:block;width:100%;padding:0;border-radius:0;overflow:hidden;cursor:zoom-in}
+.fw .mobile img{display:block;width:100%;height:auto}
+
+/* —— 页脚 —— */
+.fw .foot{margin-top:28px;border-top:1px solid var(--line)}
+.fw .foot__in{
+  max-width:1400px;margin:auto;padding:26px var(--pad) 50px;
+  display:flex;align-items:center;justify-content:space-between;gap:16px;
+  font-size:14px;color:var(--muted);
+}
+.fw .foot a{display:inline-flex;align-items:center;gap:6px;color:var(--muted);text-decoration:none;padding:8px 0;transition:color .25s}
+.fw .foot a:hover{color:var(--red)}
+.fw .foot a:first-child{color:var(--red);font-weight:600}
+
+/* —— 看图浮层（自绘，不用 dialog）—— */
+.fw .viewer{
+  position:fixed;inset:0;z-index:200;display:grid;place-items:center;padding:20px;
+  background:rgba(30,20,16,.86);
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+  opacity:0;transition:opacity .25s var(--ease-soft);
+}
+.fw .viewer[hidden]{display:none}
+.fw .viewer.open{opacity:1}
+.fw .viewer__stage{max-width:94vw;max-height:84vh;overflow:auto;border-radius:12px;overscroll-behavior:contain;transform:scale(.97);transition:transform .35s var(--ease-out)}
+.fw .viewer.open .viewer__stage{transform:none}
+.fw .viewer img{display:block;max-width:94vw;max-height:84vh;object-fit:contain;border-radius:12px;cursor:zoom-out;box-shadow:0 40px 90px -30px rgba(0,0,0,.7)}
+.fw .viewer img.wide{max-width:none;max-height:none;width:960px;border-radius:10px}
+.fw .viewer__close{
+  position:fixed;top:clamp(12px,3vh,26px);right:clamp(12px,3vw,28px);padding:9px 16px;border-radius:999px;
+  font-size:14px;color:#fff7ec;background:rgba(255,250,243,.12);border:1px solid rgba(255,255,255,.2);
+  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);transition:background .2s;
+}
+.fw .viewer__close:hover{background:rgba(255,250,243,.22)}
+.fw .viewer__nav{
+  position:fixed;top:50%;translate:0 -50%;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;
+  color:#fff7ec;background:rgba(255,250,243,.1);border:1px solid rgba(255,255,255,.16);transition:background .2s;
+}
+.fw .viewer__nav:hover{background:rgba(255,250,243,.22)}
+.fw .viewer__nav--prev{left:clamp(8px,2vw,22px)}
+.fw .viewer__nav--next{right:clamp(8px,2vw,22px)}
+.fw .viewer__nav svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* —— 回顶 —— */
+.fw .totop{
+  position:fixed;right:clamp(16px,2.6vw,32px);bottom:clamp(16px,3.4vh,34px);z-index:70;
+  width:46px;height:46px;border-radius:50%;display:grid;place-items:center;
+  background:var(--ink);color:var(--paper);font-size:18px;line-height:1;
+  box-shadow:0 16px 30px -14px rgba(63,43,35,.6);
+  opacity:0;translate:0 12px;pointer-events:none;
+  transition:opacity .3s,translate .35s var(--ease-out),background .25s;
+}
+.fw .totop.show{opacity:1;translate:0 0;pointer-events:auto}
+.fw .totop:hover{background:var(--red)}
+
+html.locked{overflow:hidden}
+html.locked body{padding-right:var(--sbw,0px)}
+
+/* —— 滚动入场（JS 挂 .rv；无 JS 不隐藏）—— */
+.fw .rv{opacity:0;transform:translateY(16px);transition:opacity .65s var(--ease-out),transform .65s var(--ease-out)}
+.fw .rv.in{opacity:1;transform:none}
+
+/* —— 动画 —— */
+@keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@keyframes floaty{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+@keyframes breathe{0%,100%{opacity:.7;transform:scale(1)}50%{opacity:1;transform:scale(1.04)}}
+@keyframes waft{0%{opacity:0;transform:translateY(5px)}40%{opacity:.8}100%{opacity:0;transform:translate(4px,-10px)}}
+@keyframes drift{0%{transform:translate(24px,-30px) rotate(-20deg);opacity:0}20%,70%{opacity:1}100%{transform:translate(-36px,66px) rotate(140deg);opacity:0}}
+@keyframes sway{50%{transform:rotate(6deg)}}
+@keyframes shutter{from{transform:scaleX(.04);opacity:.35}to{transform:none;opacity:1}}
+@keyframes scribble{from{transform:scaleX(0);opacity:0}to{transform:scaleX(1);opacity:1}}
+@keyframes twinkle{0%,100%{opacity:.2}50%{opacity:1}}
+@keyframes cloudslow{from{transform:translateX(-6px)}to{transform:translateX(10px)}}
+@keyframes shotIn{from{opacity:0;transform:translateY(10px) scale(.992)}to{opacity:1;transform:none}}
+
+@media (prefers-reduced-motion: no-preference){
+  .fw .hero .rv-load{animation:rise .7s var(--ease-out) both;animation-delay:var(--d,0ms)}
+  .fw .hero h1 .scribble{animation:scribble .7s .25s var(--ease-out) both}
+  .fw .hero__scene::before{animation:breathe 7s ease-in-out infinite}
+  .fw .scene-float{animation:floaty 7s ease-in-out infinite}
+  .fw .steam{animation:waft 3.5s ease-in-out infinite}
+  .fw .petal, .fw .tail{transform-box:fill-box;transform-origin:center;animation:drift 6s ease-in-out infinite}
+  .fw .p2{animation-delay:-3s}.fw .p3{animation-delay:-1.75s}
+  .fw .tail{transform-origin:left center;animation:sway 4s ease-in-out infinite}
+  .fw .wing{transform-box:view-box;animation:shutter .9s var(--ease-out) both}
+  .fw .wing--l{transform-origin:134px 170px;animation-delay:.15s}
+  .fw .wing--r{transform-origin:367px 170px;animation-delay:.22s}
+  .fw .spark{animation:twinkle 3.6s ease-in-out infinite}
+  .fw .spark--2{animation-delay:-1.3s}
+  .fw .spark--3{animation-delay:-2.2s}
+  .fw .clouds{animation:cloudslow 14s ease-in-out infinite alternate}
+  .fw .shots figure.appear{animation:shotIn .45s var(--ease-out)}
+}
+
+/* —— 响应式 —— */
+@media (min-width:1120px){
+  .fw .layout{display:grid;grid-template-columns:minmax(0,var(--col)) 230px;justify-content:space-between;column-gap:56px}
+  .fw .rule{grid-column:1;grid-row:1;max-width:none;margin:0 0 40px}
+  .fw-prose{grid-column:1;grid-row:2;max-width:none;margin:0;font-size:17.5px}
+  .fw .toc{display:block;grid-column:2;grid-row:1 / span 2;width:auto}
+}
+@media (max-width:900px){.fw .gallery{margin-inline:0}}
+@media (max-width:760px){
+  :root{--mast-h:58px}
+  html{scroll-behavior:auto}
+  body.q-fw{font-size:16px;line-height:1.94}
+  .fw .brand{font-size:21px;gap:8px}
+  .fw .brand img{width:28px;height:28px}
+  .fw .brand span{font-size:12px;padding-left:10px;margin-left:2px}
+  .fw .mast__link{font-size:13px;padding:6px 8px}
+  .fw .hero{display:flex;flex-direction:column;align-items:center;padding-top:5.75rem;padding-bottom:22px;gap:0}
+  .fw .hero__text{display:contents}
+  .fw .hero time{order:0;font-size:12px}
+  .fw .hero h1{order:1;text-align:center;margin:10px 0 2px;font-size:clamp(28px,8.6vw,42px)}
+  .fw .hero__scene{order:2;width:min(76%,300px);margin:14px auto}
+  .fw .hero p{order:3;width:100%;font-size:16px;line-height:1.92}
+  .fw .hero h1 svg{height:10px;top:90%}
+  .fw .rule{margin-bottom:28px}
+  .fw-prose h2{margin-top:2.2em}
+  .fw-prose h2 .no{margin-bottom:10px}
+  .fw-prose pre{padding:42px 0 18px}
+  .fw-prose pre code{font-size:13px}
+  .fw-prose pre span{padding:1px 5%}
+  .fw .gallery__bar{gap:10px}
+  .fw .choices button{padding:6px 12px;font-size:13.5px}
+  .fw .gallery__bar small{font-size:12px}
+  .fw .mobile{float:none;width:min(62%,236px);margin:1.7em auto;transform:rotate(0)}
+  .fw figcaption{font-size:13px}
+  .fw .viewer img.wide{width:960px}
+  .fw .viewer__nav{width:40px;height:40px}
+  .fw .foot__in{flex-direction:column;align-items:flex-start;gap:2px;padding-bottom:38px}
+}
+
+@media (prefers-reduced-motion: reduce){
+  html{scroll-behavior:auto}
+  .fw .rv{opacity:1;transform:none;transition:none}
+  .fw .viewer, .fw .viewer__stage, .fw .scene-float{transition:none}
+}
+
+@media print{
+  body.q-fw{background:#fff;font-size:11pt}
+  body.q-fw::before, body.q-fw::after{display:none}
+  .fw .progress, .fw .mast, .fw .toc, .fw .viewer, .fw .totop, .fw .gallery__bar, .fw .copy{display:none!important}
+  .fw .hero{display:block;padding:0 0 16pt}
+  .fw .hero h1{font-size:22pt;margin:8pt 0}
+  .fw .hero__scene{width:62%;margin:10pt auto}
+  .fw .gallery{margin:0}
+  .fw .shots figure[hidden], .fw .shots figure{display:block!important}
+  .fw .shots figure{break-inside:avoid}
+  .fw-prose{max-width:none}
+  .fw-prose h2{break-after:avoid}
+  .fw-prose pre{background:#eee;color:#222;box-shadow:none}
+  .fw-prose pre code, .fw-prose pre .src{color:#222;background:#eee}
+  .fw-prose pre::before{color:#666}
+  .fw .mobile{width:27%}
+  .fw .rv{opacity:1!important;transform:none!important}
+}
+
+</style>
+
+<script>
+(() => {
+  /* 《给友文开了一个窗户》页面脚本：
+     这一页走站点 Layout（ClientRouter 会在页面间做 SPA 切换），
+     所以脚本只挂一次「astro:page-load」监听，每次进页面重新初始化、
+     离页（astro:before-swap）时把 window / document 上的监听全部摘掉。 */
+  if (window.__fwArticle) return;
+  window.__fwArticle = true;
+
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  let dispose = null;
+
+  const init = (root) => {
+    const offs = [];
+    const on = (t, ev, fn, opt) => { t.addEventListener(ev, fn, opt); offs.push(() => t.removeEventListener(ev, fn, opt)); };
+    const $ = (s, r = root) => r.querySelector(s);
+    const $$ = (s, r = root) => [...r.querySelectorAll(s)];
+    const doc = document.documentElement;
+    const NAV = 68; // 站点固定导航的高度（实测）
+
+    /* —— 底部进度条、回顶、目录高亮 —— */
+    const bar = $('.progress i');
+    const toTop = $('.totop');
+    const tocLinks = $$('.toc a');
+    const heads = tocLinks.map(a => document.getElementById(a.getAttribute('href').slice(1)));
+    let headTops = [];
+    const measure = () => { headTops = heads.map(h => h ? h.getBoundingClientRect().top + scrollY - 140 : 0); };
+    const syncToc = () => {
+      if (!tocLinks.length) return;
+      let idx = 0;
+      for (let i = 0; i < headTops.length; i++) if (headTops[i] <= scrollY) idx = i;
+      tocLinks.forEach((a, i) => i === idx ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'));
+    };
+
+    let ticking = false;
+    const onScroll = () => {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        ticking = false;
+        const max = doc.scrollHeight - innerHeight;
+        const p = max > 0 ? Math.min(1, Math.max(0, scrollY / max)) : 0;
+        bar.style.transform = `scaleX(${p})`;
+        toTop.classList.toggle('show', scrollY > 720);
+        syncToc();
+      });
+    };
+    on(window, 'scroll', onScroll, { passive: true });
+
+    tocLinks.forEach(a => on(a, 'click', (e) => {
+      const id = a.getAttribute('href');
+      const target = document.querySelector(id);
+      if (!target) return;
+      e.preventDefault();
+      const y = target.getBoundingClientRect().top + scrollY - (NAV + 26);
+      scrollTo({ top: y, behavior: reduce.matches ? 'auto' : 'smooth' });
+      history.replaceState(null, '', id);
+    }));
+
+    on(toTop, 'click', () => scrollTo({ top: 0, behavior: reduce.matches ? 'auto' : 'smooth' }));
+
+    /* —— 正文滚动入场 —— */
+    let io = null;
+    if (!reduce.matches && 'IntersectionObserver' in window) {
+      const targets = $$('.fw-prose > p, .fw-prose > h2, .fw-prose > pre, .fw-prose > .gallery, .fw-prose > .mobile');
+      io = new IntersectionObserver((entries) => {
+        for (const e of entries) {
+          if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+        }
+      }, { rootMargin: '0px 0px -6% 0px', threshold: 0.05 });
+      targets.forEach(el => { el.classList.add('rv'); io.observe(el); });
+    }
+
+    /* —— 截图切换 —— */
+    const choices = $('.choices');
+    const cBtns = $$('.choices button');
+    const pill = $('.choices__pill');
+    const shots = $$('.shots figure');
+    const movePill = (btn) => {
+      pill.style.width = btn.offsetWidth + 'px';
+      pill.style.transform = `translateX(${btn.offsetLeft}px)`;
+    };
+    cBtns.forEach((b, i) => on(b, 'click', () => {
+      cBtns.forEach((x, n) => x.setAttribute('aria-pressed', String(n === i)));
+      shots.forEach((s, n) => {
+        s.hidden = n !== i;
+        if (n === i) {
+          s.classList.remove('appear');
+          void s.offsetWidth;
+          if (!reduce.matches) s.classList.add('appear');
+        }
+      });
+      movePill(b);
+    }));
+    if (cBtns.length) {
+      choices.hidden = false;
+      cBtns[0].click();
+    }
+
+    /* —— 看图浮层 —— */
+    const viewer = $('#viewer');
+    const vStage = $('.viewer__stage', viewer);
+    const vImg = $('img', vStage);
+    const vClose = $('.viewer__close', viewer);
+    const vPrev = $('.viewer__nav--prev', viewer);
+    const vNext = $('.viewer__nav--next', viewer);
+    const zooms = $$('.zoom');
+    let vList = [], vIndex = 0, vLast = null;
+
+    const showShot = (i) => {
+      vIndex = (i + vList.length) % vList.length;
+      const pic = vList[vIndex].querySelector('img');
+      vImg.classList.toggle('wide', pic.naturalWidth > pic.naturalHeight);
+      vImg.src = pic.src;
+      vImg.alt = pic.alt;
+      requestAnimationFrame(() => {
+        vStage.scrollLeft = Math.max(0, (vStage.scrollWidth - vStage.clientWidth) / 2);
+        vStage.scrollTop = 0;
+      });
+    };
+    const openViewer = (trigger) => {
+      vList = zooms.filter(t => t.offsetParent !== null);
+      if (!vList.length) return;
+      vLast = trigger;
+      vIndex = Math.max(0, vList.indexOf(trigger));
+      showShot(vIndex);
+      viewer.hidden = false;
+      doc.style.setProperty('--sbw', Math.max(0, innerWidth - doc.clientWidth) + 'px');
+      doc.classList.add('locked');
+      requestAnimationFrame(() => viewer.classList.add('open'));
+      vClose.focus({ preventScroll: true });
+    };
+    const closeViewer = () => {
+      if (viewer.hidden) return;
+      viewer.classList.remove('open');
+      doc.classList.remove('locked');
+      if (reduce.matches) viewer.hidden = true;
+      else setTimeout(() => { if (!viewer.classList.contains('open')) viewer.hidden = true; }, 230);
+      if (vLast) vLast.focus({ preventScroll: true });
+    };
+    zooms.forEach(z => on(z, 'click', () => openViewer(z)));
+    on(vClose, 'click', closeViewer);
+    on(vPrev, 'click', () => showShot(vIndex - 1));
+    on(vNext, 'click', () => showShot(vIndex + 1));
+    on(vImg, 'click', closeViewer);
+    on(viewer, 'click', (e) => { if (e.target === viewer || e.target === vStage) closeViewer(); });
+    on(window, 'keydown', (e) => {
+      if (viewer.hidden) return;
+      if (e.key === 'Escape') { e.preventDefault(); closeViewer(); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); showShot(vIndex - 1); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); showShot(vIndex + 1); }
+      else if (e.key === 'Tab') {
+        const f = [vClose, vPrev, vNext];
+        const i = f.indexOf(document.activeElement);
+        e.preventDefault();
+        f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();
+      }
+    });
+
+    /* —— 代码块复制 —— */
+    const pre = $('.fw-prose pre');
+    if (pre && navigator.clipboard && !pre.querySelector('.copy')) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'copy';
+      btn.textContent = '复制';
+      pre.append(btn);
+      let timer = 0;
+      on(btn, 'click', async () => {
+        const text = $$('code > span', pre).map(s => s.textContent).join('\n');
+        clearTimeout(timer);
+        try {
+          await navigator.clipboard.writeText(text);
+          btn.textContent = '已复制';
+          btn.classList.add('done');
+        } catch {
+          btn.textContent = '复制失败';
+        }
+        timer = setTimeout(() => { btn.textContent = '复制'; btn.classList.remove('done'); }, 1600);
+      });
+    }
+
+    /* —— 首屏窗景视差 —— */
+    const scene = $('.hero__scene');
+    const float = $('.scene-float');
+    if (scene && float && matchMedia('(hover: hover) and (pointer: fine)').matches && !reduce.matches) {
+      let raf = 0, tx = 0, ty = 0;
+      on(scene, 'pointermove', (e) => {
+        const r = scene.getBoundingClientRect();
+        tx = ((e.clientX - r.left) / r.width - .5) * -16;
+        ty = ((e.clientY - r.top) / r.height - .5) * -12;
+        if (raf) return;
+        raf = requestAnimationFrame(() => { raf = 0; float.style.translate = `${tx}px ${ty}px`; });
+      });
+      on(scene, 'pointerleave', () => { float.style.translate = '0px 0px'; });
+    }
+
+    const refresh = () => {
+      measure();
+      const active = cBtns.find(b => b.getAttribute('aria-pressed') === 'true');
+      if (active) movePill(active);
+      onScroll();
+    };
+    on(window, 'resize', refresh);
+    on(window, 'load', refresh);
+    refresh();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(refresh);
+
+    return () => {
+      offs.forEach(f => f());
+      if (io) io.disconnect();
+      doc.classList.remove('locked');
+      doc.style.removeProperty('--sbw');
+    };
+  };
+
+  const boot = () => {
+    if (dispose) { dispose(); dispose = null; }
+    const root = document.querySelector('.fw');
+    if (!root) return;
+    dispose = init(root);
+  };
+
+  document.addEventListener('astro:page-load', boot);
+  document.addEventListener('astro:before-swap', () => { if (dispose) { dispose(); dispose = null; } });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });
+  else boot();
+})();
+
+</script>

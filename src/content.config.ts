@@ -27,9 +27,9 @@ const blog = defineCollection({
     // 置顶之间的先后顺序（后台「置顶区上下移动」写入）。数字小的在前；
     // 不填则排在有值的后面，同组内仍按发布时间倒序。只有 pinned=true 时才有意义。
     pinOrder: z.number().int().optional(),
-    // 独立页面：文章正文不走 markdown 模板，页面 HTML 由 public/blog/<id>/index.html 提供
-    // （比如《给友文开了一个窗户》那种专门排版的单页）。条目照常进列表 / RSS / 搜索 / sitemap，
-    // 只是 [slug].astro 跳过它，避免和 public 里的同名页面打架。
+    // 独立排版的单篇文章（比如《给友文开了一个窗户》）：页面由自己的 .astro 路由提供
+    // （src/pages/blog/<id>.astro，走站点 Layout），不走 markdown 模板。
+    // 条目照常进列表 / RSS / 搜索 / sitemap，只是 [slug].astro 跳过它，免得生成同路径的普通文章页。
     custom: z.boolean().default(false),
   }),
 });
