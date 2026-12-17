@@ -1266,22 +1266,22 @@ body.q-rb > footer{margin-top:0}
    *   · 监听都挂在元素上，离页 astro:before-swap 时统一摘掉（window / document 上不常驻）；
    *   · 重新进入（astro:page-load）时重新 boot。
    */
-  const win = window;
+  const win = window as Window & { __rbArticle?: boolean };
   if (win.__rbArticle) return;
   win.__rbArticle = true;
 
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-  let dispose = null;
+  let dispose: (() => void) | null = null;
 
-  const init = (root) => {
-    const offs = [];
-    const cleanups = [];
-    const on = (target, type, fn, opt) => {
+  const init = (root: HTMLElement) => {
+    const offs: Array<() => void> = [];
+    const cleanups: Array<() => void> = [];
+    const on = (target: EventTarget, type: string, fn: EventListener, opt?: boolean | AddEventListenerOptions) => {
       target.addEventListener(type, fn, opt);
       offs.push(() => target.removeEventListener(type, fn, opt));
     };
-    const $ = (sel, ctx = root) => ctx.querySelector(sel);
-    const $$ = (sel, ctx = root) => Array.from(ctx.querySelectorAll(sel));
+    const $ = (sel: string, ctx: ParentNode = root): HTMLElement | null => ctx.querySelector<HTMLElement>(sel);
+    const $$ = (sel: string, ctx: ParentNode = root): HTMLElement[] => Array.from(ctx.querySelectorAll<HTMLElement>(sel));
 
     /* ---------- 阅读进度 / 当前章节 / 右侧章节导航配色 ---------- */
     const progress = $('.progress');
@@ -1331,44 +1331,44 @@ body.q-rb > footer{margin-top:0}
 
     /* ---------- 滚动入场（无 JS / 减弱动效时内容始终可见） ---------- */
     const revealEls = $$('.reveal');
-    let io = null;
+    let io: IntersectionObserver | null = null;
     if ('IntersectionObserver' in window && !reduce.matches) {
       root.classList.add('js');
-      io = new IntersectionObserver(
+      const observer = new IntersectionObserver(
         (entries) => {
           for (const entry of entries) {
             if (!entry.isIntersecting) continue;
             entry.target.classList.add('in');
-            io.unobserve(entry.target);
+            observer.unobserve(entry.target);
           }
         },
         { rootMargin: '0px 0px -8% 0px', threshold: 0.12 }
       );
-      revealEls.forEach((el) => io.observe(el));
+      io = observer;
+      revealEls.forEach((el) => observer.observe(el));
     }
-    if (reduce.addEventListener) {
-      on(reduce, 'change', () => {
-        if (reduce.matches) revealEls.forEach((el) => el.classList.add('in'));
-      });
-    }
+    on(reduce, 'change', () => {
+      if (reduce.matches) revealEls.forEach((el) => el.classList.add('in'));
+    });
 
     /* ---------- 首屏：视差 + 点爱弥斯会闭眼微笑 ---------- */
     const hero = $('.hero');
     const touch = $('.hero__touch');
     const heroLive = $('.hero #heroLive');
-    let heroTimer = null;
-    let heroFrame = null;
+    let heroTimer: ReturnType<typeof setTimeout> | null = null;
+    let heroFrame: number | null = null;
 
     if (hero && touch) {
       if (!reduce.matches && matchMedia('(hover: hover) and (pointer: fine)').matches) {
         on(
           hero,
           'pointermove',
-          (e) => {
+          (e: Event) => {
             if (hero.classList.contains('is-greeting')) return;
+            const pe = e as PointerEvent;
             const r = hero.getBoundingClientRect();
-            const px = ((e.clientX - r.left) / r.width - 0.5) * 2;
-            const py = ((e.clientY - r.top) / r.height - 0.5) * 2;
+            const px = ((pe.clientX - r.left) / r.width - 0.5) * 2;
+            const py = ((pe.clientY - r.top) / r.height - 0.5) * 2;
             if (heroFrame) return;
             heroFrame = requestAnimationFrame(() => {
               heroFrame = null;
@@ -1394,7 +1394,7 @@ body.q-rb > footer{margin-top:0}
       on(touch, 'focus', () => hero.classList.add('is-touch-focus'));
       on(touch, 'blur', () => hero.classList.remove('is-touch-focus'));
 
-      const greetHero = (e) => {
+      const greetHero = (e: Event) => {
         hero.classList.remove('is-greeting');
         void hero.offsetWidth; /* 连续点击也从头播 */
         hero.classList.add('is-greeting');
@@ -1407,11 +1407,12 @@ body.q-rb > footer{margin-top:0}
 
         let x = touch.clientWidth * 0.62;
         let y = touch.clientHeight * 0.42;
-        if (e && typeof e.clientX === 'number' && e.clientX !== 0) {
+        const point = e as MouseEvent;
+        if (typeof point.clientX === 'number' && point.clientX !== 0) {
           const r = touch.getBoundingClientRect();
           if (r.width > 0) {
-            x = e.clientX - r.left;
-            y = e.clientY - r.top;
+            x = point.clientX - r.left;
+            y = point.clientY - r.top;
           }
         }
         burst(touch, x, y, 12);
@@ -1425,7 +1426,7 @@ body.q-rb > footer{margin-top:0}
     }
 
     /* ---------- 粒子（星芒从点击处散开） ---------- */
-    function burst(container, x, y, count) {
+    function burst(container: HTMLElement, x: number, y: number, count: number) {
       if (reduce.matches) return;
       const colors = ['#ffd0a8', '#ff9eb1', '#fff2e2', '#f6b38f', '#a9b4ff'];
       for (let i = 0; i < count; i++) {
@@ -1455,7 +1456,7 @@ body.q-rb > footer{margin-top:0}
     /* ---------- 01 屋里的热区 ↔ 十件物品清单 ---------- */
     const hotspots = $$('.hotspot');
     const invButtons = $$('.inv');
-    const setActive = (target) => {
+    const setActive = (target: string | null) => {
       hotspots.forEach((h) => {
         const active = h.getAttribute('data-target') === target;
         h.classList.toggle('is-active', active);
@@ -1489,11 +1490,11 @@ body.q-rb > footer{margin-top:0}
     const portrait = $('#portrait');
     const panel = $('.emis-panel');
     const emisLive = $('#emisLive');
-    let portraitTimer = null;
+    let portraitTimer: ReturnType<typeof setTimeout> | null = null;
     let greetCount = 0;
 
     if (portrait) {
-      const greetPortrait = (e) => {
+      const greetPortrait = (e: Event) => {
         portrait.classList.remove('is-smiling');
         void portrait.offsetWidth;
         portrait.classList.add('is-smiling');
@@ -1509,11 +1510,12 @@ body.q-rb > footer{margin-top:0}
 
         let x = portrait.clientWidth * 0.5;
         let y = portrait.clientHeight * 0.38;
-        if (e && typeof e.clientX === 'number' && e.clientX !== 0) {
+        const point = e as MouseEvent;
+        if (typeof point.clientX === 'number' && point.clientX !== 0) {
           const r = portrait.getBoundingClientRect();
-          if (r.width > 0 && e.clientX >= r.left && e.clientX <= r.right) {
-            x = e.clientX - r.left;
-            y = e.clientY - r.top;
+          if (r.width > 0 && point.clientX >= r.left && point.clientX <= r.right) {
+            x = point.clientX - r.left;
+            y = point.clientY - r.top;
           }
         }
         burst(portrait, x, y, 14);
@@ -1528,7 +1530,7 @@ body.q-rb > footer{margin-top:0}
 
     /* ---------- 页内锚点平滑滚动（CTA / 右侧章节导航） ---------- */
     $$('a[href^="#"]').forEach((a) => {
-      on(a, 'click', (e) => {
+      on(a, 'click', (e: Event) => {
         const href = a.getAttribute('href');
         if (!href || href === '#') return;
         const target = document.getElementById(href.slice(1));
@@ -1557,7 +1559,7 @@ body.q-rb > footer{margin-top:0}
   };
 
   const boot = () => {
-    const root = document.querySelector('.rb');
+    const root = document.querySelector<HTMLElement>('.rb');
     if (!root) return;
     if (root.getAttribute('data-rb-ready') === '1') return;
     root.setAttribute('data-rb-ready', '1');
