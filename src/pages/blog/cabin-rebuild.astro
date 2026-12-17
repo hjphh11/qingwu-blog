@@ -1,0 +1,1646 @@
+---
+/*
+ * 《这次，直接来波大的》—— 清吾小屋重做预告 · 独立排版的单篇文章。
+ *
+ * 和普通文章（src/content/blog/*.md 走 [slug].astro）不同：
+ * 这一页走站点 Layout，**真导航栏、页脚、搜索、分享、评论区与访问统计都是站内的**；
+ * 首屏互动、十件物品热区、纸面与海报等只属于这篇的视觉，全部收在 `.rb` 作用域里，
+ * 不碰导航 / 页脚 / 评论组件。对应的条目 src/content/blog/cabin-rebuild.md 带 custom: true，
+ * [slug].astro 会跳过它（否则会生成同路径的普通文章页）。
+ *
+ * 素材：
+ *   /images/blog/cabin-rebuild.webp             封面（列表 / OG，1440×810）
+ *   /images/blog/cabin-rebuild/*.webp           首屏图层、互动立绘、终屏底图
+ *   /images/emoji/bilibili/bb_*.png             [调皮] [疑惑] [大气] 三枚站内小电视表情
+ *   /fonts/cabin-rebuild/fonts.css + woff2      按本文用字子集化的展示 / 手写 / 等宽字体
+ */
+import Layout from '../../layouts/Layout.astro';
+import ContactExpand from '../../components/ContactExpand.tsx';
+import PostComments from '../../components/PostComments.tsx';
+import { SITE } from '../../config';
+
+const slug = 'cabin-rebuild';
+const title = '这次，直接来波大的';
+const description = '准备把清吾小屋整套重做：首页只留一间屋子、爱弥斯和十件能点的物品；点她会回应，剩下的交给 AI。';
+---
+
+<Layout title={`${title} · 清吾`} description={description} image={`/images/blog/${slug}.webp`} bodyClass="q-rb">
+<link rel="stylesheet" href="/fonts/cabin-rebuild/fonts.css" />
+
+<div class="rb" data-tone="dark">
+<!-- hidden sprite -->
+<svg class="svg-sprite" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-star4" viewBox="0 0 24 24"><path d="M12 1.6c.55 5.6 4.75 9.8 10.4 10.4-5.65.6-9.85 4.8-10.4 10.4C11.45 16.8 7.25 12.6 1.6 12 7.25 11.4 11.45 7.2 12 1.6Z" fill="currentColor"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 5.6c2.8-.8 5.4-.4 7.8 1.3v12c-2.4-1.7-5-2.1-7.8-1.3v-12Z"/><path d="M19.8 5.6c-2.8-.8-5.4-.4-7.8 1.3v12c2.4-1.7 5-2.1 7.8-1.3v-12Z"/><path d="M7 7.6v3.3l1.4-1 1.4 1V7.8"/></g></symbol>
+  <symbol id="i-headphones" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13.6v-1.7a8 8 0 0 1 16 0v1.7"/><rect x="3" y="12.6" width="4.6" height="7.2" rx="2.1"/><rect x="16.4" y="12.6" width="4.6" height="7.2" rx="2.1"/></g></symbol>
+  <symbol id="i-laptop" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4.8" width="14" height="10.2" rx="1.8"/><path d="M2.4 19h19.2l-2-4.2H4.4L2.4 19Z"/><path d="M9.4 17.2h5.2"/></g></symbol>
+  <symbol id="i-mug" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.6 8.5h11.2v6.3a4.2 4.2 0 0 1-4.2 4.2H8.8a4.2 4.2 0 0 1-4.2-4.2V8.5Z"/><path d="M15.8 10.2h1.7a3 3 0 0 1 0 6h-1.7"/><path d="M8.2 3.4c-.9 1.1.9 1.9 0 3.2M12.2 3.4c-.9 1.1.9 1.9 0 3.2"/></g></symbol>
+  <symbol id="i-cartridge" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7.2 4.2h9.6l2 3.2v10.4a2 2 0 0 1-2 2H7.2a2 2 0 0 1-2-2V7.4l2-3.2Z"/><rect x="7.8" y="8.6" width="8.4" height="6.2" rx="1.2"/><path d="M9.2 17.2h5.6M9.8 6.2h4.4"/></g></symbol>
+  <symbol id="i-polaroid" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5.4" y="3.6" width="13.2" height="16.8" rx="2.2" transform="rotate(-5 12 12)"/><rect x="8.2" y="6.8" width="7.6" height="6.8" rx="1" transform="rotate(-5 12 12)"/><path d="M9 17.2c1.7-1.1 3.6-1.2 6-.4" transform="rotate(-5 12 12)"/></g></symbol>
+  <symbol id="i-lantern" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.6v2.8M8.4 5.4h7.2l.9 2.5H7.5l.9-2.5Z"/><rect x="7.3" y="7.9" width="9.4" height="9.2" rx="4.4"/><path d="M10 17.1v2.2M14 17.1v2.2M12 19.3v2.2M10 11.2h4M10 14h4"/></g></symbol>
+  <symbol id="i-stars" viewBox="0 0 24 24"><path d="M9.2 3.2c.4 3.7 3.1 6.4 6.8 6.8-3.7.4-6.4 3.1-6.8 6.8-.4-3.7-3.1-6.4-6.8-6.8 3.7-.4 6.4-3.1 6.8-6.8Zm9.3 9.5c.2 2 1.6 3.4 3.6 3.6-2 .2-3.4 1.6-3.6 3.6-.2-2-1.6-3.4-3.6-3.6 2-.2 3.4-1.6 3.6-3.6Z" fill="currentColor"/></symbol>
+  <symbol id="i-plane" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 3.3 3.2 10.6l6.3 2.8 2.8 6.3 8.5-16.4Z"/><path d="m9.5 13.4 5.7-5.5"/></g></symbol>
+  <symbol id="i-figure" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8.6 9.4 12 5.2l3.4 4.2-1.2 3.3H9.8L8.6 9.4Z"/><path d="M12 5.2V2.9M9.4 8.7h5.2M8.4 12.3 5.2 9.9M15.6 12.3l3.2-2.4"/><circle cx="10.5" cy="9.8" r=".55" fill="currentColor" stroke="none"/><circle cx="13.5" cy="9.8" r=".55" fill="currentColor" stroke="none"/><path d="M8.6 14.4h6.8l1.3 5.2H7.3l1.3-5.2Z"/><path d="M8.6 15.3 6 13.9M15.4 15.3l2.6-1.4M9.6 19.6v1.2M14.4 19.6v1.2M6.4 21h11.2"/></g></symbol>
+  <symbol id="i-arrow-right" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></g></symbol>
+  <symbol id="i-arrow-down" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15M6 13l6 6 6-6"/></g></symbol>
+  <symbol id="i-arrow-up" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V5M6 11l6-6 6 6"/></g></symbol>
+  <symbol id="i-bubbles" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.6h10.6a2 2 0 0 1 2 2v5.2a2 2 0 0 1-2 2H9l-3.4 2.8v-2.8H4a2 2 0 0 1-2-2V7.6a2 2 0 0 1 2-2Z"/><path d="M20.2 10.4H21a1 1 0 0 1 1 1v4.4a2 2 0 0 1-2 2h-1v2l-2.7-2H12"/><path d="M7 8.8h5M7 11.4h3.2"/></g></symbol>
+  <symbol id="i-cursor" viewBox="0 0 24 24"><path d="M5.2 3.4 19 11.3l-6 1.5-2.3 5.9L5.2 3.4Z" fill="currentColor"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.4S3.8 15.7 3.8 9.6a4.4 4.4 0 0 1 8.2-2.2 4.4 4.4 0 0 1 8.2 2.2c0 6.1-8.2 10.8-8.2 10.8Z" fill="currentColor"/></symbol>
+</svg>
+
+<div class="progress" aria-hidden="true"></div>
+
+<nav class="rail" aria-label="章节导航">
+  <a class="rail__link" href="#room" data-rail="room"><span class="rail__dot" aria-hidden="true"></span><span class="rail__num">01</span><span class="rail__name">沉浸式</span></a>
+  <a class="rail__link" href="#emis" data-rail="emis"><span class="rail__dot" aria-hidden="true"></span><span class="rail__num">02</span><span class="rail__name">爱弥斯</span></a>
+  <a class="rail__link" href="#method" data-rail="method"><span class="rail__dot" aria-hidden="true"></span><span class="rail__num">03</span><span class="rail__name">交给 AI</span></a>
+  <a class="rail__link" href="#final" data-rail="final"><span class="rail__dot" aria-hidden="true"></span><span class="rail__num">04</span><span class="rail__name">最后</span></a>
+</nav>
+
+<!-- =========================================================
+     HERO
+     ========================================================= -->
+<header class="hero" id="top">
+  <div class="hero__scene">
+    <img class="layer layer--bg" src="/images/blog/cabin-rebuild/dusk-bg.webp" alt="" aria-hidden="true" draggable="false">
+    <img class="layer layer--emis" src="/images/blog/cabin-rebuild/dusk-emis.webp" alt="" aria-hidden="true" draggable="false">
+    <img class="layer layer--smile" src="/images/blog/cabin-rebuild/dusk-smile.webp" alt="" aria-hidden="true" draggable="false">
+    <button class="hero__touch" type="button" aria-label="轻点爱弥斯，和她打个招呼，她会闭眼微笑"></button>
+  </div>
+  <div class="hero__veil" aria-hidden="true"></div>
+  <span class="hero__hint" aria-hidden="true"><svg><use href="#i-star4"/></svg>点她一下</span>
+
+  <div class="hero__content">
+    <div class="hero__copy">
+      <div class="hero__eyebrow">
+        <time datetime="2026-12-17">2026.12.17</time><span class="rule" aria-hidden="true"></span><span>重做预告</span><span class="sep" aria-hidden="true"></span><span class="muted">Cabin Rebuild</span>
+        <span class="hero__views" data-views-path="/blog/cabin-rebuild" hidden>阅读 <b data-views-num></b> 次</span>
+      </div>
+      <h1 class="hero__title">
+        <span class="hero__title-line hero__title-line--top">这次，</span>
+        <span class="hero__title-line hero__title-line--main">直接来波<em>大的</em></span>
+      </h1>
+      <p class="hero__lead article-text">准备把这个重新设计一下前端页面——当然，这次改已经不算改了，基本等于整套重新做。<span class="emote-group"><span class="emote emote--wink" title="[调皮]"><img class="emote__img" src="/images/emoji/bilibili/bb_tiaokan.png" alt="" width="96" height="96" decoding="async"><span class="sr-only">[调皮]</span></span>，</span>但做完等一下我感觉连博客肯都不算了<span class="emote-group"><span class="emote emote--confused" title="[疑惑]"><img class="emote__img" src="/images/emoji/bilibili/bb_confused.png" alt="" width="96" height="96" decoding="async"><span class="sr-only">[疑惑]</span></span></span></p>
+      <div class="hero__actions">
+        <a class="btn btn--light" href="#room">
+          进屋看看
+          <svg class="btn__icon" aria-hidden="true"><use href="#i-arrow-down"/></svg>
+        </a>
+        <span class="hero__whisper"><i class="pulse-dot" aria-hidden="true"></i>轻点她，会有反应</span>
+      </div>
+    </div>
+  </div>
+  <p class="sr-only" id="heroLive" aria-live="polite"></p>
+</header>
+
+<main>
+<!-- =========================================================
+     01 · ROOM
+     ========================================================= -->
+<section class="room" id="room" aria-labelledby="room-title">
+  <div class="wrap">
+    <header class="section-head reveal">
+      <div class="kicker">
+        <span class="kicker__no">01</span><span class="kicker__line" aria-hidden="true"></span>
+        <span class="kicker__zh">沉浸式小屋</span><span class="kicker__en">The Room</span>
+      </div>
+      <h2 class="h2 article-text" id="room-title">我想做成把<span class="hl-name">爱弥斯</span>融进全站，做成沉浸式的，基本<span class="hl-mark">每个地方都有她</span>。</h2>
+    </header>
+
+    <div class="room-intro">
+      <p class="lead article-text reveal" style="--d:.08s">首页不千篇一律，不放文章了<span class="emote-group"><span class="emote emote--cool" title="[大气]"><img class="emote__img" src="/images/emoji/bilibili/bb_sunglasses.png" alt="" width="96" height="96" loading="lazy" decoding="async"><span class="sr-only">[大气]</span></span>，</span>直接沉浸式进入，没有文章，只有一间屋子、爱弥斯和物品。</p>
+      <div class="room-aside reveal" style="--d:.16s" aria-hidden="true">
+        <svg class="room-aside__star"><use href="#i-star4"/></svg>
+        <span>一间屋子</span>
+        <span>爱弥斯</span>
+        <span>物品</span>
+      </div>
+    </div>
+
+    <p class="before-list article-text reveal">然后把导航栏换成物品，不要导航栏了：</p>
+
+    <div class="room-module">
+      <div class="room-card reveal" style="--d:.06s">
+        <div class="room-stage">
+          <div class="room-scene" aria-hidden="true">
+            <img class="layer layer--bg" src="/images/blog/cabin-rebuild/dusk-bg.webp" alt="" draggable="false">
+            <img class="layer layer--emis" src="/images/blog/cabin-rebuild/dusk-emis.webp" alt="" draggable="false">
+          </div>
+          <div class="room-caption" aria-hidden="true">
+            <span class="room-caption__badge"><svg width="11" height="11"><use href="#i-star4"/></svg>01 — 10</span>
+            <span class="room-caption__hint">点一下，在屋里找到它</span>
+          </div>
+
+          <!-- 10 object hotspots -->
+          <button class="hotspot is-active" type="button" aria-pressed="true" data-target="book" data-pos="top" style="--x:19%;--y:66.6%" aria-label="书：去读文章"><span class="hotspot__label"><b>01</b>点书，去读文章</span></button>
+          <button class="hotspot" type="button" aria-pressed="false" data-target="headphones" data-pos="right" style="--x:5.3%;--y:83.4%" aria-label="耳机：去音乐馆"><span class="hotspot__label"><b>02</b>点耳机，去音乐馆</span></button>
+          <button class="hotspot" type="button" aria-pressed="false" data-target="laptop" data-pos="right" style="--x:3.4%;--y:68.6%" aria-label="电脑：看项目"><span class="hotspot__label"><b>03</b>点电脑，看项目</span></button>
+          <button class="hotspot" type="button" aria-pressed="false" data-target="mug" data-pos="top" style="--x:13.1%;--y:73.1%" aria-label="咖啡杯：去生活随笔"><span class="hotspot__label"><b>04</b>点咖啡杯，去生活随笔</span></button>
+          <button class="hotspot" type="button" aria-pressed="false" data-target="cartridge" data-pos="right" style="--x:19.8%;--y:85%" aria-label="游戏卡带：看分享"><span class="hotspot__label"><b>05</b>点游戏卡带，看分享</span></button>
+          <button class="hotspot" type="button" aria-pressed="false" data-target="polaroid" data-pos="right" style="--x:8.1%;--y:91%" aria-label="拍立得：进画市"><span class="hotspot__label"><b>06</b>点拍立得，进画市</span></button>
+          <button class="hotspot" type="button" aria-pressed="false" data-target="lantern" data-pos="right" style="--x:43%;--y:39.6%" aria-label="湖边灯火：去友链"><span class="hotspot__label"><b>07</b>点湖边灯火，去友链</span></button>
+          <button class="hotspot" type="button" aria-pressed="false" data-target="stars" data-pos="right" style="--x:45%;--y:12.5%" aria-label="窗外星空：进长亭"><span class="hotspot__label"><b>08</b>点窗外星空，进长亭</span></button>
+          <button class="hotspot" type="button" aria-pressed="false" data-target="plane" data-pos="bottom" style="--x:20.9%;--y:76.6%" aria-label="纸飞机：找到我"><span class="hotspot__label"><b>09</b>点纸飞机，找到我</span></button>
+          <button class="hotspot" type="button" aria-pressed="false" data-target="figure" data-pos="top" style="--x:24.2%;--y:65.6%" aria-label="手办：有个彩蛋"><span class="hotspot__label"><b>10</b>点手办，有个彩蛋</span></button>
+        </div>
+      </div>
+
+      <div class="inventory reveal" style="--d:.14s">
+        <div class="inventory__head"><span>十件物品</span><span>10 PORTALS</span></div>
+        <ol class="inventory__list">
+          <li><button class="inv is-active" type="button" data-target="book"><span class="inv__no">01</span><svg class="inv__icon" aria-hidden="true"><use href="#i-book"/></svg><span class="inv__text">点书，去读文章</span><svg class="inv__arrow" aria-hidden="true"><use href="#i-arrow-right"/></svg></button></li>
+          <li><button class="inv" type="button" data-target="headphones"><span class="inv__no">02</span><svg class="inv__icon" aria-hidden="true"><use href="#i-headphones"/></svg><span class="inv__text">点耳机，去音乐馆</span><svg class="inv__arrow" aria-hidden="true"><use href="#i-arrow-right"/></svg></button></li>
+          <li><button class="inv" type="button" data-target="laptop"><span class="inv__no">03</span><svg class="inv__icon" aria-hidden="true"><use href="#i-laptop"/></svg><span class="inv__text">点电脑，看项目</span><svg class="inv__arrow" aria-hidden="true"><use href="#i-arrow-right"/></svg></button></li>
+          <li><button class="inv" type="button" data-target="mug"><span class="inv__no">04</span><svg class="inv__icon" aria-hidden="true"><use href="#i-mug"/></svg><span class="inv__text">点咖啡杯，去生活随笔</span><svg class="inv__arrow" aria-hidden="true"><use href="#i-arrow-right"/></svg></button></li>
+          <li><button class="inv" type="button" data-target="cartridge"><span class="inv__no">05</span><svg class="inv__icon" aria-hidden="true"><use href="#i-cartridge"/></svg><span class="inv__text">点游戏卡带，看分享</span><svg class="inv__arrow" aria-hidden="true"><use href="#i-arrow-right"/></svg></button></li>
+          <li><button class="inv" type="button" data-target="polaroid"><span class="inv__no">06</span><svg class="inv__icon" aria-hidden="true"><use href="#i-polaroid"/></svg><span class="inv__text">点拍立得，进画市</span><svg class="inv__arrow" aria-hidden="true"><use href="#i-arrow-right"/></svg></button></li>
+          <li><button class="inv" type="button" data-target="lantern"><span class="inv__no">07</span><svg class="inv__icon" aria-hidden="true"><use href="#i-lantern"/></svg><span class="inv__text">点湖边灯火，去友链</span><svg class="inv__arrow" aria-hidden="true"><use href="#i-arrow-right"/></svg></button></li>
+          <li><button class="inv" type="button" data-target="stars"><span class="inv__no">08</span><svg class="inv__icon" aria-hidden="true"><use href="#i-stars"/></svg><span class="inv__text">点窗外星空，进长亭</span><svg class="inv__arrow" aria-hidden="true"><use href="#i-arrow-right"/></svg></button></li>
+          <li><button class="inv" type="button" data-target="plane"><span class="inv__no">09</span><svg class="inv__icon" aria-hidden="true"><use href="#i-plane"/></svg><span class="inv__text">点纸飞机，找到我</span><svg class="inv__arrow" aria-hidden="true"><use href="#i-arrow-right"/></svg></button></li>
+          <li><button class="inv" type="button" data-target="figure"><span class="inv__no">10</span><svg class="inv__icon" aria-hidden="true"><use href="#i-figure"/></svg><span class="inv__text">点手办，有个彩蛋</span><svg class="inv__arrow" aria-hidden="true"><use href="#i-arrow-right"/></svg></button></li>
+        </ol>
+      </div>
+    </div>
+
+    <p class="after-list article-text reveal">这些就是去个个页面的入口了，应该还行吧，每个物品都能点，都有介绍，至少不会不知道怎么进去。</p>
+  </div>
+</section>
+
+<!-- =========================================================
+     02 · EMIS
+     ========================================================= -->
+<section class="emis" id="emis" aria-labelledby="emis-title">
+  <div class="wrap">
+    <div class="emis-panel reveal">
+      <div class="emis-copy">
+        <div class="kicker kicker--light">
+          <span class="kicker__no">02</span><span class="kicker__line" aria-hidden="true"></span>
+          <span class="kicker__zh">会回应的她</span><span class="kicker__en">She Responds</span>
+        </div>
+        <h2 class="h2 h2--onDark article-text" id="emis-title"><span class="h2__line">首页右边的<span class="hl-name">爱弥</span></span><span class="h2__line">是这次直接做成</span><span class="h2__line"><em>可以互动</em>的</span></h2>
+        <p class="emis-lead article-text">点击她会动有反应，<span class="lead-mark">然后当有新用户进来的时候会欢迎第一次来，和老用户进来也要欢迎</span>，这样做应该可以。</p>
+
+        <div class="emis-notes">
+          <div class="note note--voice">
+            <div class="note__meta">
+              <span class="note__tag">语音</span>
+              <div class="wave" aria-hidden="true">
+                <i style="--i:0;--h:7px"></i><i style="--i:1;--h:13px"></i><i style="--i:2;--h:20px"></i><i style="--i:3;--h:10px"></i><i style="--i:4;--h:23px"></i><i style="--i:5;--h:15px"></i><i style="--i:6;--h:8px"></i><i style="--i:7;--h:19px"></i><i style="--i:8;--h:24px"></i><i style="--i:9;--h:12px"></i><i style="--i:10;--h:17px"></i><i style="--i:11;--h:9px"></i><i style="--i:12;--h:21px"></i><i style="--i:13;--h:14px"></i><i style="--i:14;--h:7px"></i><i style="--i:15;--h:11px"></i>
+              </div>
+            </div>
+            <p class="note__body article-text">我还想给她加个让她讲话的语言，提前录好到时候播放就行，应该不能做。</p>
+          </div>
+          <div class="note note--proactive">
+            <div class="note__meta">
+              <span class="note__tag">主动</span>
+              <svg class="note__icon" aria-hidden="true"><use href="#i-bubbles"/></svg>
+            </div>
+            <p class="note__body article-text">当然她也会主动的和你说话。</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="emis-visual">
+        <span class="emis-spark emis-spark--1" aria-hidden="true"><svg><use href="#i-star4"/></svg></span>
+        <span class="emis-spark emis-spark--2" aria-hidden="true"><svg><use href="#i-star4"/></svg></span>
+        <span class="emis-spark emis-spark--3" aria-hidden="true"><svg><use href="#i-star4"/></svg></span>
+
+        <button class="portrait" id="portrait" type="button" aria-label="轻点爱弥斯，和她说声嗨，她会闭眼微笑">
+          <img class="portrait__img portrait__img--open" src="/images/blog/cabin-rebuild/emis-portrait-open.webp" alt="" draggable="false">
+          <img class="portrait__img portrait__img--smile" src="/images/blog/cabin-rebuild/emis-portrait-smile.webp" alt="" draggable="false">
+          <span class="portrait__hint"><svg aria-hidden="true"><use href="#i-cursor"/></svg>轻点她</span>
+          <span class="portrait__reaction" aria-hidden="true"><svg><use href="#i-heart"/></svg>她笑了</span>
+        </button>
+        <div class="portrait__caption" aria-hidden="true">
+          <span>EMIS · 爱弥斯</span>
+          <span>互动预览</span>
+        </div>
+      </div>
+      <p class="sr-only" id="emisLive" aria-live="polite"></p>
+    </div>
+  </div>
+</section>
+
+<!-- =========================================================
+     03 · METHOD
+     ========================================================= -->
+<section class="method" id="method" aria-labelledby="method-title">
+  <span class="method__watermark" aria-hidden="true">AI</span>
+  <div class="wrap">
+    <div class="kicker reveal">
+      <span class="kicker__no">03</span><span class="kicker__line" aria-hidden="true"></span>
+      <span class="kicker__zh">交给 AI</span><span class="kicker__en">The Method</span>
+    </div>
+
+    <h2 class="statement article-text reveal" id="method-title" style="--d:.08s">
+      <span class="statement__line statement__line--pre">当然这不可能我自己做，</span>
+      <span class="statement__line statement__main statement__main--l2">我应该就出给方案然后交给<span class="ai-word">ai</span>做，</span>
+      <span class="statement__line statement__main statement__main--l3">因为我也不怎么会写，技术太烂了，</span>
+      <span class="statement__line statement__main statement__main--l4">就不自己写了，直接拿<span class="ai-word">ai</span>写，</span>
+      <span class="statement__line statement__main statement__main--l5">然后就是用<span class="ai-word">gpt</span>和<span class="ai-word">deepseek</span>写吧，</span>
+      <span class="statement__line statement__main statement__main--l6">应该是可以做出了的</span>
+    </h2>
+
+    <div class="method__foot reveal" style="--d:.16s">
+      <div class="method__flow" aria-hidden="true"><b>Plan</b><i>→</i><b>Prompt</b><i>→</i><b>Build</b><i>→</i><b>Cabin</b></div>
+      <div class="stamp" aria-hidden="true">
+        <svg viewBox="0 0 160 160">
+          <defs><path id="stampPath" d="M80,80 m-59,0 a59,59 0 1,1 118,0 a59,59 0 1,1 -118,0"/></defs>
+          <circle cx="80" cy="80" r="77" fill="none" stroke="currentColor" stroke-width="1.2"/>
+          <circle cx="80" cy="80" r="41" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="1.5 4.5"/>
+          <text font-size="9" fill="currentColor"><textPath href="#stampPath" startOffset="0">GPT · DEEPSEEK · AI · 2026 · 方案 · 小屋 · </textPath></text>
+          <use href="#i-star4" x="65" y="65" width="30" height="30" fill="currentColor"/>
+        </svg>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- =========================================================
+     04 · FINAL
+     ========================================================= -->
+<section class="final" id="final" aria-labelledby="final-title">
+  <img class="final__bg" src="/images/blog/cabin-rebuild/dusk-full.webp" alt="" aria-hidden="true" draggable="false">
+  <div class="final__veil" aria-hidden="true"></div>
+
+  <div class="final__inner">
+    <div class="final__copy">
+      <div class="kicker kicker--light reveal">
+        <span class="kicker__no">04</span><span class="kicker__line" aria-hidden="true"></span>
+        <span class="kicker__zh">最后</span><span class="kicker__en">One Last Thing</span>
+      </div>
+      <h2 class="final__h2 article-text reveal" id="final-title" style="--d:.06s">最后</h2>
+      <p class="final-lead article-text reveal" style="--d:.12s">要是你们有什么意见和想法，<span class="hl-comment">评论区说一下</span>，感谢支持，我应该都会参考的。</p>
+      <p class="final__wish article-text reveal" style="--d:.18s">你们就狠狠期待一下吧。</p>
+      <p class="final__big article-text reveal" style="--d:.24s">这次真的来波<em>大的</em>。</p>
+      <div class="final__actions reveal" style="--d:.3s">
+        <button class="btn btn--ghost" type="button" id="backTop">
+          回到小屋
+          <svg class="btn__icon" aria-hidden="true"><use href="#i-arrow-up"/></svg>
+        </button>
+      </div>
+    </div>
+
+  </div>
+</section>
+</main>
+</div>
+
+{/* 文末：分享 + 评论区。必须放在 .rb 外层 —— 文章自己的 .rb a / .rb button 重置
+    只作用于 .rb 内，不能把站内组件的样式带歪。 */}
+<div class="rb-tail">
+  <div class="rb-tail__in">
+    <div class="rb-tail__share">
+      <ContactExpand
+        client:load
+        variant="share"
+        label="分享"
+        url={`${SITE.url}/blog/${slug}`}
+        title={title}
+        email={SITE.email}
+      />
+    </div>
+    <PostComments client:visible path={`/blog/${slug}`} />
+  </div>
+</div>
+
+<style is:global>
+/* =========================================================
+   清吾小屋 · 重做预告
+   Design tokens — dusk art direction / paper + night
+   ========================================================= */
+.rb {
+  --paper:#f8ede2;
+  --paper-2:#f2e1d3;
+  --ink:#271727;
+  --ink-2:#4b3145;
+  --muted:#705360;
+  --line:rgba(39,23,39,.14);
+  --line-soft:rgba(39,23,39,.09);
+
+  --berry:#a4334f;
+  --coral:#d65440;
+  --peach:#ffb489;
+  --gold:#e7a05e;
+  --rose:#f08fa9;
+  --sky:#a9b4ff;
+
+  --night:#160e24;
+  --night-2:#211431;
+  --night-3:#2d1b42;
+  --cream:#fff3e7;
+  --cream-soft:rgba(255,243,231,.8);
+  --line-dark:rgba(255,243,231,.17);
+
+  --serif:'Noto Serif SC','Songti SC','STSong',serif;
+  --kai:'LXGW WenKai','Noto Serif SC','KaiTi',serif;
+  --mono:'DM Mono','SFMono-Regular',Consolas,monospace;
+  --latin:'Cormorant Garamond',Georgia,serif;
+
+  --ease-out:cubic-bezier(.16,1,.3,1);
+  --ease-spring:cubic-bezier(.34,1.56,.64,1);
+  --ease-soft:cubic-bezier(.22,.61,.36,1);
+
+  --wrap:1240px;
+  --pad:clamp(20px,4.6vw,64px);
+  --grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
+  position:relative;z-index:2;isolation:isolate;
+  font-family:var(--kai);color:var(--ink);line-height:1.7;
+  -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility;
+}
+.rb, .rb *, .rb *::before, .rb *::after {box-sizing:border-box}
+/* —— 站点外壳衔接：body 只留这一页需要的底色 / 防横向溢出 / 纸面颗粒 —— */
+body.q-rb {
+  margin:0;padding:0;min-height:100vh;background:#f8ede2;overflow-x:clip;
+}
+body.q-rb::after {
+  content:"";position:fixed;inset:0;z-index:60;pointer-events:none;opacity:.05;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");background-size:240px 240px;mix-blend-mode:multiply;
+}
+.rb ::selection {background:var(--berry);color:#fff4e9}
+.rb img, .rb svg {display:block}
+.rb button, .rb a {-webkit-tap-highlight-color:transparent}
+.rb button {font:inherit;color:inherit}
+.rb a {color:inherit}
+.rb p {margin:0}
+.rb .sr-only {position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.rb .svg-sprite {position:absolute;width:0;height:0;overflow:hidden}
+.rb .wrap {width:min(calc(100% - 2 * var(--pad)),var(--wrap));margin-inline:auto}
+.rb :focus-visible {outline:2px solid var(--berry);outline-offset:4px;border-radius:6px}
+.rb .hero :focus-visible, .rb .emis-panel :focus-visible, .rb .final :focus-visible {outline-color:var(--peach)}
+/* fixed chrome */
+.rb .progress {
+  position:fixed;left:0;top:0;width:100%;height:3px;z-index:100;
+  transform-origin:0 50%;transform:scaleX(0);pointer-events:none;
+  background:linear-gradient(90deg,#ff7e78 0%,#ffb489 48%,#f08fa9 100%);
+  box-shadow:0 0 14px rgba(255,150,130,.4);
+}
+.rb .rail {
+  position:fixed;right:20px;top:50%;z-index:70;
+  display:flex;flex-direction:column;align-items:flex-end;gap:5px;
+  transform:translateY(-50%);
+  color:var(--ink);
+  transition:color .4s ease;
+}
+.rb[data-tone="dark"] .rail {color:var(--cream)}
+.rb .rail__link {
+  display:flex;align-items:center;flex-direction:row-reverse;gap:10px;min-height:44px;
+  padding:6px 10px 6px 14px;border-radius:999px;
+  text-decoration:none;color:inherit;opacity:.58;
+  transition:opacity .25s ease,background .3s ease,transform .3s var(--ease-out);
+}
+.rb .rail__link:hover, .rb .rail__link:focus-visible {opacity:1;transform:translateX(-2px);outline:none}
+.rb .rail__link:focus-visible {box-shadow:0 0 0 2px var(--peach)}
+.rb .rail__link.is-active {opacity:1;background:rgba(39,23,39,.075)}
+.rb[data-tone="dark"] .rail__link.is-active {background:rgba(255,243,231,.13)}
+.rb .rail__dot {width:6px;height:6px;border-radius:99px;background:currentColor;flex:none;transition:width .35s var(--ease-out),background .3s ease}
+.rb .rail__link.is-active .rail__dot {width:17px;background:var(--coral)}
+.rb[data-tone="dark"] .rail__link.is-active .rail__dot {background:var(--peach)}
+.rb .rail__num {font-family:var(--mono);font-size:.66rem;letter-spacing:.08em;line-height:1}
+.rb .rail__name {
+  font-family:var(--kai);font-size:.78rem;font-weight:700;letter-spacing:.08em;white-space:nowrap;
+  max-width:0;opacity:0;overflow:hidden;
+  transition:max-width .4s var(--ease-out),opacity .25s ease;
+}
+.rb .rail__link:hover .rail__name, .rb .rail__link:focus-visible .rail__name, .rb .rail__link.is-active .rail__name {max-width:5.5em;opacity:1}
+@media (max-width:1580px) {
+.rb .rail {display:none}
+}
+/* =========================================================
+   HERO
+   ========================================================= */
+.rb .hero {
+  position:relative;isolation:isolate;overflow:hidden;
+  min-height:100svh;color:var(--cream);background:#140c21;
+}
+.rb .hero__scene {
+  position:absolute;left:50%;top:50%;z-index:0;
+  width:max(100vw,177.7778svh);aspect-ratio:16/9;
+  transform:translate(-50%,-50%);
+  transition:transform .9s var(--ease-out);
+  will-change:transform;
+}
+.rb .layer {position:absolute;display:block;user-select:none;-webkit-user-drag:none;pointer-events:none}
+.rb .layer--bg {inset:0;width:100%;height:100%;object-fit:fill}
+.rb .layer--emis {
+  left:32.7083%;top:3.5648%;width:67.2917%;height:96.4352%;object-fit:fill;
+  transform:translate3d(calc(var(--px,0) * 13px),calc(var(--py,0) * 8px),0);
+  transition:transform .7s var(--ease-out);
+  will-change:transform;
+}
+.rb .layer--smile {
+  inset:0;width:100%;height:100%;object-fit:fill;opacity:0;z-index:3;
+  transition:opacity .24s ease;
+}
+.rb .hero.is-greeting .hero__scene {transform:translate(-50%,-50%) scale(1.012)}
+.rb .hero.is-greeting .layer--bg {transform:translate3d(0,0,0)}
+.rb .hero.is-greeting .layer--emis {transform:translate3d(0,0,0)}
+.rb .hero.is-greeting .layer--smile {opacity:1}
+.rb .hero__touch {
+  position:absolute;left:32.7083%;top:3.5648%;width:67.2917%;height:96.4352%;
+  z-index:5;padding:0;border:0;background:transparent;cursor:pointer;
+  border-radius:42% 0 0 36%;
+}
+.rb .hero__touch:focus-visible {outline:none}
+.rb .hero__hint {
+  position:absolute;right:clamp(26px,6.5vw,98px);bottom:clamp(98px,14.5vh,140px);z-index:3;
+  display:inline-flex;align-items:center;gap:8px;
+  padding:9px 15px 9px 11px;border-radius:999px;
+  background:rgba(22,14,36,.46);border:1px solid rgba(255,243,231,.36);
+  backdrop-filter:blur(16px) saturate(140%);
+  color:var(--cream);font-family:var(--kai);font-size:.86rem;font-weight:700;letter-spacing:.06em;
+  white-space:nowrap;pointer-events:none;
+  box-shadow:0 10px 30px rgba(8,4,16,.32),inset 0 1px 0 rgba(255,255,255,.16);
+  transition:transform .4s var(--ease-spring),background .3s ease,color .3s ease,opacity .3s ease,border-color .3s ease,box-shadow .3s ease;
+  animation:rb-hintFloat 3.2s ease-in-out infinite;
+}
+.rb .hero__hint svg {width:15px;height:15px;color:var(--peach);flex:none;transition:color .3s ease}
+.rb .hero.is-touch-hover .hero__hint, .rb .hero.is-touch-focus .hero__hint {
+  background:rgba(255,243,231,.94);color:var(--night);transform:scale(1.05);border-color:transparent;
+  box-shadow:0 12px 34px rgba(8,4,16,.4),0 0 0 4px rgba(255,180,137,.38);
+  animation:none;
+}
+.rb .hero.is-touch-hover .hero__hint svg, .rb .hero.is-touch-focus .hero__hint svg {color:var(--berry)}
+.rb .hero.is-greeting .hero__hint {opacity:0;transform:translateY(8px) scale(.94);animation:none}
+@keyframes rb-hintFloat {0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+.rb .hero__veil {
+  position:absolute;inset:0;z-index:1;pointer-events:none;
+  background:
+    linear-gradient(90deg,rgba(15,8,26,.94) 0%,rgba(15,8,26,.84) 22%,rgba(15,8,26,.56) 41%,rgba(15,8,26,.12) 59%,rgba(15,8,26,0) 72%),
+    linear-gradient(180deg,rgba(13,7,23,.58) 0%,rgba(13,7,23,0) 24%),
+    linear-gradient(0deg,var(--night) 0%,rgba(22,14,36,.68) 9%,rgba(22,14,36,0) 33%);
+}
+/* masthead */
+.rb .brand__mark {
+  width:40px;height:40px;border-radius:50%;display:grid;place-items:center;flex:none;
+  border:1px solid rgba(255,243,231,.36);background:rgba(22,14,36,.32);
+  backdrop-filter:blur(14px);color:var(--peach);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.15);
+  transition:transform .5s var(--ease-spring),background .3s ease;
+}
+.rb .brand__mark svg {width:19px;height:19px}
+.rb .brand__copy {display:flex;flex-direction:column;line-height:1.2}
+.rb .brand__name {font-family:var(--serif);font-weight:700;font-size:1rem;letter-spacing:.1em}
+.rb .brand__sub {font-family:var(--mono);font-size:.6rem;letter-spacing:.18em;opacity:.6;margin-top:4px}
+/* hero copy */
+.rb .hero__content {
+  position:relative;z-index:2;pointer-events:none;
+  width:min(calc(100% - 2 * var(--pad)),var(--wrap));
+  margin-inline:auto;min-height:100svh;
+  display:flex;flex-direction:column;justify-content:center;
+  padding:136px 0 124px;
+}
+.rb .hero__copy {max-width:min(760px,55vw);pointer-events:none}
+.rb .hero__actions {pointer-events:auto}
+.rb .hero__eyebrow {
+  display:flex;align-items:center;gap:13px;margin-bottom:28px;
+  font-family:var(--mono);font-size:.68rem;letter-spacing:.18em;text-transform:uppercase;color:var(--peach);
+}
+.rb .hero__eyebrow .rule {width:34px;height:1px;background:linear-gradient(90deg,var(--peach),rgba(255,180,137,.15))}
+.rb .hero__eyebrow .sep {width:4px;height:4px;border-radius:50%;background:rgba(255,243,231,.45)}
+.rb .hero__eyebrow .muted {color:rgba(255,243,231,.55);letter-spacing:.16em}
+.rb .hero__title {
+  margin:0 0 32px;font-family:var(--serif);font-weight:900;color:#fff6ec;
+  font-size:clamp(2.82rem,7.4vw,7.1rem);line-height:1.02;letter-spacing:-.04em;
+  text-shadow:0 10px 46px rgba(10,5,20,.42);
+}
+.rb .hero__title-line {display:block}
+.rb .hero__title-line--top {
+  display:flex;align-items:center;gap:.32em;
+  font-size:.47em;font-weight:700;letter-spacing:.02em;line-height:1.2;
+  margin-bottom:.28em;color:rgba(255,243,231,.92);
+}
+.rb .hero__title-line--top::after {content:"";height:1px;width:2.6em;background:linear-gradient(90deg,rgba(255,180,137,.85),rgba(255,180,137,0))}
+.rb .hero__title em {
+  font-style:normal;display:inline-block;
+  background:linear-gradient(102deg,#ffe0c2 0%,#ffb489 44%,#ff8d99 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;
+  filter:drop-shadow(0 8px 26px rgba(255,130,100,.26));
+  padding-right:.04em;
+}
+.rb .hero__lead {
+  max-width:33em;margin:0 0 34px;
+  font-family:var(--kai);font-size:clamp(1.02rem,1.22vw,1.19rem);line-height:1.95;
+  color:rgba(255,243,231,.88);text-shadow:0 2px 18px rgba(8,4,16,.55);
+  text-wrap:pretty;
+}
+/* 表情包：沿用站内 bilibili「小电视」贴纸（public/images/emoji/bilibili），原站 token 留在 sr-only 里 */
+.rb .emote {
+  position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;
+  width:1.72em;height:1.72em;margin:0 .13em;vertical-align:-.4em;
+  font-size:1em;line-height:1;white-space:nowrap;
+  transform:rotate(var(--tilt,-4deg));transform-origin:50% 65%;
+  transition:transform .35s var(--ease-spring);text-shadow:none;
+}
+.rb .emote__img {
+  width:100%;height:100%;object-fit:contain;display:block;pointer-events:none;
+  user-select:none;-webkit-user-drag:none;
+  filter:drop-shadow(0 5px 11px rgba(8,4,16,.34));
+  transition:filter .3s ease;
+}
+.rb .emote-group {white-space:nowrap}
+.rb .emote--wink {--tilt:-5deg}
+.rb .emote--confused {--tilt:4deg}
+.rb .emote--cool {--tilt:-3deg}
+.rb .emote:hover {transform:rotate(0deg) scale(1.16) translateY(-3px);z-index:1}
+.rb .lead .emote {width:1.62em;height:1.62em;vertical-align:-.36em;margin:0 .12em}
+.rb .lead .emote__img {filter:drop-shadow(0 5px 9px rgba(39,23,39,.22))}
+.rb .hero__actions {display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+.rb .btn {
+  appearance:none;border:0;cursor:pointer;text-decoration:none;
+  display:inline-flex;align-items:center;justify-content:center;gap:10px;
+  min-height:50px;padding:0 24px;border-radius:999px;
+  font-family:var(--kai);font-weight:700;font-size:1rem;letter-spacing:.06em;line-height:1;
+  transition:transform .28s var(--ease-spring),background .28s ease,color .28s ease,box-shadow .28s ease,border-color .28s ease;
+}
+.rb .btn:active {transform:scale(.965)}
+.rb .btn__icon {width:18px;height:18px;flex:none;transition:transform .32s var(--ease-out)}
+.rb .btn--light {
+  background:var(--cream);color:var(--night);
+  box-shadow:0 14px 34px rgba(8,4,16,.34),inset 0 -2px 0 rgba(39,23,39,.1);
+}
+.rb .btn--light:hover {background:#ffd7bd;transform:translateY(-2px);box-shadow:0 18px 42px rgba(8,4,16,.4)}
+.rb .btn--light:hover .btn__icon {transform:translateY(3px)}
+.rb .btn--ghost {
+  background:rgba(255,243,231,.08);color:var(--cream);border:1px solid rgba(255,243,231,.28);
+  backdrop-filter:blur(14px);
+}
+.rb .btn--ghost:hover {background:var(--cream);color:var(--night);transform:translateY(-2px);border-color:transparent}
+.rb .btn--ghost:hover .btn__icon {transform:translateY(-3px)}
+.rb .btn--ink {background:var(--ink);color:var(--cream);box-shadow:0 12px 28px -12px rgba(39,23,39,.5)}
+.rb .btn--ink:hover {background:var(--berry);transform:translateY(-2px)}
+.rb .hero__whisper {
+  display:inline-flex;align-items:center;gap:9px;
+  font-family:var(--kai);font-size:.92rem;color:rgba(255,243,231,.78);letter-spacing:.02em;
+}
+.rb .pulse-dot {position:relative;width:7px;height:7px;border-radius:50%;background:var(--peach);flex:none}
+.rb .pulse-dot::after {content:"";position:absolute;inset:-4px;border-radius:50%;border:1px solid rgba(255,180,137,.65);animation:rb-ripple 2.2s ease-out infinite}
+@keyframes rb-ripple {0%{transform:scale(.4);opacity:.9}100%{transform:scale(1.9);opacity:0}}
+/* hero entry choreography */
+@keyframes rb-riseIn {from{opacity:0;transform:translateY(30px)}to{opacity:1;transform:none}}
+@keyframes rb-skyReveal {from{opacity:0;transform:translate(-50%,-48.6%) scale(1.035)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+@media (prefers-reduced-motion:no-preference) {
+.rb .hero__scene {animation:rb-skyReveal 1.7s var(--ease-out) backwards}
+.rb .hero__eyebrow {animation:rb-riseIn .9s var(--ease-out) .2s both}
+.rb .hero__title-line--top {animation:rb-riseIn .95s var(--ease-out) .32s both}
+.rb .hero__title-line--main {animation:rb-riseIn 1.05s var(--ease-out) .46s both}
+.rb .hero__lead {animation:rb-riseIn .95s var(--ease-out) .64s both}
+.rb .hero__actions {animation:rb-riseIn .95s var(--ease-out) .8s both}
+}
+/* floating sparks on hero / portrait */
+.rb .spark {
+  position:absolute;left:0;top:0;width:12px;height:12px;z-index:9;pointer-events:none;
+  background:var(--spark-color,#ffc39f);
+  clip-path:polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%);
+  animation:rb-sparkFly var(--dur,.95s) var(--ease-out) var(--delay,0s) both;
+}
+@keyframes rb-sparkFly {
+  0%{opacity:0;transform:translate(var(--x),var(--y)) scale(.2) rotate(0deg)}
+  18%{opacity:1}
+  100%{opacity:0;transform:translate(calc(var(--x) + var(--dx)),calc(var(--y) + var(--dy))) scale(var(--s,1)) rotate(var(--rot,90deg))}
+}
+/* =========================================================
+   KICKER + HEADING SYSTEM
+   ========================================================= */
+.rb .kicker {
+  display:flex;align-items:center;gap:11px;flex-wrap:wrap;margin-bottom:28px;
+  font-family:var(--mono);font-size:.67rem;letter-spacing:.16em;text-transform:uppercase;color:var(--berry);
+}
+.rb .kicker__no {display:inline-grid;place-items:center;width:33px;height:33px;border:1px solid currentColor;border-radius:50%;font-size:.63rem;letter-spacing:.02em}
+.rb .kicker__line {width:28px;height:1px;background:currentColor;opacity:.5}
+.rb .kicker__zh {font-family:var(--kai);font-size:.86rem;font-weight:700;letter-spacing:.16em}
+.rb .kicker__en {opacity:.62}
+.rb .kicker--light {color:var(--peach)}
+.rb .h2 {
+  margin:0;font-family:var(--serif);font-weight:900;color:var(--ink);
+  font-size:clamp(2rem,4.1vw,4.1rem);line-height:1.23;letter-spacing:-.038em;
+  max-width:15.5em;text-wrap:balance;
+}
+.rb .h2 .hl-name {position:relative;display:inline-block;isolation:isolate;color:var(--berry);padding:0 .04em}
+.rb .h2 .hl-name::after {
+  content:"";position:absolute;left:-.02em;right:-.02em;bottom:.07em;height:.3em;z-index:-1;border-radius:99px;
+  background:linear-gradient(90deg,rgba(255,170,130,.62),rgba(240,143,169,.48));
+  transform:rotate(-.9deg);
+}
+.rb .hl-mark {
+  background:linear-gradient(180deg,transparent 64%,rgba(214,84,64,.24) 0);
+  padding:0 .04em;border-radius:.1em;
+}
+.rb .h2__line {display:block}
+.rb .h2--onDark {color:var(--cream);font-size:clamp(1.95rem,3.3vw,3.2rem);line-height:1.27;max-width:13.5em}
+.rb .h2--onDark .hl-name {color:#ffa0b7}
+.rb .h2--onDark .hl-name::after {background:linear-gradient(90deg,rgba(255,180,137,.36),rgba(240,143,169,.26))}
+.rb .h2--onDark em {font-style:normal;color:var(--peach);background:linear-gradient(180deg,transparent 70%,rgba(255,180,137,.22) 0);padding:0 .04em}
+/* reveal on scroll */
+.rb.js .reveal {opacity:0;transform:translateY(28px);transition:opacity .85s var(--ease-out) var(--d,0s),transform .85s var(--ease-out) var(--d,0s)}
+.rb.js .reveal.in {opacity:1;transform:none}
+/* =========================================================
+   01 · ROOM / paper
+   ========================================================= */
+.rb .room {
+  position:relative;z-index:3;margin-top:clamp(-56px,-4vw,-28px);
+  padding:clamp(88px,10vw,152px) 0 clamp(88px,9vw,128px);
+  background-color:var(--paper);
+  background-image:
+    radial-gradient(52rem 38rem at 105% 2%,rgba(240,143,169,.13),transparent 62%),
+    radial-gradient(46rem 36rem at -8% 46%,rgba(255,180,137,.16),transparent 64%);
+  border-radius:clamp(28px,4vw,56px) clamp(28px,4vw,56px) 0 0;
+}
+.rb .room .section-head {max-width:1080px}
+.rb .room-intro {
+  display:grid;grid-template-columns:minmax(0,1.42fr) minmax(216px,.58fr);
+  gap:clamp(32px,6vw,88px);align-items:end;
+  margin-top:clamp(34px,4.6vw,60px);margin-bottom:clamp(54px,7vw,88px);
+}
+.rb .lead {
+  font-family:var(--kai);font-size:clamp(1.24rem,1.85vw,1.68rem);line-height:1.9;
+  letter-spacing:.008em;color:var(--ink);text-wrap:pretty;
+}
+.rb .room-aside {
+  border-left:1px solid var(--line);padding:6px 0 8px 24px;
+  display:flex;flex-direction:column;gap:12px;
+  font-family:var(--kai);font-size:.92rem;font-weight:700;letter-spacing:.12em;color:var(--muted);
+}
+.rb .room-aside__star {width:20px;height:20px;color:var(--coral);margin-bottom:6px}
+.rb .room-aside span {display:flex;align-items:center;gap:10px}
+.rb .room-aside span::before {content:"";width:5px;height:5px;border-radius:50%;background:var(--coral);flex:none}
+.rb .before-list {
+  display:flex;align-items:center;gap:15px;margin:0 0 24px;
+  font-family:var(--kai);font-weight:700;font-size:clamp(1.06rem,1.4vw,1.24rem);line-height:1.7;color:var(--ink);
+}
+.rb .before-list::before {content:"";width:42px;height:2px;border-radius:2px;background:var(--berry);flex:none}
+.rb .room-module {
+  display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr);
+  gap:clamp(26px,4vw,54px);align-items:start;
+}
+/* room portal card */
+.rb .room-card {
+  position:relative;padding:9px;border-radius:32px;
+  background:linear-gradient(150deg,#251636 0%,#190f29 55%,#140c22 100%);
+  border:1px solid rgba(255,243,231,.17);
+  box-shadow:0 42px 80px -36px rgba(75,30,52,.5),0 10px 26px -12px rgba(75,30,52,.24);
+}
+.rb .room-stage {
+  position:relative;aspect-ratio:16/9;border-radius:24px;overflow:hidden;
+  background:#1a102b;isolation:isolate;
+}
+.rb .room-scene {position:absolute;inset:0}
+.rb .room-scene .layer--bg {inset:0;width:100%;height:100%;object-fit:fill}
+.rb .room-scene .layer--emis {
+  left:32.7083%;top:3.5648%;width:67.2917%;height:96.4352%;object-fit:fill;pointer-events:none;
+  transition:transform .9s var(--ease-out);transform-origin:80% 90%;
+}
+.rb .room-card:hover .room-scene .layer--emis {transform:scale(1.018) translateY(-.3%)}
+.rb .room-stage::after {
+  content:"";position:absolute;inset:0;z-index:5;pointer-events:none;
+  background:
+    linear-gradient(180deg,rgba(15,8,26,.5) 0%,rgba(15,8,26,0) 22%),
+    linear-gradient(0deg,rgba(15,8,26,.5) 0%,rgba(15,8,26,0) 26%);
+}
+.rb .room-caption {
+  position:absolute;left:16px;top:15px;z-index:8;pointer-events:none;
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  font-family:var(--kai);font-size:.76rem;font-weight:700;letter-spacing:.08em;color:rgba(255,243,231,.9);
+  text-shadow:0 2px 10px rgba(8,4,16,.6);
+}
+.rb .room-caption__badge {
+  display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;
+  background:rgba(22,14,36,.48);border:1px solid rgba(255,243,231,.26);
+  backdrop-filter:blur(12px);
+  font-family:var(--mono);font-size:.62rem;font-weight:400;letter-spacing:.12em;color:var(--peach);text-shadow:none;
+}
+.rb .room-caption__hint {padding:0 2px}
+/* hotspots */
+.rb .hotspot {
+  position:absolute;left:var(--x);top:var(--y);z-index:7;
+  width:34px;height:34px;margin:-17px 0 0 -17px;padding:0;border:0;border-radius:50%;
+  background:transparent;cursor:pointer;color:var(--cream);
+}
+.rb .hotspot::before {
+  content:"";position:absolute;left:50%;top:50%;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%;
+  background:#fff5ea;box-shadow:0 0 0 2px rgba(22,14,36,.5),0 2px 8px rgba(8,4,16,.4);
+  transition:transform .35s var(--ease-spring),background .25s ease,box-shadow .25s ease;
+}
+.rb .hotspot::after {
+  content:"";position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;
+  border:1px solid rgba(255,243,231,.7);opacity:0;transform:scale(.5);
+  transition:opacity .3s ease,transform .4s var(--ease-spring);
+}
+.rb .hotspot:hover::before, .rb .hotspot:focus-visible::before {transform:scale(1.35);background:var(--peach)}
+.rb .hotspot:focus-visible {outline:none}
+.rb .hotspot:focus-visible .hotspot__label {box-shadow:0 0 0 3px rgba(255,180,137,.5)}
+.rb .hotspot.is-active::before {transform:scale(1.35);background:var(--peach);box-shadow:0 0 0 2px rgba(22,14,36,.55),0 0 18px rgba(255,180,137,.7)}
+.rb .hotspot.is-active::after {opacity:1;transform:scale(1);animation:rb-hotPulse 2.2s ease-out infinite}
+@keyframes rb-hotPulse {0%{opacity:.85;transform:scale(.65)}70%{opacity:0;transform:scale(1.9)}100%{opacity:0;transform:scale(1.9)}}
+.rb .hotspot__label {
+  position:absolute;left:25px;top:50%;z-index:10;
+  display:inline-flex;align-items:center;gap:8px;padding:8px 12px 8px 10px;border-radius:999px;
+  background:rgba(20,12,33,.8);border:1px solid rgba(255,243,231,.24);
+  backdrop-filter:blur(16px) saturate(140%);
+  box-shadow:0 12px 28px rgba(8,4,16,.42);
+  color:var(--cream);font-family:var(--kai);font-weight:700;font-size:.82rem;letter-spacing:.04em;line-height:1.2;white-space:nowrap;
+  opacity:0;pointer-events:none;transform:translate(-6px,-50%);
+  transition:opacity .25s ease,transform .35s var(--ease-out);
+}
+.rb .hotspot__label b {font-family:var(--mono);font-weight:400;font-size:.62rem;letter-spacing:.04em;color:var(--peach)}
+.rb .hotspot.is-active .hotspot__label, .rb .hotspot:focus-visible .hotspot__label {opacity:1;transform:translate(0,-50%)}
+.rb .hotspot[data-pos="left"] .hotspot__label {left:auto;right:25px;transform:translate(6px,-50%)}
+.rb .hotspot[data-pos="left"].is-active .hotspot__label, .rb .hotspot[data-pos="left"]:focus-visible .hotspot__label {transform:translate(0,-50%)}
+.rb .hotspot[data-pos="top"] .hotspot__label {left:50%;top:auto;bottom:25px;transform:translate(-50%,6px)}
+.rb .hotspot[data-pos="top"].is-active .hotspot__label, .rb .hotspot[data-pos="top"]:focus-visible .hotspot__label {transform:translate(-50%,0)}
+.rb .hotspot[data-pos="bottom"] .hotspot__label {left:50%;top:25px;transform:translate(-50%,-6px)}
+.rb .hotspot[data-pos="bottom"].is-active .hotspot__label, .rb .hotspot[data-pos="bottom"]:focus-visible .hotspot__label {transform:translate(-50%,0)}
+/* inventory ledger */
+.rb .inventory {
+  padding:16px 12px 8px;border-radius:24px;
+  background:rgba(255,250,244,.62);
+  border:1px solid var(--line-soft);
+  box-shadow:0 28px 58px -46px rgba(75,30,52,.45);
+}
+.rb .inventory__head {
+  display:flex;justify-content:space-between;align-items:center;gap:12px;
+  padding:4px 10px 13px;border-bottom:1px solid var(--line);
+  font-family:var(--kai);font-weight:700;font-size:.78rem;letter-spacing:.14em;color:var(--muted);
+}
+.rb .inventory__head span:last-child {font-family:var(--mono);font-size:.6rem;font-weight:400;letter-spacing:.12em;opacity:.8}
+.rb .inventory__list {list-style:none;margin:0;padding:0}
+.rb .inventory__list li {border-bottom:1px solid var(--line-soft)}
+.rb .inventory__list li:last-child {border-bottom:0}
+.rb .inv {
+  width:100%;display:grid;grid-template-columns:34px 28px minmax(0,1fr) 22px;align-items:center;gap:8px;
+  min-height:49px;padding:4px 10px;border:0;border-radius:12px;background:transparent;
+  color:var(--ink);font-family:var(--kai);font-weight:700;font-size:1.02rem;letter-spacing:.02em;text-align:left;
+  cursor:pointer;transition:background .25s ease,color .25s ease,padding .3s var(--ease-out);
+}
+.rb .inv__no {font-family:var(--mono);font-weight:400;font-size:.64rem;letter-spacing:.04em;color:var(--muted);transition:color .25s ease}
+.rb .inv__icon {width:22px;height:22px;color:var(--ink-2);transition:transform .38s var(--ease-spring),color .25s ease}
+.rb .inv__arrow {width:17px;height:17px;justify-self:end;opacity:.22;transform:translateX(-4px);transition:opacity .25s ease,transform .3s var(--ease-out),color .25s ease}
+.rb .inv:hover {background:rgba(164,51,79,.065);padding-left:14px}
+.rb .inv:hover .inv__icon {transform:translateY(-1px) rotate(-4deg)}
+.rb .inv:focus-visible {outline:2px solid var(--berry);outline-offset:-1px;background:rgba(164,51,79,.06)}
+.rb .inv.is-active {
+  color:var(--berry);padding-left:14px;
+  background:linear-gradient(90deg,rgba(214,84,64,.14) 0%,rgba(214,84,64,.03) 72%,transparent 100%);
+}
+.rb .inv.is-active .inv__no {color:var(--berry)}
+.rb .inv.is-active .inv__icon {color:var(--berry);transform:scale(1.12) rotate(-5deg)}
+.rb .inv.is-active .inv__arrow {opacity:1;transform:none;color:var(--berry)}
+.rb .after-list {
+  display:flex;align-items:flex-start;gap:14px;
+  margin-top:clamp(32px,4vw,48px);max-width:800px;
+  font-family:var(--kai);font-size:clamp(1.04rem,1.36vw,1.2rem);line-height:1.9;color:var(--ink-2);text-wrap:pretty;
+}
+.rb .after-list::before {content:"※";flex:none;font-family:var(--serif);font-weight:900;font-size:1.5em;line-height:1.25;color:var(--berry)}
+/* =========================================================
+   02 · EMIS / dark panel on paper
+   ========================================================= */
+.rb .emis {position:relative;z-index:3;background:var(--paper);padding:clamp(24px,3.4vw,44px) 0 clamp(92px,10vw,140px)}
+.rb .emis-panel {
+  position:relative;isolation:isolate;overflow:hidden;
+  display:grid;grid-template-columns:minmax(0,.96fr) minmax(0,1.04fr);
+  gap:clamp(32px,5vw,72px);align-items:center;
+  padding:clamp(28px,4.8vw,72px);
+  border-radius:clamp(28px,3.4vw,48px);color:var(--cream);
+  background:
+    radial-gradient(58% 78% at 84% 16%,rgba(240,143,169,.22),transparent 62%),
+    radial-gradient(46% 60% at 6% 100%,rgba(255,170,120,.15),transparent 66%),
+    linear-gradient(145deg,#231532 0%,#190f29 56%,#140c22 100%);
+  box-shadow:0 52px 96px -46px rgba(38,16,44,.58),inset 0 1px 0 rgba(255,255,255,.08);
+}
+.rb .emis-panel::before {
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:.7;
+  background-image:
+    radial-gradient(circle at 14% 22%,rgba(255,243,231,.8) 0 1px,transparent 1.6px),
+    radial-gradient(circle at 62% 78%,rgba(255,214,190,.65) 0 1px,transparent 1.5px),
+    radial-gradient(circle at 86% 38%,rgba(200,210,255,.6) 0 1px,transparent 1.5px);
+  background-size:150px 138px,210px 190px,260px 240px;
+  
+  mask-image:linear-gradient(140deg,#000 0%,rgba(0,0,0,.55) 55%,transparent 100%);
+}
+.rb .emis-copy {position:relative;z-index:2}
+.rb .emis .kicker {color:var(--peach);margin-bottom:24px}
+.rb .emis-lead {
+  margin:0 0 34px;max-width:31em;
+  font-family:var(--kai);font-size:clamp(1.1rem,1.4vw,1.3rem);line-height:1.95;color:rgba(255,243,231,.88);text-wrap:pretty;
+}
+.rb .emis-lead .lead-mark {color:#ffd2b6;background:linear-gradient(180deg,transparent 68%,rgba(240,143,169,.25) 0);padding:0 .03em}
+.rb .emis-notes {border-top:1px solid var(--line-dark)}
+.rb .note {
+  display:grid;grid-template-columns:84px minmax(0,1fr);gap:18px;align-items:start;
+  padding:22px 0;border-bottom:1px solid var(--line-dark);
+}
+.rb .note__meta {display:flex;flex-direction:column;align-items:flex-start;gap:13px;padding-top:2px}
+.rb .note__tag {
+  display:inline-flex;align-items:center;padding:5px 10px;border-radius:999px;
+  border:1px solid rgba(255,180,137,.4);color:var(--peach);
+  font-family:var(--kai);font-weight:700;font-size:.74rem;letter-spacing:.14em;line-height:1;
+}
+.rb .note__body {font-family:var(--kai);font-size:clamp(1.02rem,1.23vw,1.14rem);line-height:1.9;color:rgba(255,243,231,.84);text-wrap:pretty}
+.rb .note--proactive .note__icon {width:26px;height:26px;color:var(--rose);margin:2px 0 0 2px}
+.rb .wave {display:flex;align-items:center;gap:2.5px;height:24px;padding-left:2px}
+.rb .wave i {
+  display:block;width:2px;height:var(--h,10px);border-radius:2px;background:var(--peach);opacity:.9;
+  transform-origin:50% 50%;
+  animation:rb-waveBar 1.25s ease-in-out infinite alternate;
+  animation-delay:calc(var(--i) * -.09s);
+}
+@keyframes rb-waveBar {from{transform:scaleY(.35)}to{transform:scaleY(1)}}
+.rb .emis-panel.is-greeting .wave i {animation-duration:.36s;background:#ffd8c4}
+@media (prefers-reduced-motion:reduce) {
+.rb .wave i {animation:none}
+}
+.rb .emis-visual {position:relative;z-index:2;isolation:isolate;padding:10px 8px 0 10px}
+.rb .emis-visual::before {
+  content:"";position:absolute;left:22px;right:-2px;top:20px;bottom:34px;z-index:-1;
+  border:1px solid rgba(255,180,137,.4);border-radius:32px 32px 132px 32px;
+  transform:rotate(2.4deg);pointer-events:none;
+}
+.rb .emis-spark {position:absolute;color:var(--peach);pointer-events:none;filter:drop-shadow(0 0 12px rgba(255,180,137,.6));animation:rb-twinkle 4s ease-in-out infinite}
+.rb .emis-spark svg {width:100%;height:100%}
+.rb .emis-spark--1 {width:26px;height:26px;left:-4px;top:4%;color:#ffc59f}
+.rb .emis-spark--2 {width:15px;height:15px;right:1%;top:44%;color:var(--rose);animation-delay:-1.6s}
+.rb .emis-spark--3 {width:11px;height:11px;left:4%;bottom:14%;color:#fff0df;animation-delay:-2.7s}
+@keyframes rb-twinkle {0%,100%{transform:scale(.8) rotate(0deg);opacity:.55}50%{transform:scale(1.15) rotate(22deg);opacity:1}}
+.rb .portrait {
+  position:relative;display:block;width:100%;aspect-ratio:4/5;max-height:640px;
+  padding:0;border:0;border-radius:30px 30px 30px 132px;overflow:hidden;isolation:isolate;
+  background:#2b183f;cursor:pointer;
+  box-shadow:0 38px 72px -28px rgba(7,3,16,.78),0 0 0 1px rgba(255,243,231,.1);
+  transition:transform .45s var(--ease-out),box-shadow .45s ease;
+  touch-action:manipulation;
+}
+.rb .portrait:hover {transform:translateY(-4px);box-shadow:0 46px 84px -28px rgba(7,3,16,.85),0 0 0 1px rgba(255,214,190,.18)}
+.rb .portrait:active {transform:translateY(-1px) scale(.988)}
+.rb .portrait:focus-visible {outline:3px solid var(--peach);outline-offset:5px}
+.rb .portrait.is-smiling {animation:rb-portraitPop .62s var(--ease-spring)}
+@keyframes rb-portraitPop {0%{transform:translateY(-4px) scale(1)}35%{transform:translateY(-7px) scale(1.018) rotate(-.5deg)}100%{transform:translateY(-4px) scale(1)}}
+.rb .portrait__img {
+  position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 32%;
+  transition:opacity .22s ease,transform .8s var(--ease-out);
+  user-select:none;-webkit-user-drag:none;
+}
+.rb .portrait__img--open {opacity:1}
+.rb .portrait__img--smile {opacity:0}
+.rb .portrait:hover .portrait__img {transform:scale(1.028)}
+.rb .portrait.is-smiling .portrait__img--open {opacity:0}
+.rb .portrait.is-smiling .portrait__img--smile {opacity:1}
+.rb .portrait::after {
+  content:"";position:absolute;left:0;right:0;bottom:0;height:36%;z-index:2;pointer-events:none;
+  background:linear-gradient(0deg,rgba(15,8,26,.82) 0%,rgba(15,8,26,.24) 46%,transparent 100%);
+}
+.rb .portrait__hint {
+  position:absolute;right:16px;top:16px;z-index:4;
+  display:inline-flex;align-items:center;gap:7px;padding:8px 13px 8px 10px;border-radius:999px;
+  background:rgba(22,14,36,.46);border:1px solid rgba(255,243,231,.32);
+  backdrop-filter:blur(14px) saturate(140%);
+  color:var(--cream);font-family:var(--kai);font-weight:700;font-size:.82rem;letter-spacing:.08em;line-height:1;
+  box-shadow:0 8px 22px rgba(8,4,16,.3);transition:background .3s ease,color .3s ease,transform .35s var(--ease-spring);
+}
+.rb .portrait__hint svg {width:15px;height:15px;color:var(--peach);transition:color .3s ease}
+.rb .portrait:hover .portrait__hint {background:rgba(255,243,231,.93);color:var(--night);transform:translateY(-2px)}
+.rb .portrait:hover .portrait__hint svg {color:var(--berry)}
+.rb .portrait__reaction {
+  position:absolute;left:18px;bottom:18px;z-index:4;
+  display:inline-flex;align-items:center;gap:8px;padding:10px 16px 10px 13px;border-radius:999px;
+  background:#fff2e5;color:var(--berry);font-family:var(--kai);font-weight:700;font-size:.94rem;letter-spacing:.08em;line-height:1;
+  box-shadow:0 14px 30px rgba(8,4,16,.4);
+  opacity:0;transform:translateY(10px) scale(.94);transition:opacity .3s ease,transform .4s var(--ease-spring);
+}
+.rb .portrait__reaction svg {width:16px;height:16px;color:var(--coral)}
+.rb .portrait.is-smiling .portrait__reaction {opacity:1;transform:none}
+.rb .portrait__caption {
+  display:flex;justify-content:space-between;align-items:center;gap:12px;
+  margin-top:18px;padding:0 6px 0 14px;
+  font-family:var(--mono);font-size:.65rem;letter-spacing:.16em;color:rgba(255,243,231,.52);text-transform:uppercase;
+}
+.rb .portrait__caption span:last-child {font-family:var(--kai);font-weight:700;font-size:.74rem;letter-spacing:.12em;color:rgba(255,243,231,.64)}
+/* =========================================================
+   03 · METHOD / warm poster
+   ========================================================= */
+.rb .method {
+  position:relative;isolation:isolate;overflow:hidden;
+  padding:clamp(88px,10vw,142px) 0 clamp(128px,13vw,200px);
+  color:var(--ink);
+  background-color:#f2ae92;
+  background-image:
+    radial-gradient(48rem 36rem at 88% 12%,rgba(255,231,200,.72),transparent 62%),
+    radial-gradient(46rem 38rem at 4% 92%,rgba(214,84,64,.2),transparent 66%),
+    linear-gradient(132deg,#f8cfb5 0%,#f2b095 50%,#ec9d86 100%);
+}
+.rb .method::before {
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:.5;
+  background-image:radial-gradient(rgba(39,23,39,.32) 1px,transparent 1.3px);
+  background-size:18px 18px;
+  
+  mask-image:linear-gradient(120deg,#000 0%,rgba(0,0,0,.4) 38%,transparent 70%);
+}
+.rb .method__watermark {
+  position:absolute;right:1vw;top:50%;z-index:-1;pointer-events:none;user-select:none;
+  transform:translateY(-50%) rotate(-7deg);
+  font-family:var(--latin);font-style:italic;font-weight:600;font-size:clamp(17rem,38vw,36rem);
+  line-height:.68;letter-spacing:-.07em;color:transparent;
+  -webkit-text-stroke:1.5px rgba(39,23,39,.16);
+}
+.rb .method .kicker {color:rgba(39,23,39,.86)}
+.rb .method .kicker__no {border-color:rgba(39,23,39,.55)}
+.rb .method .kicker__line {background:rgba(39,23,39,.55)}
+.rb .statement {margin:0;font-family:var(--serif);font-weight:900;color:#251326;letter-spacing:-.038em}
+.rb .statement__line {display:block;text-wrap:balance}
+.rb .statement__line--pre {
+  display:flex;align-items:center;gap:15px;margin:0 0 clamp(20px,2.6vw,34px);
+  font-family:var(--kai);font-weight:700;font-size:clamp(1.18rem,2.1vw,1.8rem);line-height:1.6;letter-spacing:.02em;color:#2b1629;
+}
+.rb .statement__line--pre::before {content:"";width:clamp(28px,4vw,48px);height:2px;background:#251326;flex:none;border-radius:2px}
+.rb .statement__main {
+  font-size:clamp(1.74rem,3.65vw,3.7rem);line-height:1.31;letter-spacing:-.045em;
+  margin-left:var(--indent,0em);
+}
+.rb .statement__main + .statement__main {margin-top:.08em}
+.rb .statement__main--l3 {--indent:1.12em}
+.rb .statement__main--l4 {--indent:2.18em}
+.rb .statement__main--l5 {--indent:.58em}
+.rb .statement__main--l6 {--indent:3.6em}
+.rb .ai-word {
+  display:inline-flex;align-items:center;justify-content:center;vertical-align:.07em;
+  margin:0 .08em;padding:.2em .4em .27em;border-radius:.36em;
+  font-family:var(--mono);font-weight:500;font-size:.7em;line-height:1;letter-spacing:-.045em;
+  color:#ffd3b4;background:#251326;text-transform:lowercase;
+  box-shadow:.1em .12em 0 rgba(37,19,38,.16);
+  transform:rotate(-2.4deg);transition:transform .4s var(--ease-spring),background .3s ease,color .3s ease;
+}
+.rb .ai-word:nth-of-type(even) {transform:rotate(1.9deg)}
+.rb .ai-word:hover {transform:rotate(0deg) translateY(-2px);background:var(--berry);color:#fff1e4}
+.rb .method__foot {
+  position:relative;z-index:2;display:flex;align-items:flex-end;justify-content:space-between;gap:28px;
+  margin-top:clamp(44px,6vw,78px);
+}
+.rb .method__flow {
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  font-family:var(--mono);font-size:.68rem;letter-spacing:.16em;text-transform:uppercase;color:rgba(39,23,39,.86);
+}
+.rb .method__flow b {font-weight:500;color:#251326}
+.rb .method__flow i {font-style:normal;opacity:.45}
+.rb .stamp {width:clamp(104px,11vw,146px);height:clamp(104px,11vw,146px);flex:none;color:rgba(37,19,38,.8);margin-bottom:-14px;margin-right:6px}
+.rb .stamp svg {width:100%;height:100%;overflow:visible;animation:rb-spin 28s linear infinite}
+.rb .stamp text {font-family:var(--mono);font-weight:500;letter-spacing:2.1px}
+@keyframes rb-spin {to{transform:rotate(360deg)}}
+/* =========================================================
+   04 · FINAL / night, bookend
+   ========================================================= */
+.rb .final {
+  position:relative;isolation:isolate;overflow:hidden;z-index:4;
+  margin-top:clamp(-64px,-4.6vw,-32px);
+  border-radius:clamp(28px,4vw,56px) clamp(28px,4vw,56px) 0 0;
+  background:#130b20;color:var(--cream);
+}
+.rb .final__bg {
+  position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:62% 38%;
+  z-index:-3;transform:scale(1.025);pointer-events:none;user-select:none;
+}
+.rb .final__veil {
+  position:absolute;inset:0;z-index:-2;pointer-events:none;
+  background:
+    linear-gradient(90deg,rgba(15,8,26,.95) 0%,rgba(15,8,26,.87) 28%,rgba(15,8,26,.55) 49%,rgba(15,8,26,.07) 71%,rgba(15,8,26,0) 82%),
+    linear-gradient(180deg,rgba(15,8,26,.72) 0%,rgba(15,8,26,.08) 22%,rgba(15,8,26,0) 50%),
+    linear-gradient(0deg,#130b20 0%,rgba(19,11,32,.82) 10%,rgba(19,11,32,.16) 32%,rgba(19,11,32,0) 50%);
+}
+.rb .final__inner {
+  position:relative;z-index:2;
+  width:min(calc(100% - 2 * var(--pad)),var(--wrap));
+  margin-inline:auto;min-height:100svh;
+  display:flex;flex-direction:column;
+  padding-top:clamp(92px,10vw,136px);padding-bottom:24px;
+}
+.rb .final__copy {flex:1;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;max-width:780px;padding:20px 0 46px}
+.rb .final .kicker {color:var(--peach);margin-bottom:18px}
+.rb .final__h2 {
+  display:flex;align-items:flex-start;gap:14px;margin:0 0 20px;
+  font-family:var(--serif);font-weight:900;font-size:clamp(3rem,5.7vw,5.6rem);line-height:1.04;letter-spacing:-.045em;color:var(--cream);
+  text-shadow:0 8px 34px rgba(8,4,16,.45);
+}
+.rb .final__h2::after {content:"";width:11px;height:11px;border-radius:50%;background:var(--coral);margin-top:.32em;flex:none;box-shadow:0 0 0 6px rgba(214,84,64,.2),0 0 24px rgba(255,120,100,.5)}
+.rb .final-lead {
+  max-width:29em;margin:0 0 18px;
+  font-family:var(--kai);font-size:clamp(1.14rem,1.55vw,1.36rem);line-height:1.95;color:rgba(255,243,231,.9);
+  text-shadow:0 2px 18px rgba(8,4,16,.55);text-wrap:pretty;
+}
+.rb .final-lead .hl-comment {color:#ffd5bb;background:linear-gradient(180deg,transparent 68%,rgba(255,180,137,.26) 0);padding:0 .05em}
+.rb .final__wish {
+  margin:0 0 22px;font-family:var(--kai);font-weight:700;font-size:clamp(1.24rem,1.75vw,1.52rem);line-height:1.7;color:#ffd8bf;
+  text-shadow:0 2px 16px rgba(8,4,16,.5);
+}
+.rb .final__big {
+  margin:0 0 34px;font-family:var(--serif);font-weight:900;
+  font-size:clamp(2.24rem,9.1vw,5.8rem);line-height:1.07;letter-spacing:-.048em;color:var(--cream);
+  text-shadow:0 12px 42px rgba(8,4,16,.55);text-wrap:nowrap;
+}
+.rb .final__big em {
+  font-style:normal;
+  background:linear-gradient(102deg,#ffe1c4 0%,#ffb489 46%,#ff8c9c 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;
+  filter:drop-shadow(0 8px 24px rgba(255,130,100,.25));
+}
+.rb .final__actions {display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+/* =========================================================
+   RESPONSIVE
+   ========================================================= */
+@media (max-width:1100px) {
+.rb .emis-panel {grid-template-columns:minmax(0,.94fr) minmax(0,1.06fr);gap:36px;padding:44px 38px}
+.rb .note {grid-template-columns:76px minmax(0,1fr);gap:14px}
+.rb .final__veil {
+    background:
+      linear-gradient(90deg,rgba(15,8,26,.95) 0%,rgba(15,8,26,.86) 34%,rgba(15,8,26,.45) 56%,rgba(15,8,26,.05) 78%),
+      linear-gradient(0deg,#130b20 0%,rgba(19,11,32,.78) 12%,rgba(19,11,32,.08) 36%),
+      linear-gradient(180deg,rgba(15,8,26,.72) 0%,rgba(15,8,26,.06) 24%);
+  }
+}
+@media (max-width:980px) {
+.rb .hero__scene {left:50%;top:0;transform:translateX(-63%);height:100svh;width:auto;aspect-ratio:16/9}
+.rb .hero.is-greeting .hero__scene {transform:translateX(-63%) scale(1.012)}
+@keyframes rb-skyReveal {from{opacity:0;transform:translateX(-63%) scale(1.035)}to{opacity:1;transform:translateX(-63%) scale(1)}}
+.rb .hero__veil {
+    background:
+      linear-gradient(90deg,rgba(15,8,26,.94) 0%,rgba(15,8,26,.84) 38%,rgba(15,8,26,.48) 64%,rgba(15,8,26,.06) 100%),
+      linear-gradient(0deg,var(--night) 0%,rgba(22,14,36,.82) 20%,rgba(22,14,36,.14) 50%,rgba(22,14,36,0) 72%);
+  }
+.rb .hero__content {padding:132px 0 128px}
+.rb .hero__copy {max-width:min(620px,78vw)}
+.rb .hero__hint {right:34px;bottom:clamp(92px,12vh,124px)}
+.rb .room-module {grid-template-columns:1fr;gap:28px}
+.rb .room-card {max-width:820px}
+.rb .inventory {max-width:820px}
+.rb .inventory__list {display:grid;grid-template-columns:1fr 1fr;column-gap:14px}
+.rb .inventory__list li:nth-last-child(2) {border-bottom:0}
+.rb .inv {grid-template-columns:32px 26px minmax(0,1fr) 20px}
+.rb .emis-panel {grid-template-columns:1fr;gap:38px;padding:36px 32px 38px}
+.rb .emis-visual {order:-1;max-width:560px;width:100%;margin-inline:auto;padding:6px 10px 0 6px}
+.rb .portrait {max-height:540px;aspect-ratio:4/4.6}
+.rb .portrait__caption {padding:0 4px}
+.rb .emis-copy {max-width:680px}
+.rb .h2--onDark {max-width:16em}
+.rb .emis-notes {max-width:640px}
+.rb .final__inner {min-height:100svh}
+.rb .final__bg {object-position:66% 30%}
+.rb .final__copy {max-width:700px}
+}
+@media (max-width:720px) {
+.rb {--pad:20px}
+body.q-rb::after {opacity:.04}
+.rb .brand__mark {width:36px;height:36px}
+.rb .brand__name {font-size:.92rem}
+.rb .brand__sub {font-size:.55rem;letter-spacing:.14em}
+.rb .hero {min-height:100svh}
+.rb .hero__scene {left:50%;top:0;transform:translateX(-67.5%);height:100svh;width:auto}
+.rb .hero.is-greeting .hero__scene {transform:translateX(-67.5%) scale(1.012)}
+@keyframes rb-skyReveal {from{opacity:0;transform:translateX(-67.5%) scale(1.035)}to{opacity:1;transform:translateX(-67.5%) scale(1)}}
+.rb .hero__veil {
+    background:
+      linear-gradient(180deg,rgba(15,8,26,.5) 0%,rgba(15,8,26,.05) 24%,rgba(15,8,26,.28) 42%,rgba(15,8,26,.86) 64%,#160e24 92%),
+      linear-gradient(90deg,rgba(15,8,26,.35) 0%,rgba(15,8,26,0) 50%);
+  }
+.rb .hero__content {justify-content:flex-end;min-height:100svh;padding:38svh 0 76px}
+.rb .hero__copy {max-width:none}
+.rb .hero__eyebrow {font-size:.6rem;margin-bottom:18px;gap:9px}
+.rb .hero__eyebrow .rule {width:20px}
+.rb .hero__title {margin-bottom:22px;font-size:clamp(2.72rem,12.4vw,3.4rem);line-height:1.04}
+.rb .hero__title-line--top {margin-bottom:.24em}
+.rb .hero__lead {font-size:1rem;line-height:1.85;margin-bottom:26px;max-width:none}
+.rb .hero__actions {gap:16px}
+.rb .btn {min-height:48px;padding:0 21px;font-size:.95rem}
+.rb .hero__whisper {font-size:.86rem}
+.rb .hero__hint {display:none}
+.rb .room {padding-top:78px;padding-bottom:76px;margin-top:-28px}
+.rb .kicker {margin-bottom:22px;font-size:.61rem;gap:9px}
+.rb .kicker__no {width:29px;height:29px;font-size:.58rem}
+.rb .kicker__line {width:18px}
+.rb .kicker__zh {font-size:.8rem}
+.rb .kicker__en {display:none}
+.rb .h2 {font-size:clamp(1.82rem,8.2vw,2.35rem);line-height:1.32;letter-spacing:-.03em}
+.rb .room-intro {grid-template-columns:1fr;gap:24px;margin-top:26px;margin-bottom:42px}
+.rb .lead {font-size:1.2rem;line-height:1.86}
+.rb .room-aside {border-left:0;border-top:1px solid var(--line);padding:18px 0 0;flex-direction:row;flex-wrap:wrap;gap:8px 18px;font-size:.82rem;align-items:center}
+.rb .room-aside__star {width:16px;height:16px;margin:0}
+.rb .before-list {font-size:1.02rem;margin-bottom:18px;gap:11px}
+.rb .before-list::before {width:28px}
+.rb .room-card {padding:6px;border-radius:24px}
+.rb .room-stage {border-radius:19px}
+.rb .room-caption {left:11px;top:10px;font-size:.68rem;gap:7px}
+.rb .room-caption__badge {padding:5px 9px;font-size:.56rem}
+.rb .hotspot {pointer-events:none}
+.rb .hotspot::before, .rb .hotspot::after {display:none}
+.rb .hotspot__label {display:none}
+.rb .hotspot.is-active {pointer-events:auto}
+.rb .hotspot.is-active::before {display:block;width:8px;height:8px;margin:-4px 0 0 -4px;opacity:1;animation:rb-mobileHot 1.8s ease-out infinite}
+.rb .hotspot.is-active .hotspot__label, .rb .hotspot[data-pos].is-active .hotspot__label {display:inline-flex;left:18px;right:auto;top:50%;bottom:auto;font-size:.72rem;padding:6px 10px 6px 8px;transform:translate(0,-50%)}
+.rb .hotspot.is-active .hotspot__label b {font-size:.56rem}
+@keyframes rb-mobileHot {0%{box-shadow:0 0 0 0 rgba(255,180,137,.8)}100%{box-shadow:0 0 0 14px rgba(255,180,137,0)}}
+.rb .inventory {padding:12px 8px 6px;border-radius:20px}
+.rb .inventory__list {grid-template-columns:1fr}
+.rb .inventory__list li:nth-last-child(2) {border-bottom:1px solid var(--line-soft)}
+.rb .inv {min-height:48px;font-size:1rem;grid-template-columns:32px 26px minmax(0,1fr) 20px;padding:4px 9px}
+.rb .after-list {margin-top:28px;font-size:1.02rem;line-height:1.86;gap:10px}
+.rb .emis {padding:12px 0 76px}
+.rb .emis-panel {padding:22px 18px 26px;gap:30px;border-radius:28px}
+.rb .emis-visual {padding:4px 4px 0}
+.rb .emis-visual::before {left:12px;top:12px;bottom:34px;border-radius:26px 26px 92px 26px}
+.rb .portrait {aspect-ratio:4/4.5;border-radius:24px 24px 24px 92px;max-height:none}
+.rb .portrait__hint {top:12px;right:12px;font-size:.76rem;padding:7px 11px 7px 9px}
+.rb .portrait__reaction {left:13px;bottom:13px;font-size:.86rem;padding:9px 14px 9px 11px}
+.rb .portrait__caption {margin-top:13px;font-size:.58rem;padding:0 2px}
+.rb .portrait__caption span:last-child {font-size:.68rem}
+.rb .emis-spark--1 {width:20px;height:20px;left:-2px}
+.rb .h2--onDark {font-size:clamp(1.72rem,7.4vw,2.1rem);line-height:1.34}
+.rb .emis-lead {font-size:1.06rem;line-height:1.9;margin-bottom:26px}
+.rb .note {grid-template-columns:72px minmax(0,1fr);gap:12px;padding:18px 0}
+.rb .note__body {font-size:1rem;line-height:1.86}
+.rb .wave {transform:scale(.9);transform-origin:left center}
+.rb .method {padding:78px 0 130px}
+.rb .method__watermark {font-size:17rem;right:-.05em;top:46%;opacity:.85}
+.rb .statement__line--pre {font-size:1.1rem;gap:10px;margin-bottom:18px}
+.rb .statement__line--pre::before {width:24px}
+.rb .statement__main {font-size:clamp(1.68rem,7.3vw,2rem);line-height:1.42;letter-spacing:-.035em}
+.rb .statement__main--l3, .rb .statement__main--l4, .rb .statement__main--l5, .rb .statement__main--l6 {margin-left:0}
+.rb .statement__main + .statement__main {margin-top:.14em}
+.rb .ai-word {font-size:.68em;padding:.2em .34em .26em}
+.rb .method__foot {margin-top:42px;align-items:center;gap:12px}
+.rb .method__flow {font-size:.58rem;gap:8px;letter-spacing:.1em;max-width:210px}
+.rb .stamp {width:96px;height:96px;margin:0}
+.rb .final {margin-top:-42px;border-radius:28px 28px 0 0}
+.rb .final__bg {object-position:70% 20%;transform:scale(1.04)}
+.rb .final__veil {
+    background:
+      linear-gradient(180deg,rgba(15,8,26,.22) 0%,rgba(15,8,26,.08) 20%,rgba(15,8,26,.62) 42%,#130b20 62%),
+      linear-gradient(0deg,rgba(19,11,32,.7) 0%,rgba(19,11,32,0) 30%);
+  }
+.rb .final__inner {min-height:auto;padding-top:38svh;padding-bottom:18px}
+.rb .final__copy {padding:12px 0 38px;max-width:none}
+.rb .final .kicker {margin-bottom:14px}
+.rb .final__h2 {font-size:clamp(2.8rem,14vw,3.6rem);margin-bottom:16px}
+.rb .final-lead {font-size:1.08rem;line-height:1.9;margin-bottom:16px}
+.rb .final__wish {font-size:1.2rem;margin-bottom:18px}
+.rb .final__big {font-size:clamp(2.06rem,10.3vw,2.9rem);margin-bottom:28px;white-space:normal;text-wrap:balance}
+}
+@media (max-width:360px) {
+.rb .hero__title {font-size:2.62rem}
+.rb .hero__eyebrow .rule, .rb .hero__eyebrow .sep, .rb .hero__eyebrow .muted {display:none}
+.rb .final__big {font-size:2rem}
+}
+/* =========================================================
+   ACCESSIBILITY / FALLBACKS
+   ========================================================= */
+@media (prefers-reduced-motion:reduce) {
+body.q-rb {scroll-behavior:auto}
+.rb, .rb *, .rb *::before, .rb *::after {
+    animation-duration:.01ms!important;animation-iteration-count:1!important;animation-delay:0s!important;
+    transition-duration:.01ms!important;scroll-behavior:auto!important;
+  }
+.rb .hero__scene {animation:none;transform:translate(-50%,-50%);opacity:1}
+.rb .layer--emis {transform:none!important}
+.rb.js .reveal {opacity:1!important;transform:none!important}
+.rb .spark {display:none}
+.rb .stamp svg {animation:none}
+.rb .portrait:hover {transform:none}
+.rb .portrait:hover .portrait__img {transform:none}
+.rb .room-card:hover .room-scene .layer--emis {transform:none}
+@media (max-width:980px) {
+.rb .hero__scene {transform:translateX(-63%)}
+}
+@media (max-width:720px) {
+.rb .hero__scene {transform:translateX(-67.5%)}
+.rb .hero.is-greeting .hero__scene {transform:translateX(-67.5%)}
+}
+}
+@media (prefers-reduced-transparency:reduce) {
+.rb .hero__hint, .rb .brand__mark, .rb .portrait__hint, .rb .room-caption__badge, .rb .hotspot__label {
+    backdrop-filter:none!important;background:rgba(22,14,36,.94)!important;color:var(--cream)!important;
+  }
+.rb .hero.is-touch-hover .hero__hint, .rb .hero.is-touch-focus .hero__hint, .rb .portrait:hover .portrait__hint {
+    background:#fff3e7!important;color:var(--night)!important;
+  }
+.rb .hero.is-touch-hover .hero__hint svg, .rb .hero.is-touch-focus .hero__hint svg, .rb .portrait:hover .portrait__hint svg {color:var(--berry)!important}
+.rb .btn--ghost {backdrop-filter:none!important;background:rgba(255,243,231,.12)!important}
+.rb .btn--ghost:hover {background:var(--cream)!important;color:var(--night)!important}
+}
+@media (prefers-contrast:more) {
+.rb .hero__veil {background:linear-gradient(90deg,rgba(12,6,22,.97) 0%,rgba(12,6,22,.92) 48%,rgba(12,6,22,.55) 72%,rgba(12,6,22,.15) 100%),linear-gradient(0deg,var(--night) 0%,rgba(22,14,36,.8) 20%,rgba(22,14,36,.15) 55%)}
+.rb .final__veil {background:linear-gradient(90deg,rgba(12,6,22,.98) 0%,rgba(12,6,22,.93) 48%,rgba(12,6,22,.62) 72%,rgba(12,6,22,.28) 100%),linear-gradient(0deg,#130b20 0%,rgba(19,11,32,.86) 26%,rgba(19,11,32,.25) 58%)}
+.rb .hotspot::before {box-shadow:0 0 0 2px #140c22,0 0 0 4px #fff3e7}
+.rb .inv__no, .rb .inv__arrow {opacity:1}
+}
+@media print {
+.rb .rail, .rb .progress, .rb .hero__touch, .rb .hero__hint {display:none!important}
+.rb .hero, .rb .final {min-height:0}
+.rb.js .reveal {opacity:1!important;transform:none!important}
+}
+
+/* =========================================================
+   站点外壳衔接 / 文章页新增：阅读量、分享评论区、页脚
+   ========================================================= */
+body.q-rb > footer{margin-top:0}
+.rb .hero__eyebrow{flex-wrap:wrap;row-gap:6px}
+.rb .hero__eyebrow time{font:inherit;letter-spacing:inherit;color:inherit}
+.rb .hero__views{display:inline-flex;align-items:center;gap:7px;font-family:var(--kai);font-weight:700;font-size:.78rem;letter-spacing:.06em;color:rgba(255,243,231,.76);white-space:nowrap}
+.rb .hero__views[hidden]{display:none}
+.rb .hero__views::before{content:"";width:4px;height:4px;border-radius:50%;background:rgba(255,243,231,.45);flex:none}
+.rb .hero__views b{font-family:var(--mono);font-weight:500;font-size:.74rem;letter-spacing:.02em;color:var(--peach)}
+.rb-tail{position:relative;z-index:2;background:#f8ede2}
+.rb-tail__in{width:min(calc(100% - 2 * clamp(20px,4.6vw,64px)),900px);margin-inline:auto;padding:clamp(12px,2vw,24px) 0 clamp(44px,6vw,72px)}
+.rb-tail__share{display:flex;justify-content:center}
+@media (max-width:720px){
+  .rb .hero__eyebrow .muted{display:none}
+  .rb-tail__in{width:calc(100% - 40px)}
+}
+@media print{
+  .rb-tail{display:none!important}
+}
+
+</style>
+
+<script>
+(() => {
+  /*
+   * 《这次，直接来波大的》页面脚本。
+   * 这一页走站点 Layout（ClientRouter 会做页面间 SPA 切换），所以：
+   *   · 每个页面实例只初始化一次（.rb[data-rb-ready]）；
+   *   · 监听都挂在元素上，离页 astro:before-swap 时统一摘掉（window / document 上不常驻）；
+   *   · 重新进入（astro:page-load）时重新 boot。
+   */
+  const win = window;
+  if (win.__rbArticle) return;
+  win.__rbArticle = true;
+
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  let dispose = null;
+
+  const init = (root) => {
+    const offs = [];
+    const cleanups = [];
+    const on = (target, type, fn, opt) => {
+      target.addEventListener(type, fn, opt);
+      offs.push(() => target.removeEventListener(type, fn, opt));
+    };
+    const $ = (sel, ctx = root) => ctx.querySelector(sel);
+    const $$ = (sel, ctx = root) => Array.from(ctx.querySelectorAll(sel));
+
+    /* ---------- 阅读进度 / 当前章节 / 右侧章节导航配色 ---------- */
+    const progress = $('.progress');
+    const railLinks = $$('.rail__link');
+    const toneSections = [
+      { id: 'top', tone: 'dark' },
+      { id: 'room', tone: 'light' },
+      { id: 'emis', tone: 'light' },
+      { id: 'method', tone: 'light' },
+      { id: 'final', tone: 'dark' },
+    ];
+    let ticking = false;
+
+    const onScroll = () => {
+      ticking = false;
+      const doc = document.documentElement;
+      const max = doc.scrollHeight - window.innerHeight;
+      const y = window.scrollY || doc.scrollTop || 0;
+      const p = max > 0 ? Math.min(1, Math.max(0, y / max)) : 0;
+      if (progress) progress.style.transform = 'scaleX(' + p.toFixed(4) + ')';
+
+      /* 以视口 42% 处为判定线，滚到哪个区块就把 data-tone 切过去 */
+      const probe = y + window.innerHeight * 0.42;
+      let current = 'top';
+      for (const s of toneSections) {
+        const el = document.getElementById(s.id);
+        if (el && el.offsetTop <= probe) current = s.id;
+      }
+      const tone = current === 'top' || current === 'final' ? 'dark' : 'light';
+      if (root.getAttribute('data-tone') !== tone) root.setAttribute('data-tone', tone);
+
+      railLinks.forEach((a) => {
+        const active = a.getAttribute('data-rail') === current;
+        a.classList.toggle('is-active', active);
+        if (active) a.setAttribute('aria-current', 'true');
+        else a.removeAttribute('aria-current');
+      });
+    };
+    const requestScroll = () => {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(onScroll);
+    };
+    on(window, 'scroll', requestScroll, { passive: true });
+    on(window, 'resize', requestScroll, { passive: true });
+    onScroll();
+
+    /* ---------- 滚动入场（无 JS / 减弱动效时内容始终可见） ---------- */
+    const revealEls = $$('.reveal');
+    let io = null;
+    if ('IntersectionObserver' in window && !reduce.matches) {
+      root.classList.add('js');
+      io = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            entry.target.classList.add('in');
+            io.unobserve(entry.target);
+          }
+        },
+        { rootMargin: '0px 0px -8% 0px', threshold: 0.12 }
+      );
+      revealEls.forEach((el) => io.observe(el));
+    }
+    if (reduce.addEventListener) {
+      on(reduce, 'change', () => {
+        if (reduce.matches) revealEls.forEach((el) => el.classList.add('in'));
+      });
+    }
+
+    /* ---------- 首屏：视差 + 点爱弥斯会闭眼微笑 ---------- */
+    const hero = $('.hero');
+    const touch = $('.hero__touch');
+    const heroLive = $('.hero #heroLive');
+    let heroTimer = null;
+    let heroFrame = null;
+
+    if (hero && touch) {
+      if (!reduce.matches && matchMedia('(hover: hover) and (pointer: fine)').matches) {
+        on(
+          hero,
+          'pointermove',
+          (e) => {
+            if (hero.classList.contains('is-greeting')) return;
+            const r = hero.getBoundingClientRect();
+            const px = ((e.clientX - r.left) / r.width - 0.5) * 2;
+            const py = ((e.clientY - r.top) / r.height - 0.5) * 2;
+            if (heroFrame) return;
+            heroFrame = requestAnimationFrame(() => {
+              heroFrame = null;
+              hero.style.setProperty('--px', px.toFixed(3));
+              hero.style.setProperty('--py', py.toFixed(3));
+            });
+          },
+          { passive: true }
+        );
+        on(
+          hero,
+          'pointerleave',
+          () => {
+            hero.style.setProperty('--px', '0');
+            hero.style.setProperty('--py', '0');
+          },
+          { passive: true }
+        );
+      }
+
+      on(touch, 'pointerenter', () => hero.classList.add('is-touch-hover'));
+      on(touch, 'pointerleave', () => hero.classList.remove('is-touch-hover'));
+      on(touch, 'focus', () => hero.classList.add('is-touch-focus'));
+      on(touch, 'blur', () => hero.classList.remove('is-touch-focus'));
+
+      const greetHero = (e) => {
+        hero.classList.remove('is-greeting');
+        void hero.offsetWidth; /* 连续点击也从头播 */
+        hero.classList.add('is-greeting');
+        if (heroLive) heroLive.textContent = '爱弥斯朝你笑了笑。';
+        if (heroTimer) clearTimeout(heroTimer);
+        heroTimer = setTimeout(() => {
+          hero.classList.remove('is-greeting');
+          if (heroLive) heroLive.textContent = '';
+        }, 1500);
+
+        let x = touch.clientWidth * 0.62;
+        let y = touch.clientHeight * 0.42;
+        if (e && typeof e.clientX === 'number' && e.clientX !== 0) {
+          const r = touch.getBoundingClientRect();
+          if (r.width > 0) {
+            x = e.clientX - r.left;
+            y = e.clientY - r.top;
+          }
+        }
+        burst(touch, x, y, 12);
+      };
+      on(touch, 'click', greetHero);
+      cleanups.push(() => {
+        if (heroFrame) cancelAnimationFrame(heroFrame);
+        if (heroTimer) clearTimeout(heroTimer);
+        hero.classList.remove('is-greeting', 'is-touch-hover', 'is-touch-focus');
+      });
+    }
+
+    /* ---------- 粒子（星芒从点击处散开） ---------- */
+    function burst(container, x, y, count) {
+      if (reduce.matches) return;
+      const colors = ['#ffd0a8', '#ff9eb1', '#fff2e2', '#f6b38f', '#a9b4ff'];
+      for (let i = 0; i < count; i++) {
+        const s = document.createElement('i');
+        s.className = 'spark';
+        const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.7;
+        const dist = 46 + Math.random() * 86;
+        const size = 7 + Math.random() * 9;
+        s.style.setProperty('--x', x + 'px');
+        s.style.setProperty('--y', y + 'px');
+        s.style.setProperty('--dx', Math.cos(ang) * dist + 'px');
+        s.style.setProperty('--dy', Math.sin(ang) * dist - 34 + 'px');
+        s.style.setProperty('--s', (0.55 + Math.random() * 0.7).toFixed(2));
+        s.style.setProperty('--rot', (Math.random() * 180 - 90).toFixed(0) + 'deg');
+        s.style.setProperty('--dur', (0.8 + Math.random() * 0.45).toFixed(2) + 's');
+        s.style.setProperty('--delay', (Math.random() * 0.08).toFixed(2) + 's');
+        s.style.setProperty('--spark-color', colors[i % colors.length]);
+        s.style.width = size.toFixed(1) + 'px';
+        s.style.height = size.toFixed(1) + 'px';
+        container.appendChild(s);
+        setTimeout(() => {
+          if (s.parentNode) s.parentNode.removeChild(s);
+        }, 1500);
+      }
+    }
+
+    /* ---------- 01 屋里的热区 ↔ 十件物品清单 ---------- */
+    const hotspots = $$('.hotspot');
+    const invButtons = $$('.inv');
+    const setActive = (target) => {
+      hotspots.forEach((h) => {
+        const active = h.getAttribute('data-target') === target;
+        h.classList.toggle('is-active', active);
+        h.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      invButtons.forEach((b) => {
+        const active = b.getAttribute('data-target') === target;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+    };
+    hotspots.forEach((h) => {
+      const id = h.getAttribute('data-target');
+      on(h, 'click', () => setActive(id));
+      on(h, 'pointerenter', () => {
+        if (matchMedia('(hover: hover) and (pointer: fine)').matches) setActive(id);
+      });
+      on(h, 'focus', () => setActive(id));
+    });
+    invButtons.forEach((b) => {
+      const id = b.getAttribute('data-target');
+      on(b, 'click', () => setActive(id));
+      on(b, 'pointerenter', () => {
+        if (matchMedia('(hover: hover) and (pointer: fine)').matches) setActive(id);
+      });
+      on(b, 'focus', () => setActive(id));
+    });
+    setActive('book');
+
+    /* ---------- 02 点她：闭眼微笑 + 语音波形加速 + 回应次数 ---------- */
+    const portrait = $('#portrait');
+    const panel = $('.emis-panel');
+    const emisLive = $('#emisLive');
+    let portraitTimer = null;
+    let greetCount = 0;
+
+    if (portrait) {
+      const greetPortrait = (e) => {
+        portrait.classList.remove('is-smiling');
+        void portrait.offsetWidth;
+        portrait.classList.add('is-smiling');
+        if (panel) panel.classList.add('is-greeting');
+        greetCount++;
+        if (emisLive) emisLive.textContent = '爱弥斯闭眼笑了，这是她第 ' + greetCount + ' 次回应。';
+        if (portraitTimer) clearTimeout(portraitTimer);
+        portraitTimer = setTimeout(() => {
+          portrait.classList.remove('is-smiling');
+          if (panel) panel.classList.remove('is-greeting');
+          if (emisLive) emisLive.textContent = '';
+        }, 1800);
+
+        let x = portrait.clientWidth * 0.5;
+        let y = portrait.clientHeight * 0.38;
+        if (e && typeof e.clientX === 'number' && e.clientX !== 0) {
+          const r = portrait.getBoundingClientRect();
+          if (r.width > 0 && e.clientX >= r.left && e.clientX <= r.right) {
+            x = e.clientX - r.left;
+            y = e.clientY - r.top;
+          }
+        }
+        burst(portrait, x, y, 14);
+      };
+      on(portrait, 'click', greetPortrait);
+      cleanups.push(() => {
+        if (portraitTimer) clearTimeout(portraitTimer);
+        portrait.classList.remove('is-smiling');
+        if (panel) panel.classList.remove('is-greeting');
+      });
+    }
+
+    /* ---------- 页内锚点平滑滚动（CTA / 右侧章节导航） ---------- */
+    $$('a[href^="#"]').forEach((a) => {
+      on(a, 'click', (e) => {
+        const href = a.getAttribute('href');
+        if (!href || href === '#') return;
+        const target = document.getElementById(href.slice(1));
+        if (!target || !root.contains(target)) return;
+        e.preventDefault();
+        /* 01 的纸面比 section 顶边晚 56px 出现（负 margin 叠在首屏上），落点往下补一点 */
+        const extra = target.classList.contains('room') ? (matchMedia('(max-width: 720px)').matches ? 28 : 56) : 0;
+        const top = target.getBoundingClientRect().top + (window.scrollY || 0) + extra;
+        window.scrollTo({ top, behavior: reduce.matches ? 'auto' : 'smooth' });
+        if (history.replaceState) history.replaceState(null, '', href);
+      });
+    });
+
+    const backTop = $('#backTop');
+    if (backTop) {
+      on(backTop, 'click', () => {
+        window.scrollTo({ top: 0, behavior: reduce.matches ? 'auto' : 'smooth' });
+      });
+    }
+
+    return () => {
+      offs.forEach((fn) => fn());
+      if (io) io.disconnect();
+      cleanups.forEach((fn) => fn());
+    };
+  };
+
+  const boot = () => {
+    const root = document.querySelector('.rb');
+    if (!root) return;
+    if (root.getAttribute('data-rb-ready') === '1') return;
+    root.setAttribute('data-rb-ready', '1');
+    dispose = init(root);
+  };
+
+  document.addEventListener('astro:page-load', boot);
+  document.addEventListener('astro:before-swap', () => {
+    if (dispose) {
+      dispose();
+      dispose = null;
+    }
+  });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });
+  else boot();
+})();
+</script>
+
+<script is:inline>
+  /*
+   * 单篇阅读量（口径同普通文章页）：Worker GET /post-views?path=/blog/cabin-rebuild。
+   * 失败一律静默：拿不到就不显示这块，绝不留「阅读 次」的空壳。
+   * 首屏直接跑一次 + astro:page-load 补（ClientRouter 切页），用 data-views-done 幂等。
+   */
+  (function () {
+    if (window.__rbViewsFill) { window.__rbViewsFill(); return; }
+    var DONE = 'data-views-done';
+
+    function apiBase() {
+      var meta = document.querySelector('meta[name="q-hit-endpoint"]');
+      var ep = (meta && meta.getAttribute('content')) || '/api/hit';
+      return ep.replace(/\/hit$/, '');
+    }
+
+    function fmt(n) {
+      if (n >= 10000) return (n / 10000).toFixed(1).replace(/\.0$/, '') + ' 万';
+      return String(n);
+    }
+
+    function fill() {
+      var hosts = document.querySelectorAll('[data-views-path]');
+      if (!hosts.length) return;
+      var url = apiBase() + '/post-views';
+      Array.prototype.forEach.call(hosts, function (el) {
+        if (el.getAttribute(DONE) === '1') return;
+        var p = el.getAttribute('data-views-path');
+        if (!p) return;
+        el.setAttribute(DONE, '1');
+        fetch(url + '?path=' + encodeURIComponent(p), { credentials: 'omit' })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (d) {
+            if (!d || d.ok !== true) return;
+            var pv = Number(d.pv);
+            if (!(pv > 0)) return;
+            var num = el.querySelector('[data-views-num]');
+            if (num) num.textContent = fmt(pv);
+            el.hidden = false;
+          })
+          .catch(function () { /* 静默 */ });
+      });
+    }
+
+    window.__rbViewsFill = fill;
+    fill();
+    document.addEventListener('astro:page-load', fill);
+  })();
+</script>
+<script is:inline>
+  /*
+   * 从 /account 的「我的留言」点「定位」回来时地址带 `#c-12`。
+   * 评论区是 client:visible —— 先把它滚进视口触发水合，PostComments 挂载后会精确滚到那一条并标亮。
+   */
+  (function () {
+    var jump = function () {
+      if (!/^#c-\d+$/.test(location.hash)) return;
+      var box = document.getElementById('comments');
+      if (box) box.scrollIntoView({ block: 'center' });
+    };
+    jump();
+    if (!window.__rbCommentsJumpWired) {
+      window.__rbCommentsJumpWired = true;
+      document.addEventListener('astro:page-load', jump);
+    }
+  })();
+</script>
+</Layout>
