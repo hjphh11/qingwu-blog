@@ -1009,8 +1009,34 @@ async function setGuestPresence(
   return putPresence(cfg, uid, token, presence);
 }
 
-/** 上次成功设成的状态：避免每分钟重复 PUT，也避免同一状态反复广播 */
-const lastPresence = new Map<string, 'online' | 'offline'>();
+/** 每个账号最近一次 presence 结果：避免重复 PUT，也避免 cron 与轮询同时发请求撞 429 */
+type PresState = { want: 'online' | 'offline'; at: number; busy: boolean };
+const lastPresence = new Map<string, PresState>();
+
+/**
+ * 给某个 key 设 presence。
+ *
+ * - `busy` 占位保证同一账号同一时刻只有一个 PUT 在飞（Synapse 的 rc_presence 很敏感，
+ *   并发两次就是 429，实测踩过）；
+ * - 状态没变且不是「在线刷新」时直接跳过，不重复广播；
+ * - 在线状态每分钟由 cron 刷一次（`refresh`），防止长时间没有 /sync 被 Synapse 判空闲。
+ */
+async function applyPresence(
+  key: string,
+  want: 'online' | 'offline',
+  send: () => Promise<boolean>,
+  force = false,
+): Promise<boolean> {
+  const cur = lastPresence.get(key);
+  if (cur?.busy) return false;
+  if (!force && cur?.want === want) return false;
+  lastPresence.set(key, { want, at: cur?.at ?? 0, busy: true });
+  const ok = await send();
+  if (ok) lastPresence.set(key, { want, at: Date.now(), busy: false });
+  else if (cur) lastPresence.set(key, { ...cur, busy: false });
+  else lastPresence.delete(key);
+  return ok;
+}
 
 /**
  * 把长亭里的在线情况同步到 Matrix（cron 每分钟一次，负责上线与掉线两侧）。
@@ -1041,21 +1067,16 @@ export async function syncLocalPresence(
       const seen = Number(r.seen ?? 0);
       const want: 'online' | 'offline' = seen > now - LOCAL_ONLINE_WINDOW ? 'online' : 'offline';
       const key = `u:${r.id}`;
+      const cur = lastPresence.get(key);
       // 从没在长亭露过面、也没设过状态的人不必打扰
-      if (!seen && !lastPresence.has(key)) continue;
-      if (lastPresence.get(key) === want) continue;
+      if (!seen && !cur) continue;
+      const refresh = cur?.want === want && want === 'online' && now - cur.at > 30_000;
+      if (cur?.want === want && !refresh) continue;
       const token = await matrixTokenFor(env, r.id);
       if (!token) continue;
-      // 先占位再发请求：cron 与 poll 的 touchUserPresence 可能同时看到「状态变了」，
-      // 两个 PUT 撞在一起会被 Synapse 的 rc_presence 限流（实测 429）。
-      lastPresence.set(key, want);
-      const ok = await putPresence(cfg, r.uid, token, want);
-      if (ok) {
-        if (want === 'online') online += 1;
-        else offline += 1;
-      } else if (lastPresence.get(key) === want) {
-        lastPresence.delete(key);
-      }
+      const ok = await applyPresence(key, want, () => putPresence(cfg, r.uid, token, want), refresh);
+      if (ok && want === 'online') online += 1;
+      if (ok && want === 'offline') offline += 1;
     }
   } catch (err) {
     console.error('[bridge] 同步用户在线状态失败:', err instanceof Error ? err.message : err);
@@ -1064,10 +1085,12 @@ export async function syncLocalPresence(
   // ② 共用访客号
   try {
     const want: 'online' | 'offline' = (await hasLocalGuests(env, now)) ? 'online' : 'offline';
-    if (lastPresence.get('guest') !== want) {
-      lastPresence.set('guest', want);
-      const ok = await setGuestPresence(env, cfg, want);
-      if (!ok && lastPresence.get('guest') === want) lastPresence.delete('guest');
+    const cur = lastPresence.get('guest');
+    const refresh = cur?.want === want && want === 'online' && now - cur.at > 30_000;
+    if (cur?.want !== want || refresh) {
+      const ok = await applyPresence('guest', want, () => setGuestPresence(env, cfg, want), refresh);
+      if (ok && want === 'online') online += 1;
+      if (ok && want === 'offline') offline += 1;
     }
   } catch (err) {
     console.error('[bridge] 同步访客号在线状态失败:', err instanceof Error ? err.message : err);
@@ -1089,6 +1112,9 @@ export async function touchUserPresence(env: Env, accountId: number): Promise<vo
   touchedAt.set(accountId, now);
   const cfg = bridgeOf(env);
   if (!cfg) return;
+  const key = `u:${accountId}`;
+  // 已经是 online 就交给 cron 的每分钟刷新，不在这里重复 PUT
+  if (lastPresence.get(key)?.want === 'online') return;
   try {
     const row = await env.DB.prepare(
       `SELECT matrix_status, matrix_user_id, role FROM accounts WHERE id = ?`,
@@ -1096,12 +1122,10 @@ export async function touchUserPresence(env: Env, accountId: number): Promise<vo
       .bind(accountId)
       .first<{ matrix_status: string | null; matrix_user_id: string | null; role: string | null }>();
     if (!row || row.role === 'chat_guest' || row.matrix_status !== 'active' || !row.matrix_user_id) return;
+    const uid = row.matrix_user_id;
     const token = await matrixTokenFor(env, accountId);
     if (!token) return;
-    const key = `u:${accountId}`;
-    lastPresence.set(key, 'online');
-    const ok = await putPresence(cfg, row.matrix_user_id, token, 'online');
-    if (!ok && lastPresence.get(key) === 'online') lastPresence.delete(key);
+    await applyPresence(key, 'online', () => putPresence(cfg, uid, token, 'online'));
   } catch (err) {
     console.error('[bridge] 设置用户在线状态失败:', err instanceof Error ? err.message : err);
   }
