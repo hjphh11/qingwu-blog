@@ -16,10 +16,36 @@
 //    遗留列（已弃用，值很旧），这里用独立表，别混。
 
 import type { Env } from './types';
-import { FRIEND_HOSTS, safeFetch } from './links-refresh';
+import links from '../../src/data/links.json';
+import { isPrivateHostname, safeFetch } from './links-refresh';
 
 /** 同一次探测最多抓几个站（和 links-refresh 的 MAX_HOSTS 保持一致） */
 const MAX_HOSTS = 40;
+
+/**
+ * 探测目标 = 白名单友链的「原始 origin」+ 归一化的 host key。
+ *
+ * ⚠️ 不能直接用 FRIEND_HOSTS 拼 `https://${host}/favicon.ico`：
+ * FRIEND_HOSTS 去掉了 www，但像 dreamcenter.top 这种站点 canonical 是 www，
+ * 裸域会 301 到 www.dreamcenter.top；safeFetch 不跨主机跟跳转（防 SSRF），
+ * 结果永远 null → 被判超时。所以探测用 links.json 里站长填的那个 origin（保留 www），
+ * 存库仍用去掉 www 的 host key —— 和前端 data-host、点击统计的口径一致。
+ */
+function friendTargets(): Array<{ host: string; origin: string }> {
+  const seen = new Map<string, string>();
+  for (const f of links.friends) {
+    if (f.visible === false) continue;
+    try {
+      const u = new URL(f.url);
+      if (u.protocol !== 'https:' || isPrivateHostname(u.hostname)) continue;
+      const host = u.hostname.replace(/^www\./i, '').toLowerCase();
+      if (!seen.has(host)) seen.set(host, u.origin);
+    } catch {
+      // 非合法 URL 跳过
+    }
+  }
+  return [...seen.entries()].slice(0, MAX_HOSTS).map(([host, origin]) => ({ host, origin }));
+}
 
 /** 每天两次：两次探测之间至少隔 12 小时 */
 export const SPEED_INTERVAL_MS = 12 * 60 * 60 * 1000;
@@ -38,11 +64,11 @@ export interface SpeedSummary {
   ok: number;
 }
 
-async function probeOne(host: string, stamp: number): Promise<SpeedResult> {
+async function probeOne(host: string, origin: string, stamp: number): Promise<SpeedResult> {
   const t0 = Date.now();
   try {
     // 带时间戳绕开缓存；404 也算连通（响应头到了就有 RTT）
-    const res = await safeFetch(`https://${host}/favicon.ico?_=${stamp}`, PROBE_TIMEOUT_MS);
+    const res = await safeFetch(`${origin}/favicon.ico?_=${stamp}`, PROBE_TIMEOUT_MS);
     if (!res) return { host, ms: -1 };
     // 不读完正文，直接把连接放掉（favicon 很小，但没必要占着 worker 的连接）
     await res.body?.cancel().catch(() => undefined);
@@ -54,10 +80,12 @@ async function probeOne(host: string, stamp: number): Promise<SpeedResult> {
 
 /** 立即探一轮并写库（不受 12 小时间隔限制；由 maybeProbeLatency 和手工调用触发） */
 export async function probeLatencies(env: Env): Promise<SpeedSummary> {
-  const hosts = FRIEND_HOSTS.slice(0, MAX_HOSTS);
+  const targets = friendTargets();
   const stamp = Date.now();
   // 并发打：15 个白名单站不算多，串行反而要 15×6s 最坏 90s
-  const results = await Promise.all(hosts.map((h) => probeOne(h, stamp)));
+  const results = await Promise.all(
+    targets.map((t) => probeOne(t.host, t.origin, stamp)),
+  );
 
   const now = Date.now();
   const stmts = results.map((r) =>
@@ -70,10 +98,10 @@ export async function probeLatencies(env: Env): Promise<SpeedSummary> {
     if (stmts.length) await env.DB.batch(stmts);
   } catch (err) {
     console.error('[link-speed] 写库失败:', err instanceof Error ? err.message : err);
-    return { total: hosts.length, ok: 0 };
+    return { total: targets.length, ok: 0 };
   }
   const ok = results.filter((r) => r.ms >= 0).length;
-  return { total: hosts.length, ok };
+  return { total: targets.length, ok };
 }
 
 /**
