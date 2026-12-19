@@ -268,6 +268,13 @@ export interface Env {
   /** 访客共用的 Matrix 账号 token；没配就退回 MATRIX_TOKEN */
   MATRIX_GUEST_TOKEN?: string;
   /**
+   * 入站 /sync 用的 token（服务账号，如 @qingwu-bot）。
+   * 不配就退回 SYNAPSE_ADMIN_TOKEN，再没有才用 MATRIX_TOKEN。
+   * 必须和共用访客号分开：/sync 会把账号标成 online，用 @guest 的话
+   * 只要有人在长亭，对方站点就永远看到「长亭访客在线」。
+   */
+  MATRIX_SYNC_TOKEN?: string;
+  /**
    * 取站内静态资源（表情图）的内部地址，形如 `http://127.0.0.1:8099`。
    * 不配就退回 SITE_URL —— 但生产上 fetch 自己的公网域名会被拦（NAT 回环），
    * 所以必须配。见 deploy/nginx/conf.d/internal-static.conf。

@@ -26,7 +26,7 @@ import { purgeOrphanMedia } from './chat/media';
 import { flushBridge } from './chat/bridge';
 import { purgeOldMessages } from './chat/retain';
 import { warmOnePeerName } from './chat/peerName';
-import { hasLocalVisitors, pullBridge, setBridgePresence } from './chat/sync';
+import { hasLocalVisitors, pullBridge, setBridgePresence, syncLocalPresence } from './chat/sync';
 import { runBacklinkCheck } from './admin/friends';
 import { deleteFriendComment, getFriendsBoard, postFriendLike, postFriendReply, postFriendsBoard } from './friends-board';
 import { deletePostComment, getPostComments, postPostComment, postPostLike, postPostReply } from './post-comments';
@@ -392,6 +392,16 @@ export default {
           bridgePresence = 'online';
           console.log('[cron] 长亭有人，转发账号在线');
         }
+        /**
+         * 每个登录用户自己的 Matrix 账号 + 共用访客号 `@guest` 的在线状态。
+         *
+         * 跟上面那个「同步账号」分开：同步账号是 @qingwu-bot（服务号）；
+         * 用户在对方站点亮不亮，看的是他们**自己的**账号有没有被设成 online。
+         * 以前只有 @guest 一份 presence，于是谁在线都显示成「长亭访客在线」。
+         */
+        await syncLocalPresence(env).catch((err) =>
+          console.error('[cron] 同步在线状态失败:', err instanceof Error ? err.message : err),
+        );
       })().catch((err) => console.error('[cron] 互联入站失败:', err instanceof Error ? err.message : err)),
     );
   },

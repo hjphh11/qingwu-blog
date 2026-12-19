@@ -25,6 +25,7 @@
 import type { Env } from '../types';
 import { bridgeOf, pathSeg, type BridgeCfg } from './bridge';
 import { bridgePaused } from './pause';
+import { guestToken, matrixTokenFor } from './sender';
 
 /** 投递一次最多入库多少条 —— 大厅很热闹，一轮灌太多会顶到 D1 的写上限 */
 const MAX_INSERT = 30;
@@ -71,6 +72,28 @@ export async function hasLocalVisitors(
     .first<{ n: number }>()
     .catch(() => null);
   return r ? Number(r.n) > 0 : true;
+}
+
+/**
+ * 站内此刻有没有**访客**（`role='chat_guest'`）在线。
+ *
+ * 共用号 `@guest` 的 presence 只跟这个走：登录用户在线不该让它看起来像
+ * 「长亭访客在线」。查不出来按「没有」处理 —— 宁可少亮一个共用号，
+ * 也不要让一个并不在场的人看起来在线。
+ */
+export async function hasLocalGuests(
+  env: Env,
+  now: number,
+  windowMs = LOCAL_ONLINE_WINDOW,
+): Promise<boolean> {
+  const r = await env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM chat_presence p JOIN accounts a ON a.id = p.account_id
+      WHERE p.last_seen > ? AND a.role = 'chat_guest'`,
+  )
+    .bind(now - windowMs)
+    .first<{ n: number }>()
+    .catch(() => null);
+  return r ? Number(r.n) > 0 : false;
 }
 
 type SyncEvent = {
@@ -628,8 +651,9 @@ export async function pullBridge(
     const qs = new URLSearchParams({ timeout: '0', filter: filterOf(cfg.room) });
     if (since) qs.set('since', since);
 
+    const syncToken = syncTokenOf(env, cfg);
     const res = await fetch(`${cfg.hs}/_matrix/client/v3/sync?${qs.toString()}`, {
-      headers: { authorization: `Bearer ${cfg.token}` },
+      headers: { authorization: `Bearer ${syncToken}` },
       signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) {
@@ -794,7 +818,7 @@ export async function pullBridge(
      */
     if (lastEventId) {
       if (await hasLocalVisitors(env, Date.now(), READ_RECEIPT_WINDOW)) {
-        void markRead(cfg, lastEventId);
+        void markRead(cfg, lastEventId, syncToken);
       } else {
         console.log('[bridge] 站内没人，跳过已读回执');
       }
@@ -861,13 +885,13 @@ async function applyReceipts(
 }
 
 /** 给大厅回一个 m.read 收据（失败无所谓，下次还会补） */
-async function markRead(cfg: BridgeCfg, eventId: string): Promise<void> {
+async function markRead(cfg: BridgeCfg, eventId: string, token: string): Promise<void> {
   try {
     await fetch(
       `${cfg.hs}/_matrix/client/v3/rooms/${pathSeg(cfg.room)}/receipt/m.read/${pathSeg(eventId)}`,
       {
         method: 'POST',
-        headers: { authorization: `Bearer ${cfg.token}`, 'content-type': 'application/json' },
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
         body: '{}',
         signal: AbortSignal.timeout(5000),
       },
@@ -877,37 +901,83 @@ async function markRead(cfg: BridgeCfg, eventId: string): Promise<void> {
   }
 }
 
-/* ───────────────────── 转发账号的在线状态 ───────────────────── */
+/* ───────────────────── 在线状态（presence） ───────────────────── */
 
-/** token 对应的 Matrix 用户 ID（模块级缓存：worker 常驻，不必每分钟 whoami） */
-let cachedMxUserId = '';
+/**
+ * 入站 `/sync` 用的 token。
+ *
+ * 以前直接用 `MATRIX_TOKEN`（也就是共用访客号 `@guest`），但任何一次 `/sync`
+ * 都会把该账号标成 online —— 于是只要长亭里有人，对方站点就永远看到
+ * 「长亭访客在线」，登录用户自己的账号反而一直离线。
+ * 所以 `/sync` 改走服务账号（`@qingwu-bot`），共用访客号的 presence 单独按
+ * 「此刻有没有真访客在线」来设。
+ */
+function syncTokenOf(env: Env, cfg: BridgeCfg): string {
+  return (
+    String(env.MATRIX_SYNC_TOKEN ?? '').trim() ||
+    String(env.SYNAPSE_ADMIN_TOKEN ?? '').trim() ||
+    cfg.token
+  );
+}
 
-async function mxUserIdOf(cfg: BridgeCfg): Promise<string> {
-  if (cachedMxUserId) return cachedMxUserId;
+/** token → Matrix 用户 ID（按用途分别缓存：worker 常驻，不必每分钟 whoami） */
+const whoamiCache = new Map<string, string>();
+
+async function mxUserIdOf(cfg: BridgeCfg, token: string, slot: string): Promise<string> {
+  const cached = whoamiCache.get(slot);
+  if (cached) return cached;
   try {
     const res = await fetch(`${cfg.hs}/_matrix/client/v3/account/whoami`, {
-      headers: { authorization: `Bearer ${cfg.token}` },
+      headers: { authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(6000),
     });
     if (!res.ok) return '';
     const d = (await res.json().catch(() => ({}))) as { user_id?: string };
-    cachedMxUserId = d.user_id ?? '';
-    return cachedMxUserId;
+    const uid = d.user_id ?? '';
+    if (uid) whoamiCache.set(slot, uid);
+    return uid;
   } catch {
     return '';
   }
 }
 
 /**
- * 设转发账号的 presence（在线 / 离线）。
+ * 用某个 token 设某个账号的 presence。
  *
- * **为什么不用 `/sync?set_presence=offline`**（2026-11-26 实测）：
- * rainzt 那台 Synapse 对任何一次 `/sync` 都会把账号标成 online，这个参数被忽略 ——
- * 停掉 worker 之后 `PUT /presence/.../status {"presence":"offline"}` 立刻生效，
- * 而一 sync 就变回 online。所以只能「拉完消息再单独 PUT 一次」。
+ * client API 只允许设自己的 presence —— 连 Synapse admin token 替别人设
+ * 也会 403 `Can only set your own presence state`（2026-12-19 实测），
+ * 所以每个登录用户都必须用**他自己的 token**。
+ */
+async function putPresence(
+  cfg: BridgeCfg,
+  uid: string,
+  token: string,
+  presence: 'online' | 'offline',
+): Promise<boolean> {
+  try {
+    const res = await fetch(
+      `${cfg.hs}/_matrix/client/v3/presence/${pathSeg(uid)}/status`,
+      {
+        method: 'PUT',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ presence }),
+        signal: AbortSignal.timeout(6000),
+      },
+    );
+    if (!res.ok) console.error(`[bridge] presence ${uid} → ${presence} 失败：${res.status}`);
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 设入站同步账号（`@qingwu-bot`）的 presence。
  *
- * 每分钟一条 presence 请求的开销可以忽略：presence 没变化时服务端不会重复广播，
- * 房间里不会看到状态抖动。
+ * **为什么不用 `/sync?set_presence=offline`**（2026-11-26 / 2026-12-19 两处实测）：
+ * `/sync` 会把账号标成 online，这个参数会被忽略 —— 停掉 worker 之后
+ * `PUT /presence/.../status {"presence":"offline"}` 立刻生效，而一 sync 就变回 online。
+ * 所以只能「拉完消息再单独 PUT 一次」。
  */
 export async function setBridgePresence(
   env: Env,
@@ -915,21 +985,112 @@ export async function setBridgePresence(
 ): Promise<boolean> {
   const cfg = bridgeOf(env);
   if (!cfg) return false;
-  const uid = await mxUserIdOf(cfg);
+  const token = syncTokenOf(env, cfg);
+  const uid = await mxUserIdOf(cfg, token, 'sync');
   if (!uid) return false;
+  return putPresence(cfg, uid, token, presence);
+}
+
+/** 共用访客号 `@guest` 的 presence（必须用访客号自己的 token） */
+async function setGuestPresence(
+  env: Env,
+  cfg: BridgeCfg,
+  presence: 'online' | 'offline',
+): Promise<boolean> {
+  const token = guestToken(env);
+  if (!token) return false;
+  const uid = await mxUserIdOf(cfg, token, 'guest');
+  if (!uid) return false;
+  return putPresence(cfg, uid, token, presence);
+}
+
+/** 上次成功设成的状态：避免每分钟重复 PUT，也避免同一状态反复广播 */
+const lastPresence = new Map<string, 'online' | 'offline'>();
+
+/**
+ * 把长亭里的在线情况同步到 Matrix（cron 每分钟一次，负责上线与掉线两侧）。
+ *
+ * - 登录用户（`matrix_status='active'`）→ 用**他自己的 token**、以自己的账号亮；
+ * - 共用 `@guest` → 只在长亭里真有访客（`role='chat_guest'`）在线时才亮，
+ *   登录用户在线不会再把「长亭访客」顶成在线。
+ */
+export async function syncLocalPresence(
+  env: Env,
+  now = Date.now(),
+): Promise<{ online: number; offline: number }> {
+  const cfg = bridgeOf(env);
+  if (!cfg) return { online: 0, offline: 0 };
+  let online = 0;
+  let offline = 0;
+
+  // ① 登录用户自己的 Matrix 账号
   try {
-    const res = await fetch(
-      `${cfg.hs}/_matrix/client/v3/presence/${pathSeg(uid)}/status`,
-      {
-        method: 'PUT',
-        headers: { authorization: `Bearer ${cfg.token}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ presence }),
-        signal: AbortSignal.timeout(6000),
-      },
-    );
-    if (!res.ok) console.error(`[bridge] presence → ${presence} 失败：${res.status}`);
-    return res.ok;
-  } catch {
-    return false;
+    const rows = await env.DB.prepare(
+      `SELECT a.id AS id, a.matrix_user_id AS uid, p.last_seen AS seen
+         FROM accounts a LEFT JOIN chat_presence p ON p.account_id = a.id
+        WHERE a.matrix_status = 'active' AND a.matrix_user_id IS NOT NULL AND a.matrix_user_id <> ''
+          AND a.role <> 'chat_guest'
+        LIMIT 100`,
+    ).all<{ id: number; uid: string; seen: number | null }>();
+    for (const r of rows.results ?? []) {
+      const seen = Number(r.seen ?? 0);
+      const want: 'online' | 'offline' = seen > now - LOCAL_ONLINE_WINDOW ? 'online' : 'offline';
+      const key = `u:${r.id}`;
+      // 从没在长亭露过面、也没设过状态的人不必打扰
+      if (!seen && !lastPresence.has(key)) continue;
+      if (lastPresence.get(key) === want) continue;
+      const token = await matrixTokenFor(env, r.id);
+      if (!token) continue;
+      const ok = await putPresence(cfg, r.uid, token, want);
+      if (ok) {
+        lastPresence.set(key, want);
+        if (want === 'online') online += 1;
+        else offline += 1;
+      }
+    }
+  } catch (err) {
+    console.error('[bridge] 同步用户在线状态失败:', err instanceof Error ? err.message : err);
+  }
+
+  // ② 共用访客号
+  try {
+    const want: 'online' | 'offline' = (await hasLocalGuests(env, now)) ? 'online' : 'offline';
+    if (lastPresence.get('guest') !== want) {
+      const ok = await setGuestPresence(env, cfg, want);
+      if (ok) lastPresence.set('guest', want);
+    }
+  } catch (err) {
+    console.error('[bridge] 同步访客号在线状态失败:', err instanceof Error ? err.message : err);
+  }
+
+  return { online, offline };
+}
+
+/**
+ * 某个登录用户刚在长亭露面（poll）：尽快用他自己的账号设 online，
+ * 不用等下一分钟的 cron。节流 60 秒，避免 2.5 秒一轮地 PUT + 刷联邦。
+ */
+const touchedAt = new Map<number, number>();
+const TOUCH_GAP = 60_000;
+
+export async function touchUserPresence(env: Env, accountId: number): Promise<void> {
+  const now = Date.now();
+  if (now - (touchedAt.get(accountId) ?? 0) < TOUCH_GAP) return;
+  touchedAt.set(accountId, now);
+  const cfg = bridgeOf(env);
+  if (!cfg) return;
+  try {
+    const row = await env.DB.prepare(
+      `SELECT matrix_status, matrix_user_id, role FROM accounts WHERE id = ?`,
+    )
+      .bind(accountId)
+      .first<{ matrix_status: string | null; matrix_user_id: string | null; role: string | null }>();
+    if (!row || row.role === 'chat_guest' || row.matrix_status !== 'active' || !row.matrix_user_id) return;
+    const token = await matrixTokenFor(env, accountId);
+    if (!token) return;
+    const ok = await putPresence(cfg, row.matrix_user_id, token, 'online');
+    if (ok) lastPresence.set(`u:${accountId}`, 'online');
+  } catch (err) {
+    console.error('[bridge] 设置用户在线状态失败:', err instanceof Error ? err.message : err);
   }
 }

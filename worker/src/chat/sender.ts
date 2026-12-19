@@ -221,6 +221,25 @@ async function tokenOf(env: Env, accountId: number, row: AccRow): Promise<string
   return fresh;
 }
 
+/**
+ * 某账号自己的 Matrix 设备令牌（没有就现签一个并加密存下来）。
+ *
+ * 只给「已建好自己 Matrix 号」的登录用户 —— 访客与未开通账号返回 null，
+ * 调用方别拿它去设 presence（共用号是另一条路径）。
+ */
+export async function matrixTokenFor(env: Env, accountId: number): Promise<string | null> {
+  if (!accountId) return null;
+  const row = await env.DB.prepare(
+    `SELECT role, matrix_status, matrix_user_id, matrix_token FROM accounts WHERE id = ?`,
+  )
+    .bind(accountId)
+    .first<AccRow>()
+    .catch(() => null);
+  if (!row || row.role === 'chat_guest') return null;
+  if (row.matrix_status !== 'active' || !row.matrix_user_id) return null;
+  return tokenOf(env, accountId, row);
+}
+
 /** 这条消息该用谁的身份发 */
 export async function senderFor(env: Env, accountId: number): Promise<Sender> {
   const fallback: Sender = { token: guestToken(env), withHeaders: true, userId: null };

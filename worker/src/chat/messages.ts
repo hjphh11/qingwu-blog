@@ -22,7 +22,7 @@ import { moderateComment } from '../admin/ai';
 import { screen, type ScreenCtx } from './screen';
 import { getPin } from './pin';
 import { flushBridge, queueBridge } from './bridge';
-import { hasLocalVisitors, pullBridgeIfIdle } from './sync';
+import { hasLocalVisitors, pullBridgeIfIdle, touchUserPresence } from './sync';
 import { notifyQuiet } from './push';
 import { extractUrl, loadPreviews, warmPreview, type LinkPreview } from './link';
 
@@ -647,6 +647,17 @@ export async function pollChat(
 
     // 在线人数：能投票说明人就在页面上
     if (meId) await touchPresence(env, meId, now);
+    /**
+     * 同时把「我」在 Matrix 那边也标成在线（自己的账号，不是共用访客号）。
+     * 不放在请求路径上：presence 失败不该让轮询卡住；内部 60 秒节流。
+     */
+    if (meId) {
+      ctx.waitUntil(
+        touchUserPresence(env, meId).catch((err) =>
+          console.error('[bridge] 用户在线状态失败:', err instanceof Error ? err.message : err),
+        ),
+      );
+    }
 
     const all = [...freshList, ...released];
     const reacts = await loadReactions(env, all.map((r) => r.id), meId);
