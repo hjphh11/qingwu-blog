@@ -267,6 +267,30 @@ export interface FeedItem {
   image: string | null;
 }
 
+/**
+ * 这张内嵌图是不是「某个站点的主页截图」。
+ *
+ * 2026-12-19：朝朝听雨的《11月份月刊-茶室开门后》正文第一张图是 lanerc.me 的
+ * 「Alexander 主页截图」（月报里顺手贴的友站门面），被当成友文卡片封面后，
+ * 卡片看起来像 lanerc.me 的站 —— 站长一眼就看出「他站点不是这个」。
+ * 主页截图属于那张友链卡，不是这篇文的配图：
+ *   · alt 明说是主页/站点/官网截图的，一律不认；
+ *   · 图在外站域名上、alt 或路径又带「截图 / screenshot」的，也不认（多半是截的别人家）。
+ */
+function isSiteHomeScreenshot(tag: string, articleUrl: string): boolean {
+  const attr = (name: string) => decodeEntities(tag.match(new RegExp(`\\b${name}=["']([^"']*)["']`, 'i'))?.[1] ?? '');
+  const alt = attr('alt');
+  const src = attr('data-src') || attr('src');
+  if (/(?:主页|首页|站点|网站|官网)\s*截图|(?:home\s*page|homepage|site)\s*screenshot/i.test(alt)) return true;
+  if (!/截图|screenshot/i.test(`${alt} ${src}`)) return false;
+  try {
+    const host = (u: string) => new URL(u, articleUrl).hostname.replace(/^www\./i, '').toLowerCase();
+    return host(src) !== host(articleUrl);
+  } catch {
+    return false;
+  }
+}
+
 /** Read only preview metadata from the feed itself. Never fetch article pages or image URLs here. */
 function feedPreview(block: string, articleUrl: string) {
   const field = (name: string) => decodeEntities(
@@ -286,8 +310,14 @@ function feedPreview(block: string, articleUrl: string) {
     const size = tag.match(/\b(?:width|height)=["'](\d{1,2})["']/i);
     return !size && !/(?:avatar|favicon|emoji|shields\.io|\/deploy\.svg)/i.test(tag);
   });
+  /*
+   * 头一张非图标的配图若是站点主页截图，就整篇不取封面（见 isSiteHomeScreenshot）。
+   * 刻意不往后找替补：月报里后面还挂着别的截图/涂鸦，随手挑一张只会错得更离谱，
+   * 退回摘要纸片卡（友文页大多数卡片本来就是纸片）最稳。
+   */
+  const cover = illustration && !isSiteHomeScreenshot(illustration, articleUrl) ? illustration : undefined;
   const raw = media?.match(/\burl=["']([^"']+)["']/i)?.[1]
-    || illustration?.match(/\s(?:data-src|src)=["']([^"']+)["']/i)?.[1];
+    || cover?.match(/\s(?:data-src|src)=["']([^"']+)["']/i)?.[1];
   let image: string | null = null;
   if (raw) {
     try {
