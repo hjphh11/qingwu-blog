@@ -165,9 +165,10 @@ shown.forEach((f, i) => wallColumns[i % WALL_COLS]!.push({ f, i }));
                   去看看
                   <MorphIcon icon={ChevronRight} size={12} />
                 </span>
-                {/* 速度：进入视口后由脚本用 favicon 探一次 RTT。
-                    值是实测出来的（见页面底部脚本），不是写死的。 */}
-                <span class="q-links-card__speed" data-speed data-origin={f.url}>
+                {/* 速度：不再由访客浏览器测。Worker 在机房每天探两次（12 小时间隔，
+                    见 worker/src/links-latency.ts），访客访问时只读 /link-stats 里的
+                    已有结果 —— 访客零额外请求，数字也稳定。来源/时间写在 title 里。 */}
+                <span class="q-links-card__speed" data-speed>
                   {/* 点击数：拿到统计之前这里是空的（:empty 不显示），
                       不会先闪一个 0 再跳数 */}
                   <span class="q-links-card__clicks" data-clicks></span>
@@ -274,115 +275,11 @@ shown.forEach((f, i) => wallColumns[i % WALL_COLS]!.push({ f, i }));
     else document.addEventListener('DOMContentLoaded', initLinksFlow, { once: true });
 
     /*
-     * 友链速度：卡片滚进视口时探一次，用 favicon 的加载耗时当 RTT。
-     *
-     * 为什么是 favicon 而不是 fetch：跨域 fetch 会被 CORS 挡在 response 之外，
-     * 拿不到时间；<img> 是 no-cors 请求，load / error 都会触发 ——
-     * **error 也算通**（404 的 favicon 同样证明那台服务器应答了），这是关键。
-     *
-     * 为什么要加随机 query：不加的话第二次进来全是缓存命中，显示 0~2ms，等于撒谎。
-     * 为什么进视口才测：一屏 8 张卡同时打 8 个外站，会把友链页自己拖慢。
-     *
-     * ⚠️ 这个数是「从这台机器到对方站」的往返，不是对方的真实负载；
-     *    代理、跨境线路都会算进去。它只能回答「现在点进去会不会卡」。
+     * 友链速度已改由服务器测：`worker/src/links-latency.ts` 每 12 小时探一轮
+     * （每天两次），结果写 D1 的 link_speed；访客在这里只读 /link-stats 的
+     * `speed` 字段并填数，浏览器不再替所有外站发 favicon 请求。
+     * 旧的 initLinkSpeed / sessionStorage `q-speed:*` 逻辑已整套移除。
      */
-    let teardownSpeed = () => {};
-
-    function initLinkSpeed() {
-      teardownSpeed();
-      const nodes = Array.from(document.querySelectorAll<HTMLElement>('[data-speed]:not([data-measured])'));
-      if (!nodes.length || !('IntersectionObserver' in window)) return;
-
-      const timers = new Set<number>();
-
-      /** 同一次会话里同一个站多久重测一次。太短没意义，太长会一直看到过期数字 */
-      const SPEED_TTL = 30 * 60 * 1000;
-
-      const measure = (el: HTMLElement) => {
-        if (el.dataset.measured === '1') return;
-        el.dataset.measured = '1';
-
-        let origin = '';
-        try {
-          origin = new URL(el.dataset.origin || '').origin;
-        } catch {
-          return;
-        }
-
-        const dot = el.querySelector<HTMLElement>('.q-links-card__dot');
-        const msEl = el.querySelector<HTMLElement>('.q-links-card__ms');
-        const t0 = performance.now();
-        let settled = false;
-
-        const settle = (state: string, text: string, remember = true) => {
-          if (settled) return;
-          settled = true;
-          if (dot) dot.dataset.state = state;
-          if (msEl) msEl.textContent = text;
-          // 记进 sessionStorage：同一个访客 30 分钟内翻回这一页，不再为同一个站
-          // 再敲一次门。原来每进一次页面就把十几个外站全骚扰一遍，来回翻两次就两遍。
-          if (!remember) return;
-          try {
-            sessionStorage.setItem(`q-speed:${origin}`, JSON.stringify({ state, text, at: Date.now() }));
-          } catch {
-            /* 隐私模式禁了 storage —— 退化成每次都测，功能不受影响 */
-          }
-        };
-
-        // 先看这次会话里有没有测过（命中就不发请求，直接上屏）
-        try {
-          const raw = sessionStorage.getItem(`q-speed:${origin}`);
-          if (raw) {
-            const hit = JSON.parse(raw) as { state?: string; text?: string; at?: number };
-            if (hit && typeof hit.at === 'number' && Date.now() - hit.at < SPEED_TTL) {
-              settle(hit.state || 'ok', hit.text || '', false);
-              return;
-            }
-          }
-        } catch {
-          /* 同上 */
-        }
-
-        const img = new Image();
-        const done = () => {
-          const ms = Math.round(performance.now() - t0);
-          // 分档按「跨境实际」定：<500 绿、<1200 琥珀、其余红。
-          // 阈值试过 300/900 —— 国内访问境外站几乎全落在琥珀，等于没有信息量。
-          settle(ms < 500 ? 'fast' : ms < 1200 ? 'ok' : 'slow', `${ms} ms`);
-        };
-        img.onload = done;
-        img.onerror = done;
-
-        // 站点挂掉时 load/error 都不来，得自己兜个底
-        const timer = window.setTimeout(() => settle('slow', '超时'), 6000);
-        timers.add(timer);
-
-        img.src = `${origin}/favicon.ico?_=${Date.now()}`;
-      };
-
-      const io = new IntersectionObserver(
-        (entries) => {
-          for (const entry of entries) {
-            if (!entry.isIntersecting) continue;
-            io.unobserve(entry.target);
-            measure(entry.target as HTMLElement);
-          }
-        },
-        { rootMargin: '150px' },
-      );
-
-      nodes.forEach((n) => io.observe(n));
-
-      teardownSpeed = () => {
-        io.disconnect();
-        timers.forEach((t) => clearTimeout(t));
-        timers.clear();
-      };
-    }
-
-    document.addEventListener('astro:page-load', initLinkSpeed);
-    if (document.readyState !== 'loading') initLinkSpeed();
-    else document.addEventListener('DOMContentLoaded', initLinkSpeed, { once: true });
 
     /*
      * 头像兜底：外站头像加载失败时，露出站点名首字（结构在模板里已备好）。
@@ -485,6 +382,7 @@ shown.forEach((f, i) => wallColumns[i % WALL_COLS]!.push({ f, i }));
           ok?: boolean;
           items?: Record<string, number>;
           feeds?: Record<string, string>;
+          speed?: Record<string, { ms: number; at: number }>;
         } | null) => {
           if (!alive || !data?.items) return;
           for (const card of cards) {
@@ -500,6 +398,24 @@ shown.forEach((f, i) => wallColumns[i % WALL_COLS]!.push({ f, i }));
               up.hidden = false;
             }
 
+            // 服务器每 12 小时探一次的结果（worker/src/links-latency.ts）：
+            // ms=-1 是那轮超时/失败；分档和旧前端一致（<500 绿 / <1200 琥珀 / 其余红）
+            const sp = data.speed?.[host];
+            if (sp && typeof sp.ms === 'number') {
+              const dot = card.querySelector<HTMLElement>('.q-links-card__dot');
+              const msEl = card.querySelector<HTMLElement>('.q-links-card__ms');
+              const wrap = card.querySelector<HTMLElement>('.q-links-card__speed');
+              const ok = sp.ms >= 0;
+              const state = !ok || sp.ms >= 1200 ? 'slow' : sp.ms < 500 ? 'fast' : 'ok';
+              if (dot) dot.dataset.state = state;
+              if (msEl) msEl.textContent = ok ? `${sp.ms} ms` : '超时';
+              if (wrap && sp.at) {
+                const d = new Date(sp.at);
+                const p2 = (x: number) => String(x).padStart(2, '0');
+                const when = `${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
+                wrap.title = `服务器探测${ok ? '' : '超时'} · ${when} 更新`;
+              }
+            }
           }
         })
         .catch(() => {

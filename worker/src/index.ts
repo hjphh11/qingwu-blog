@@ -33,6 +33,7 @@ import { deletePostComment, getPostComments, postPostComment, postPostLike, post
 import { getLinkPosts, getLinkStats, getLinkStatus, postLinkClick } from './link';
 import { getLinkEmbed, getLinkRead } from './link-open';
 import { refreshAllFeeds } from './links-refresh';
+import { maybeProbeLatency } from './links-latency';
 import { flushOutbox } from './mail';
 import { getHit, postHit } from './hit';
 import { getPostViews } from './views';
@@ -294,6 +295,13 @@ export default {
      * 03:00 那一次额外跑：友链探测、回链轮检、媒体清理。
      */
     ctx.waitUntil(syncMatrixName(env).catch(()=>console.warn('[cron] Matrix 昵称同步暂未完成')));
+    // 友链测速：每 12 小时一轮（每天两次），靠 link_speed 的 MAX(checked_at) 自己判断，
+    // 不挂在 daily 的 03:00 分支上 —— 漏拍/重启后下一分钟自动补。见 links-latency.ts。
+    ctx.waitUntil(
+      maybeProbeLatency(env).catch((err) =>
+        console.error('[cron] 友链测速失败:', err instanceof Error ? err.message : err),
+      ),
+    );
     const clock = new Date();
     const daily = clock.getHours() === 3 && clock.getMinutes() === 0;
 

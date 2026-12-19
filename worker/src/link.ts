@@ -14,6 +14,7 @@
 //   （他可能真的回去看了三趟）。代价是可能被刷，个人站量级不值得为此加一张去重表。
 import type { Env } from './types';
 import { isFriendHost, maybeRefreshFeeds } from './links-refresh';
+import { maybeProbeLatency } from './links-latency';
 import { json, originAllowed, parseOrigins } from './util';
 
 /** 上报结果统一回 200，原因只给排障用 */
@@ -108,18 +109,19 @@ export async function postLinkClick(request: Request, env: Env): Promise<Respons
 }
 
 /**
- * GET /link-stats —— 点击总数 + 每个站的「最近更新」。
+ * GET /link-stats —— 点击总数 + 每个站的「最近更新」+ 服务器测速。
  *
- * 顺便做一件事：如果上次探测已经超过 12 小时，这里挂一个 waitUntil 去刷新。
- * 好处是**首次部署不必等到第二天 cron** —— 第一个访问友链页的人就把它跑出来了；
- * 坏处是这个请求会稍慢（waitUntil 不阻塞响应，所以其实不慢）。
+ * 顺便做两件事（都不阻塞响应 —— waitUntil）：
+ *   · 上次 feed 探测超过 12 小时，刷一轮「最近更新」；
+ *   · 上次测速超过 12 小时，探一轮延迟（link_speed）。
+ * 这样首次部署不必等到下一轮 cron —— 第一个访问友链页的人就把它跑出来了。
  */
 export async function getLinkStats(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   const headers = withCors(request, env);
 
   const origin = request.headers.get('origin') || '';
   if (origin && !originAllowed(origin, parseOrigins(env.ALLOWED_ORIGINS))) {
-    return json({ ok: false, items: {}, feeds: {}, shots: {} }, 200, headers);
+    return json({ ok: false, items: {}, feeds: {}, shots: {}, speed: {} }, 200, headers);
   }
 
   try {
@@ -148,12 +150,29 @@ export async function getLinkStats(request: Request, env: Env, ctx?: ExecutionCo
       // link_feeds 还没建（迁移未应用）—— 只回点击数，前端不显示更新日期
     }
 
-    // 过期的就在后台补一轮，不拖慢这次响应
-    if (ctx) ctx.waitUntil(maybeRefreshFeeds(env).catch(() => {}));
+    // 服务器侧测速（每天两次，见 links-latency.ts）：ms=-1 表示那次请求失败/超时。
+    // 与点击/更新分开 catch：表没建、或脏数据都不该拖累另外两块。
+    const speed: Record<string, { ms: number; at: number }> = {};
+    try {
+      const srows = await env.DB.prepare(
+        `SELECT url, latency_ms, checked_at FROM link_speed`,
+      ).all<{ url: string; latency_ms: number; checked_at: number }>();
+      for (const r of srows.results ?? []) {
+        speed[r.url] = { ms: Number(r.latency_ms), at: Number(r.checked_at) };
+      }
+    } catch {
+      // link_speed 还没建：不回测速，前端保持占位
+    }
 
-    return json({ ok: true, items, feeds, shots }, 200, headers);
+    // 过期的就在后台补一轮，不拖慢这次响应
+    if (ctx) {
+      ctx.waitUntil(maybeRefreshFeeds(env).catch(() => {}));
+      ctx.waitUntil(maybeProbeLatency(env).catch(() => {}));
+    }
+
+    return json({ ok: true, items, feeds, shots, speed }, 200, headers);
   } catch {
-    return json({ ok: false, items: {}, feeds: {}, shots: {} }, 200, headers);
+    return json({ ok: false, items: {}, feeds: {}, shots: {}, speed: {} }, 200, headers);
   }
 }
 
