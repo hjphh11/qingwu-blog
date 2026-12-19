@@ -26,7 +26,7 @@ import { purgeOrphanMedia } from './chat/media';
 import { flushBridge } from './chat/bridge';
 import { purgeOldMessages } from './chat/retain';
 import { warmOnePeerName } from './chat/peerName';
-import { hasLocalVisitors, pullBridge, setBridgePresence, syncLocalPresence } from './chat/sync';
+import { pullBridge, setBridgePresence, syncLocalPresence } from './chat/sync';
 import { runBacklinkCheck } from './admin/friends';
 import { deleteFriendComment, getFriendsBoard, postFriendLike, postFriendReply, postFriendsBoard } from './friends-board';
 import { deletePostComment, getPostComments, postPostComment, postPostLike, postPostReply } from './post-comments';
@@ -368,29 +368,18 @@ export default {
             `[cron] 互联入站：新增 ${s.added} 条，撤回 ${s.redacted} 条，表情 ${s.reacted} 个，跳过 ${s.skipped}`,
           );
         /**
-         * 站内一个人都没有 ⇒ 转发账号也别在大厅里亮着。
+         * 同步账号（@qingwu-bot）始终保持离线：它只负责在后台拉消息，
+         * 不该以「清吾长亭」的名义出现在大厅成员列表里亮着。
          *
-         * 必须放在 sync **之后**：任何一次 `/sync` 都会把它标成 online
-         * （`set_presence=offline` 对这台 Synapse 无效，见 `setBridgePresence` 的注释）。
-         * 有人回来时 poll 会立刻再 sync 一次，presence 自己就恢复到 online。
+         * `pullBridge` 里的 `/sync` 已带 `set_presence=offline`；这里每分钟再 PUT 一次
+         * 兜底（Synapse 对未变化的 presence 不重复广播，代价可以忽略）。
+         * ⚠️ 不能只在「站内没人」时设 offline —— 只要有人开着长亭，轮询的 /sync
+         * 就可能把它刷成 online（这是 2026-12-19 换成同步账号后踩到的）。
          */
-        const local = await hasLocalVisitors(env, Date.now());
-        if (!local) {
-          /**
-           * ⚠️ **每分钟都得 PUT 一次**，不能因为「上次已经设过 offline」就跳过：
-           * 上面那行 `pullBridge` 里的 `/sync` 每次都把账号刷成 online，
-           * 守卫一加，第二分钟起 presence 就会卡在 online。
-           * 重复 PUT 同一个值服务端不会重复广播，代价可以忽略。
-           */
-          const ok = await setBridgePresence(env, 'offline');
-          if (ok) {
-            if (bridgePresence !== 'offline') console.log('[cron] 长亭没人了，转发账号已下线');
-            bridgePresence = 'offline';
-          }
-        } else if (bridgePresence !== 'online') {
-          // 不用单独 PUT：刚跑完的 sync 已经把它标成 online 了
-          bridgePresence = 'online';
-          console.log('[cron] 长亭有人，转发账号在线');
+        const ok = await setBridgePresence(env, 'offline');
+        if (ok && bridgePresence !== 'offline') {
+          console.log('[cron] 同步账号保持离线');
+          bridgePresence = 'offline';
         }
         /**
          * 每个登录用户自己的 Matrix 账号 + 共用访客号 `@guest` 的在线状态。

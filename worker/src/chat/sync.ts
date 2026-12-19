@@ -648,7 +648,12 @@ export async function pullBridge(
 
     // 注意：`set_presence` 参数对这台 Synapse **无效**（见文件末尾 setBridgePresence 的注释），
     // 在线状态统一由 cron 在拉完之后单独 PUT，别在这里白试。
-    const qs = new URLSearchParams({ timeout: '0', filter: filterOf(cfg.room) });
+    /**
+     * `set_presence=offline`：告诉 Synapse 这次 /sync 不要把账号标成 online。
+     * 同步账号是 @qingwu-bot，只该在后台拉消息，不该出现在大厅成员列表里亮着。
+     * （它不会把已经 online 的账号强制下线，所以 cron 那边还会兜一层 PUT offline。）
+     */
+    const qs = new URLSearchParams({ timeout: '0', set_presence: 'offline', filter: filterOf(cfg.room) });
     if (since) qs.set('since', since);
 
     const syncToken = syncTokenOf(env, cfg);
