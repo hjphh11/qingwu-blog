@@ -1041,11 +1041,15 @@ export async function syncLocalPresence(
       if (lastPresence.get(key) === want) continue;
       const token = await matrixTokenFor(env, r.id);
       if (!token) continue;
+      // 先占位再发请求：cron 与 poll 的 touchUserPresence 可能同时看到「状态变了」，
+      // 两个 PUT 撞在一起会被 Synapse 的 rc_presence 限流（实测 429）。
+      lastPresence.set(key, want);
       const ok = await putPresence(cfg, r.uid, token, want);
       if (ok) {
-        lastPresence.set(key, want);
         if (want === 'online') online += 1;
         else offline += 1;
+      } else if (lastPresence.get(key) === want) {
+        lastPresence.delete(key);
       }
     }
   } catch (err) {
@@ -1056,8 +1060,9 @@ export async function syncLocalPresence(
   try {
     const want: 'online' | 'offline' = (await hasLocalGuests(env, now)) ? 'online' : 'offline';
     if (lastPresence.get('guest') !== want) {
+      lastPresence.set('guest', want);
       const ok = await setGuestPresence(env, cfg, want);
-      if (ok) lastPresence.set('guest', want);
+      if (!ok && lastPresence.get('guest') === want) lastPresence.delete('guest');
     }
   } catch (err) {
     console.error('[bridge] 同步访客号在线状态失败:', err instanceof Error ? err.message : err);
@@ -1088,8 +1093,10 @@ export async function touchUserPresence(env: Env, accountId: number): Promise<vo
     if (!row || row.role === 'chat_guest' || row.matrix_status !== 'active' || !row.matrix_user_id) return;
     const token = await matrixTokenFor(env, accountId);
     if (!token) return;
+    const key = `u:${accountId}`;
+    lastPresence.set(key, 'online');
     const ok = await putPresence(cfg, row.matrix_user_id, token, 'online');
-    if (ok) lastPresence.set(`u:${accountId}`, 'online');
+    if (!ok && lastPresence.get(key) === 'online') lastPresence.delete(key);
   } catch (err) {
     console.error('[bridge] 设置用户在线状态失败:', err instanceof Error ? err.message : err);
   }
