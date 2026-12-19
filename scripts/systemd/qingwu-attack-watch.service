@@ -1,0 +1,10 @@
+[Unit]
+Description=Qingwu 攻击 / 异常访问监测（命中发邮件）
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/bin/qingwu-attack-watch.py
+TimeoutStartSec=120
+Nice=5
