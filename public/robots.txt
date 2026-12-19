@@ -25,10 +25,9 @@ User-agent: TikTokSpider
 Disallow: /
 
 # ── 内容聚合 / 垃圾爬虫 ──
-# BokeHubSpider 只拉 /rss.xml 和文章页做搬运，2026-11-10~11 实测 102 次；
+# 2026-12-19：BokeHubSpider 已从名单移除（bokehub.com 收录卡要它巡检，404/断连会被标「无法访问」）；
 # meta-webindexer 是 Meta 的索引爬虫（不是 externalagent，名单里没有）；
 # ApcosysBot / WebBlogGalaxy 是纯垃圾流量。nginx 那边也同步拦了。
-User-agent: BokeHubSpider
 User-agent: meta-webindexer
 User-agent: ApcosysBot
 User-agent: WebBlogGalaxy
