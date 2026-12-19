@@ -30,6 +30,72 @@ function numericId(id: string): string {
   return String(id).replace(/^c-/, '');
 }
 
+/** 一条评论最多几张图 —— 与 `worker/src/comments.ts` 的 MAX_IMAGES 保持一致 */
+export const COMMENT_IMAGE_MAX = 4;
+
+export interface CommentImage {
+  url: string;
+  width?: number | null;
+  height?: number | null;
+}
+
+export type UploadCommentImageResult =
+  | { ok: true; image: CommentImage }
+  | { ok: false; reason: 'login' | 'limited' | 'error'; message: string };
+
+/**
+ * 上传评论配图：`POST /post-comments/media`。
+ *
+ * 走 data URL（前端已经用 canvas 压过），服务端只收登录账号，存 R2 的 `comments/`
+ * 前缀后回公开 URL；提交评论时再以 `![图片](url)` 拼进正文。
+ */
+export async function uploadCommentImage(
+  dataUrl: string,
+  meta: { width?: number; height?: number } = {},
+): Promise<UploadCommentImageResult> {
+  try {
+    const res = await fetch(`${BASE}/post-comments/media`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ data: dataUrl, width: meta.width, height: meta.height }),
+      credentials: 'include',
+      signal: AbortSignal.timeout(60000),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      url?: string;
+      width?: number | null;
+      height?: number | null;
+      message?: string;
+    };
+    if (res.ok && data.url) {
+      return {
+        ok: true,
+        image: {
+          url: data.url,
+          width: Number(data.width) || null,
+          height: Number(data.height) || null,
+        },
+      };
+    }
+    if (res.status === 401) {
+      return { ok: false, reason: 'login', message: data.message || '登录之后才能发图' };
+    }
+    if (res.status === 429) {
+      return { ok: false, reason: 'limited', message: data.message || '传得有点快，先歇一会儿 ~' };
+    }
+    return { ok: false, reason: 'error', message: data.message || '没能传上去，稍后再试' };
+  } catch {
+    return { ok: false, reason: 'error', message: '网络好像不太顺，稍后再试一次' };
+  }
+}
+
+/** 把正文和已上传的图片拼成最终 Markdown：文字在前，每张图一行 */
+export function composeCommentIntro(text: string, imageUrls: string[]): string {
+  return [text.trim(), ...imageUrls.map((url) => `![图片](${url})`)]
+    .filter(Boolean)
+    .join('\n');
+}
+
 export async function loadPostComments(
   path: string,
   opts: { before?: number; limit?: number } = {},

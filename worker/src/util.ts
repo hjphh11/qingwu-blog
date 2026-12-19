@@ -107,6 +107,8 @@ export function plainOf(raw: string): string {
     .replace(/```[a-z0-9+#.-]*\n?/gi, '')
     .replace(/`([^`]*)`/g, '$1')
     .replace(/\*\*([^*]*)\*\*/g, '$1')
+    // 图片语法要在链接规则**之前**处理，否则 `![说明](url)` 会剩下一个孤零零的 `!`
+    .replace(/!\[[^\]]{0,200}\]\((https?:\/\/[^\s)]+)\)/gi, '[图片]')
     .replace(/\[([^\]]{1,80})\]\((https?:\/\/[^\s)]+)\)/gi, '$1（$2）')
     .replace(/^\s*>\s?/gm, '')
     .replace(/^\s*[-*+]\s+/gm, '· ')

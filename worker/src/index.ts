@@ -30,6 +30,7 @@ import { pullBridge, setBridgePresence, syncLocalPresence } from './chat/sync';
 import { runBacklinkCheck } from './admin/friends';
 import { deleteFriendComment, getFriendsBoard, postFriendLike, postFriendReply, postFriendsBoard } from './friends-board';
 import { deletePostComment, getPostComments, postPostComment, postPostLike, postPostReply } from './post-comments';
+import { uploadCommentImage } from './comment-media';
 import { getLinkPosts, getLinkStats, getLinkStatus, postLinkClick } from './link';
 import { getLinkEmbed, getLinkRead } from './link-open';
 import { refreshAllFeeds } from './links-refresh';
@@ -234,6 +235,11 @@ export default {
       if (request.method === 'GET') return getPostComments(request, env);
       if (request.method === 'POST') return postPostComment(request, env, ctx);
       return json({ ok: false, reason: 'method_not_allowed' }, 405);
+    }
+    // 评论配图上传（R2 comments/ 前缀）—— 只收登录账号，返回公开 URL
+    if (path === '/post-comments/media') {
+      if (request.method !== 'POST') return json({ ok: false, reason: 'method_not_allowed' }, 405);
+      return uploadCommentImage(request, env);
     }
     const pcDel = path.match(/^\/post-comments\/(\d+)$/);
     if (pcDel && request.method === 'DELETE') {

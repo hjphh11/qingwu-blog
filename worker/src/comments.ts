@@ -55,6 +55,10 @@ const LIMITS = { author: 30, url: 300, avatar: 300, email: 254 } as const;
 /** 正文上限：留言板一句介绍 300 够，文章评论允许写长一点 */
 const BODY_MAX = { friends: 300, post: 1000 } as const;
 
+/** 一条留言最多放几张图 —— 数的是正文里 `![说明](https://…)` 的数量（含外站图） */
+const MAX_IMAGES = 4;
+const IMAGE_MD_RE = /!\[[^\]\n]{0,200}\]\((?:https?:\/\/[^\s)]+)\)/g;
+
 /** 同一访客 10 分钟最多 6 条 —— 和 /apply 的 5 条一个量级 */
 const RATE_WINDOW_MS = 10 * 60 * 1000;
 const RATE_MAX = 6;
@@ -236,6 +240,10 @@ function validate(
   else if (v.name.length > LIMITS.author) e.name = `名字最多 ${LIMITS.author} 个字`;
   if (!v.intro) e.intro = '内容不能为空';
   else if (v.intro.length > bodyMax) e.intro = `内容最多 ${bodyMax} 个字`;
+  else {
+    const imgs = v.intro.match(IMAGE_MD_RE)?.length ?? 0;
+    if (imgs > MAX_IMAGES) e.intro = `最多放 ${MAX_IMAGES} 张图片`;
+  }
   if (!hasAccount) {
     if (v.url && (!URL_RE.test(v.url) || v.url.length > LIMITS.url)) e.url = '网址看起来不太对';
     if (v.avatar && (!URL_RE.test(v.avatar) || v.avatar.length > LIMITS.avatar)) e.avatar = '头像地址看起来不对';

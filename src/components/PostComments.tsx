@@ -7,6 +7,7 @@ import {
   CircleAlert,
   CircleCheck,
   Heart,
+  ImageUp,
   KeyRound,
   Link2,
   LoaderCircle,
@@ -27,6 +28,8 @@ import { APPLY_LIMITS } from '../lib/applyValidation';
 import { avatarFromEmail, avatarFromHash, emailHash as emailHashOf } from '../lib/avatar';
 import { timeAgo, type FriendEntry, type FriendReply } from '../lib/friendsBoard';
 import {
+  COMMENT_IMAGE_MAX,
+  composeCommentIntro,
   deletePostComment,
   dropToken,
   loadPostComments,
@@ -35,7 +38,10 @@ import {
   submitPostComment,
   submitPostReply,
   togglePostLike,
+  uploadCommentImage,
+  type CommentImage,
 } from '../lib/postComments';
+import { shrinkImage } from '../lib/imageShrink';
 import {
   authFlagText,
   consumeAuthFlag,
@@ -99,6 +105,13 @@ function OwnerBadge() {
 
 const EMPTY = { name: '', email: '', url: '', intro: '' };
 
+/** 选图/粘贴时接受的类型；svg 不收（能在本站域名下执行脚本），gif 原样传保留动画 */
+const IMAGE_ACCEPT = 'image/jpeg,image/png,image/webp,image/gif';
+/** 原图上限：超过这个基本是没裁剪的相机原片，先劝一句 */
+const IMAGE_INPUT_MAX = 15 * 1024 * 1024;
+/** 评论图压缩参数：比聊天图收一档，评论里图不用那么高清 */
+const COMMENT_IMAGE_SHRINK = { maxSide: 1280, maxBytes: 800 * 1024, gifMaxBytes: 3 * 1024 * 1024 };
+
 /** 回复提交结果：失败时带上能直接给访客看的一句话（由调用方在输入框旁弹出） */
 type ReplyResult = { ok: true } | { ok: false; message: string };
 
@@ -143,6 +156,15 @@ export default function PostComments({ path }: { path: string }) {
   const [authMode, setAuthMode] = useState<'login' | 'register' | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const introRef = useRef<HTMLTextAreaElement | null>(null);
+  /** 已上传、还没随评论发出去的图片 —— 提交时以 Markdown 拼到正文末尾 */
+  const [images, setImages] = useState<CommentImage[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  /** 含图片 Markdown 后的最终正文 —— 字数计数、校验、提交都用它 */
+  const bodyPreview = useMemo(
+    () => composeCommentIntro(values.intro, images.map((i) => i.url)),
+    [values.intro, images],
+  );
 
   // 登录后把档案填进表单（只在字段空着时填，别盖掉正在写的内容）
   useEffect(() => {
@@ -264,7 +286,7 @@ export default function PostComments({ path }: { path: string }) {
     const e: Partial<Record<keyof typeof EMPTY, string>> = {};
     const name = values.name.trim();
     const url = values.url.trim();
-    const intro = values.intro.trim();
+    const intro = bodyPreview;
     const email = values.email.trim();
 
     // 登录后三格不显示，署名/邮箱/网址都来自档案，没有什么可校验的
@@ -277,11 +299,75 @@ export default function PostComments({ path }: { path: string }) {
       }
       if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) e.email = '邮箱格式看起来不太对';
     }
-    if (!intro) e.intro = '写点什么吧，哪怕只有几个字';
-    else if (intro.length > CONTENT_MAX) e.intro = `最多 ${CONTENT_MAX} 个字`;
+    if (!intro) e.intro = '写点什么吧，哪怕只有几个字或一张图';
+    else if (intro.length > CONTENT_MAX) e.intro = `最多 ${CONTENT_MAX} 个字（含图片）`;
 
     setErrors(e);
     return Object.keys(e).length === 0;
+  }
+
+  /**
+   * 选图 / 粘贴图片：压缩 → 上传到 `/post-comments/media` → 列出缩略图。
+   * 上传完先不写进正文框，等提交时统一拼 —— 用户删缩略图比删一段 Markdown 直观。
+   */
+  async function addImages(list: FileList | File[]) {
+    if (uploading) return;
+    if (!me) {
+      setNotice({ kind: 'warn', text: '登录之后才能发图 ~' });
+      setAuthMode('login');
+      return;
+    }
+    const picked = Array.from(list).filter((f) => f.type.startsWith('image/'));
+    if (!picked.length) return;
+    const room = COMMENT_IMAGE_MAX - images.length;
+    if (room <= 0) {
+      setNotice({ kind: 'warn', text: `最多放 ${COMMENT_IMAGE_MAX} 张图片` });
+      return;
+    }
+    if (picked.length > room) {
+      setNotice({ kind: 'warn', text: `最多放 ${COMMENT_IMAGE_MAX} 张图片，多出来的这次先不加了` });
+    }
+    const textNow = values.intro;
+    let current = [...images];
+    setUploading(true);
+    try {
+      for (const file of picked.slice(0, room)) {
+        if (file.type === 'image/svg+xml') {
+          setNotice({ kind: 'warn', text: '不支持 SVG，换张 jpg / png / webp / gif 试试' });
+          continue;
+        }
+        if (file.size > IMAGE_INPUT_MAX) {
+          setNotice({ kind: 'warn', text: '这张图有点大，先裁一下或压一压再传' });
+          continue;
+        }
+        const shrunk = await shrinkImage(file, COMMENT_IMAGE_SHRINK);
+        if (!shrunk) {
+          setNotice({ kind: 'warn', text: '这张图压不动，换一张试试（GIF 请控制在 3MB 内）' });
+          continue;
+        }
+        const up = await uploadCommentImage(shrunk.dataUrl, {
+          width: shrunk.width,
+          height: shrunk.height,
+        });
+        if (!up.ok) {
+          setNotice({ kind: 'warn', text: up.message });
+          if (up.reason === 'login') setAuthMode('login');
+          break;
+        }
+        if (composeCommentIntro(textNow, [...current.map((i) => i.url), up.image.url]).length > CONTENT_MAX) {
+          setNotice({ kind: 'warn', text: '正文已经写满了，放不下这张图了' });
+          break;
+        }
+        current = [...current, up.image];
+        setImages(current);
+      }
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  function removeImage(idx: number) {
+    setImages((prev) => prev.filter((_, i) => i !== idx));
   }
 
   async function handleSubmit() {
@@ -291,10 +377,18 @@ export default function PostComments({ path }: { path: string }) {
       setAuthMode('login');
       return;
     }
+    if (uploading) {
+      setNotice({ kind: 'warn', text: '图片还在上传，稍等一下再发 ~' });
+      return;
+    }
     if (!validate()) return;
     setStatus('submitting');
     // 登录时署名/站点由档案决定 —— 显式传空串，免得输入框里的旧草稿把档案盖掉
-    const res = await submitPostComment(path, me ? { ...values, name: '', email: '', url: '' } : values);
+    const payload = { ...values, intro: bodyPreview };
+    const res = await submitPostComment(
+      path,
+      me ? { ...payload, name: '', email: '', url: '' } : payload,
+    );
     setStatus('idle');
 
     if (!res.ok) {
@@ -308,6 +402,8 @@ export default function PostComments({ path }: { path: string }) {
     saveToken(res.entry.id, res.deleteToken);
     setOwned((prev) => ({ ...prev, [res.entry.id]: res.deleteToken }));
     setValues(EMPTY);
+    setImages([]);
+    setEmojiOpen(false);
     setFreshId(res.entry.id);
     window.setTimeout(() => setFreshId(''), 3600);
     setNotice({ kind: 'ok', text: '收到啦，谢谢你 ~' });
@@ -666,10 +762,19 @@ export default function PostComments({ path }: { path: string }) {
                 value={values.intro}
                 maxLength={CONTENT_MAX}
                 rows={3}
-                placeholder="写点什么吧，支持少量 Markdown（**粗体**、`代码`、列表、> 引用、链接）~"
+                placeholder="写点什么吧，支持少量 Markdown（**粗体**、`代码`、列表、> 引用、链接），也可以粘贴图片 ~"
                 onChange={(ev) => setField('intro', ev.target.value)}
                 onFocus={() => setIntroFocused(true)}
                 onBlur={() => setIntroFocused(false)}
+                onPaste={(ev) => {
+                  const files = Array.from(ev.clipboardData.files || []).filter((f) =>
+                    f.type.startsWith('image/'),
+                  );
+                  if (!files.length) return;
+                  // 截图/复制的图通常没有文字；有文字就让它照常贴进来，图另外上传
+                  if (!ev.clipboardData.getData('text/plain')) ev.preventDefault();
+                  void addImages(files);
+                }}
                 onKeyDown={(ev) => {
                   if ((ev.metaKey || ev.ctrlKey) && ev.key === 'Enter') {
                     ev.preventDefault();
@@ -682,6 +787,41 @@ export default function PostComments({ path }: { path: string }) {
                 }`}
               />
             </div>
+
+            {/* 已选图片：提交前只是缩略图，点 × 能撤掉；还在上传的那张用转圈占位 */}
+            {(images.length > 0 || uploading) && (
+              <div className="flex flex-wrap gap-2 px-4 pb-1 pt-2.5">
+                {images.map((img, idx) => (
+                  <span
+                    key={img.url}
+                    className="relative h-14 w-14 overflow-hidden rounded-lg border border-rose/25 bg-rose/10"
+                  >
+                    <img
+                      src={img.url}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      className="h-full w-full object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removeImage(idx)}
+                      aria-label="移除这张图片"
+                      className="absolute right-0.5 top-0.5 grid h-4 w-4 place-items-center rounded-full bg-crimson text-white shadow-sm transition-transform hover:scale-110"
+                    >
+                      <MorphIcon icon={X} size={9} color="currentColor" />
+                    </button>
+                  </span>
+                ))}
+                {uploading && (
+                  <span className="grid h-14 w-14 place-items-center rounded-lg border border-dashed border-rose/35 bg-white/45 text-crimson">
+                    <span className="animate-spin">
+                      <MorphIcon icon={LoaderCircle} size={15} color="currentColor" />
+                    </span>
+                  </span>
+                )}
+              </div>
+            )}
 
             {firstError && (
               <p role="alert" className="flex items-center gap-1.5 px-4 pb-1 text-xs text-crimson">
@@ -713,17 +853,46 @@ export default function PostComments({ path }: { path: string }) {
                     onClose={() => setEmojiOpen(false)}
                   />
                 </div>
+                <button
+                  type="button"
+                  onClick={() => fileRef.current?.click()}
+                  disabled={uploading || images.length >= COMMENT_IMAGE_MAX}
+                  aria-label={images.length ? `添加图片，已选 ${images.length}/${COMMENT_IMAGE_MAX} 张` : '添加图片'}
+                  title={
+                    images.length >= COMMENT_IMAGE_MAX
+                      ? `最多放 ${COMMENT_IMAGE_MAX} 张图片`
+                      : '添加图片（也可以直接粘贴截图）'
+                  }
+                  className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-rose/25 bg-white/60 px-3 text-xs text-muted transition-colors hover:border-rose/45 hover:bg-rose/10 hover:text-crimson disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-rose/25 disabled:hover:bg-white/60 disabled:hover:text-muted"
+                >
+                  <MorphIcon icon={ImageUp} size={13} color="currentColor" />
+                  {uploading ? '上传中…' : images.length ? `图片 ${images.length}/${COMMENT_IMAGE_MAX}` : '图片'}
+                </button>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept={IMAGE_ACCEPT}
+                  multiple
+                  tabIndex={-1}
+                  aria-hidden="true"
+                  className="hidden"
+                  onChange={(ev) => {
+                    const picked = ev.target.files;
+                    if (picked && picked.length) void addImages(picked);
+                    ev.target.value = '';
+                  }}
+                />
               </div>
 
               <div className="ml-auto flex items-center gap-2.5">
                 <span className="hidden text-[11px] text-subtle sm:inline">Ctrl / ⌘ + Enter</span>
                 <span className="text-[11px] tabular-nums text-subtle">
-                  {values.intro.length} / {CONTENT_MAX}
+                  {bodyPreview.length} / {CONTENT_MAX}
                 </span>
 
                 <button
                   type="submit"
-                  disabled={status === 'submitting'}
+                  disabled={status === 'submitting' || uploading}
                   className="btn-ripple inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-crimson px-4 text-sm font-medium text-white shadow-[0_6px_18px_rgba(194,58,85,0.3)] transition-[transform,background-color,color] duration-300 hover:scale-[1.03] q-press disabled:cursor-not-allowed disabled:bg-rose/30 disabled:text-muted disabled:shadow-none disabled:hover:scale-100"
                 >
                   {status === 'submitting' ? (
@@ -885,6 +1054,16 @@ function CommentRow({
   const [rName, setRName] = useState('');
   const [rEmail, setREmail] = useState('');
   const [rText, setRText] = useState('');
+  /** 回复也支持表情包和配图 —— 与主评论同一套上传/拼接逻辑 */
+  const [rImages, setRImages] = useState<CommentImage[]>([]);
+  const [rUploading, setRUploading] = useState(false);
+  const [rEmojiOpen, setREmojiOpen] = useState(false);
+  const rTextRef = useRef<HTMLInputElement | null>(null);
+  const rFileRef = useRef<HTMLInputElement | null>(null);
+  const rBodyPreview = useMemo(
+    () => composeCommentIntro(rText, rImages.map((i) => i.url)),
+    [rText, rImages],
+  );
   /** 回复正在提交 / 失败原因 —— 都就地展示在回复框里，别只往顶部弹一句 */
   const [rSending, setRSending] = useState(false);
   const [rError, setRError] = useState('');
@@ -937,9 +1116,82 @@ function CommentRow({
     setReplyOpen(true);
   }
 
+  /** 在回复框光标处插入 `:[key]`（与主评论框同一套规则） */
+  function insertReplyEmoji(key: string) {
+    const token = `:[${key}]`;
+    const el = rTextRef.current;
+    const start = el?.selectionStart ?? rText.length;
+    const end = el?.selectionEnd ?? start;
+    const next = `${rText.slice(0, start)}${token}${rText.slice(end)}`.slice(0, 500);
+    setRText(next);
+    if (rError) setRError('');
+    window.requestAnimationFrame(() => {
+      if (!el) return;
+      const pos = Math.min(start + token.length, next.length);
+      el.focus();
+      el.setSelectionRange(pos, pos);
+    });
+  }
+
+  /** 回复里选图 / 粘贴图片：同样先压缩再上传，结果先列缩略图 */
+  async function addReplyImages(list: FileList | File[]) {
+    if (rUploading) return;
+    if (!account) {
+      setRError('登录之后才能发图 ~');
+      onNeedLogin();
+      return;
+    }
+    const picked = Array.from(list).filter((f) => f.type.startsWith('image/'));
+    if (!picked.length) return;
+    const room = COMMENT_IMAGE_MAX - rImages.length;
+    if (room <= 0) {
+      setRError(`最多放 ${COMMENT_IMAGE_MAX} 张图片`);
+      return;
+    }
+    if (picked.length > room) setRError(`最多放 ${COMMENT_IMAGE_MAX} 张图片，多出来的这次先不加了`);
+    const textNow = rText;
+    let current = [...rImages];
+    setRUploading(true);
+    setRError('');
+    try {
+      for (const file of picked.slice(0, room)) {
+        if (file.type === 'image/svg+xml') {
+          setRError('不支持 SVG，换张 jpg / png / webp / gif 试试');
+          continue;
+        }
+        if (file.size > IMAGE_INPUT_MAX) {
+          setRError('这张图有点大，先裁一下或压一压再传');
+          continue;
+        }
+        const shrunk = await shrinkImage(file, COMMENT_IMAGE_SHRINK);
+        if (!shrunk) {
+          setRError('这张图压不动，换一张试试（GIF 请控制在 3MB 内）');
+          continue;
+        }
+        const up = await uploadCommentImage(shrunk.dataUrl, {
+          width: shrunk.width,
+          height: shrunk.height,
+        });
+        if (!up.ok) {
+          setRError(up.message);
+          if (up.reason === 'login') onNeedLogin();
+          break;
+        }
+        if (composeCommentIntro(textNow, [...current.map((i) => i.url), up.image.url]).length > 1000) {
+          setRError('回复已经写满了，放不下这张图了');
+          break;
+        }
+        current = [...current, up.image];
+        setRImages(current);
+      }
+    } finally {
+      setRUploading(false);
+    }
+  }
+
   async function submitReply() {
-    const text = rText.trim();
-    if (!text || rSending) return;
+    const text = rBodyPreview;
+    if (!text || rSending || rUploading) return;
     if (requireLogin && !account) {
       onNeedLogin();
       return;
@@ -967,6 +1219,8 @@ function CommentRow({
       return;
     }
     setRText('');
+    setRImages([]);
+    setREmojiOpen(false);
     setRError('');
     setReplyOpen(false);
     setReplyTarget(null);
@@ -1018,7 +1272,7 @@ function CommentRow({
 
         {/* 正文完整显示；renderRich 先转义再加白名单标签，所以可以放心用 innerHTML */}
         <div
-          className="q-rich mt-1.5 w-fit max-w-[94%] rounded-xl rounded-tl-[5px] bg-rose/12 px-3 py-2 text-[13.5px] text-muted"
+          className="q-rich q-cmt-rich mt-1.5 w-fit max-w-[94%] rounded-xl rounded-tl-[5px] bg-rose/12 px-3 py-2 text-[13.5px] text-muted"
           // eslint-disable-next-line react/no-danger
           dangerouslySetInnerHTML={{ __html: renderRich(entry.intro) }}
         />
@@ -1160,13 +1414,22 @@ function CommentRow({
               </div>
             )}
 
-            <div className="mt-1.5 flex items-center gap-2">
+            <div className="mt-1.5 flex items-center gap-1.5">
               <input
+                ref={rTextRef}
                 value={rText}
                 maxLength={500}
                 onChange={(ev) => {
                   setRText(ev.target.value);
                   if (rError) setRError('');
+                }}
+                onPaste={(ev) => {
+                  const files = Array.from(ev.clipboardData.files || []).filter((f) =>
+                    f.type.startsWith('image/'),
+                  );
+                  if (!files.length) return;
+                  if (!ev.clipboardData.getData('text/plain')) ev.preventDefault();
+                  void addReplyImages(files);
                 }}
                 onKeyDown={(ev) => {
                   if (ev.key === 'Enter') {
@@ -1178,11 +1441,77 @@ function CommentRow({
                 autoComplete="off"
                 className="min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none placeholder:text-subtle/85"
               />
+              <div className="relative shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setREmojiOpen((v) => !v)}
+                  aria-expanded={rEmojiOpen}
+                  aria-label="插入表情"
+                  title="发表情包"
+                  className={`grid h-7 w-7 place-items-center rounded-full border transition-colors ${
+                    rEmojiOpen
+                      ? 'border-crimson/40 bg-crimson/10 text-crimson'
+                      : 'border-rose/25 bg-white/60 text-muted hover:border-rose/45 hover:bg-rose/10 hover:text-crimson'
+                  }`}
+                >
+                  <MorphIcon icon={Smile} size={13} color="currentColor" />
+                </button>
+                <EmojiPicker
+                  open={rEmojiOpen}
+                  onPick={(key) => insertReplyEmoji(key)}
+                  onClose={() => setREmojiOpen(false)}
+                  placement="top"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!account) {
+                    setRError('登录之后才能发图 ~');
+                    onNeedLogin();
+                    return;
+                  }
+                  rFileRef.current?.click();
+                }}
+                disabled={rUploading || rImages.length >= COMMENT_IMAGE_MAX}
+                aria-label={
+                  rImages.length ? `添加图片，已选 ${rImages.length}/${COMMENT_IMAGE_MAX} 张` : '添加图片'
+                }
+                title={
+                  rImages.length >= COMMENT_IMAGE_MAX
+                    ? `最多放 ${COMMENT_IMAGE_MAX} 张图片`
+                    : '添加图片（也可以直接粘贴截图）'
+                }
+                className="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-rose/25 bg-white/60 text-muted transition-colors hover:border-rose/45 hover:bg-rose/10 hover:text-crimson disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {rUploading ? (
+                  <span className="animate-spin">
+                    <MorphIcon icon={LoaderCircle} size={12} color="currentColor" />
+                  </span>
+                ) : (
+                  <MorphIcon icon={ImageUp} size={13} color="currentColor" />
+                )}
+              </button>
+              <input
+                ref={rFileRef}
+                type="file"
+                accept={IMAGE_ACCEPT}
+                multiple
+                tabIndex={-1}
+                aria-hidden="true"
+                className="hidden"
+                onChange={(ev) => {
+                  const picked = ev.target.files;
+                  if (picked && picked.length) void addReplyImages(picked);
+                  ev.target.value = '';
+                }}
+              />
               <button
                 type="button"
                 onClick={() => {
                   setReplyOpen(false);
                   setReplyTarget(null);
+                  setREmojiOpen(false);
                   setRError('');
                 }}
                 className="shrink-0 rounded-full px-2 py-1 text-[11px] text-subtle transition-colors hover:text-ink"
@@ -1192,12 +1521,38 @@ function CommentRow({
               <button
                 type="button"
                 onClick={() => void submitReply()}
-                disabled={!rText.trim() || rSending}
+                disabled={!rBodyPreview || rSending || rUploading}
                 className="shrink-0 rounded-lg bg-crimson px-3 py-1 text-[11px] font-medium text-white transition-colors disabled:cursor-not-allowed disabled:bg-rose/30 disabled:text-muted"
               >
                 {rSending ? '发送中…' : '发送'}
               </button>
             </div>
+            {rImages.length > 0 && (
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {rImages.map((img, idx) => (
+                  <span
+                    key={img.url}
+                    className="relative h-12 w-12 overflow-hidden rounded-lg border border-rose/25 bg-rose/10"
+                  >
+                    <img
+                      src={img.url}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      className="h-full w-full object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setRImages((prev) => prev.filter((_, i) => i !== idx))}
+                      aria-label="移除这张图片"
+                      className="absolute right-0.5 top-0.5 grid h-4 w-4 place-items-center rounded-full bg-crimson text-white shadow-sm transition-transform hover:scale-110"
+                    >
+                      <MorphIcon icon={X} size={8} color="currentColor" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
             {rError && (
               <p role="alert" className="mt-1.5 flex items-start gap-1 rounded-lg bg-crimson/8 px-2 py-1.5 text-[11px] leading-relaxed text-crimson">
                 <span className="mt-px shrink-0">
@@ -1255,7 +1610,7 @@ function CommentRow({
                   {/* @ 放在正文上方一行：正文可能是列表/代码块，塞进 <p> 里会变成非法嵌套 */}
                   {r.to && <span className="mr-1 text-[12px] font-medium text-crimson">@{r.to}</span>}
                   <div
-                    className="q-rich mt-0.5 text-[12.5px] text-muted"
+                    className="q-rich q-cmt-rich mt-0.5 text-[12.5px] text-muted"
                     // eslint-disable-next-line react/no-danger
                     dangerouslySetInnerHTML={{ __html: renderRich(r.intro) }}
                   />

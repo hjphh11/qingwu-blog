@@ -28,6 +28,7 @@ import PersonCard, { hostOf } from './chat/PersonCard';
 import VoiceBubble from './chat/VoiceBubble';
 import { useDialogFocus } from '../lib/useDialogFocus';
 import { renderRich } from '../lib/richText';
+import { readAsDataURL, shrinkImage } from '../lib/imageShrink';
 import { EMOJI_MAP } from '../lib/emojis';
 import { authFlagText, consumeAuthFlag, fetchMe, logout as logoutApi, type AuthConfig, type SessionAccount } from '../lib/auth';
 import {
@@ -129,64 +130,10 @@ const DRAFT_KEY = 'qingwu:chat-draft';
  */
 const TAP_HINT_KEY = 'qingwu:chat-tap-hint';
 
-/** 图片上传前压到长边这么多 */
-const IMAGE_MAX_SIDE = 1600;
-/** 压缩后的目标体积（解码后）。服务端上限 1MB，留点余量 */
-const IMAGE_MAX_BYTES = 900 * 1024;
 /** 视频原样上传的上限 */
 const VIDEO_MAX_BYTES = 5 * 1024 * 1024;
 /** 文档上限（服务端 FILE_MIME 白名单之外的一律拒收） */
 const FILE_MAX_BYTES = 5 * 1024 * 1024;
-
-function readAsDataURL(file: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const fr = new FileReader();
-    fr.onload = () => resolve(String(fr.result || ''));
-    fr.onerror = () => reject(new Error('read_failed'));
-    fr.readAsDataURL(file);
-  });
-}
-
-/**
- * 图片压缩：长边 1600、webp，不够小就继续降质量。
- *
- * GIF **不压**：canvas 只取第一帧，压完动画就没了 —— 动态表情是这个站的常用物料，
- * 压成静图比不压更糟。GIF 直接原样传（限 1MB）。
- */
-async function shrinkImage(
-  file: File,
-): Promise<{ dataUrl: string; width: number; height: number } | null> {
-  if (file.type === 'image/gif') {
-    if (file.size > 1024 * 1024) return null;
-    return { dataUrl: await readAsDataURL(file), width: 0, height: 0 };
-  }
-
-  try {
-    const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, IMAGE_MAX_SIDE / Math.max(bitmap.width, bitmap.height));
-    const w = Math.max(1, Math.round(bitmap.width * scale));
-    const h = Math.max(1, Math.round(bitmap.height * scale));
-
-    const canvas = document.createElement('canvas');
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return null;
-    ctx.drawImage(bitmap, 0, 0, w, h);
-    bitmap.close?.();
-
-    let quality = 0.86;
-    let dataUrl = canvas.toDataURL('image/webp', quality);
-    // data URL 的长度 ≈ base64，解码后是 0.75 倍
-    while (dataUrl.length * 0.75 > IMAGE_MAX_BYTES && quality > 0.45) {
-      quality -= 0.1;
-      dataUrl = canvas.toDataURL('image/webp', quality);
-    }
-    return { dataUrl, width: w, height: h };
-  } catch {
-    return null;
-  }
-}
 
 /**
  * 「轻回应」的一组固定表情。
