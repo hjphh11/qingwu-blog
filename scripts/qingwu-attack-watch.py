@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """清吾 · 攻击 / 异常访问监测
 
-每 5 分钟由 qingwu-attack-watch.timer 拉起，看最近 6 分钟的：
+每 1 小时由 qingwu-attack-watch.timer 拉起，看最近 60 分钟的：
   · /var/log/nginx/access.log（及轮转出的 .1）
   · /var/log/nginx/admin.log（后台登录失败）
   · /var/log/fail2ban.log（新封禁）
 命中攻击特征就通过本机中继（127.0.0.1:8790）发邮件；同类告警有冷却期，
-不会每 5 分钟重复轰炸。发信失败不写冷却状态，下一轮会重试。
+不会每小时重复轰炸。发信失败不写冷却状态，下一轮会重试。
 
 阈值按 2026-12-05 ~ 12-19 真实日志标定（见 TH_* 与 COOLDOWN_H）。
 
@@ -37,16 +37,20 @@ ACCESS_LOGS = ["/var/log/nginx/access.log", "/var/log/nginx/access.log.1"]
 ADMIN_LOGS = ["/var/log/nginx/admin.log", "/var/log/nginx/admin.log.1"]
 F2B_LOGS = ["/var/log/fail2ban.log", "/var/log/fail2ban.log.1"]
 
-# 阈值（默认 6 分钟窗口内）—— 按近两周日志基线标定：
-#   常态：总请求 ~200/h；444 约 10~20/h；429=0；5xx=0；
-#   单个扫描 IP 的 4xx 峰值约 250~570 / 6 分钟（几乎每天都有，所以阈值放在 150 抓扫描波）；
-#   fail2ban nginx-limit-req 近两周只在 12-18 那波扫描里出现过 1 次。
+# 默认窗口：每小时跑一次，看最近 60 分钟（窗口长度 = 定时器间隔）。
+WINDOW_MIN = 60
+
+# 阈值（默认 60 分钟窗口内）—— 按 2026-12-05 ~ 12-19 日志基线标定：
+#   常态：总请求 ~200/h（扫描波峰值 1895/h）；444 约 10~20/h；429=0；5xx=0；
+#   单个扫描 IP 的 4xx 峰值约 250~570 / 小时（几乎每天都有，所以阈值放在 150 抓扫描波）；
+#   fail2ban nginx-limit-req 近两周只在 12-18 那波扫描里出现过 1 次；
+#   429 峰值 41/h（12-18 攻击）；5xx 峰值 31/h；sshd 封禁峰值 4/h；后台登录失败 0。
 TH_429 = 10            # 429 限流响应
 TH_5XX = 15            # 5xx（攻击打出的 503 也在此列）
-TH_FLOOD_TOTAL = 3000  # 全站总请求（6 分钟）
-TH_SCAN_4XX = 150      # 单 IP 的 4xx/429/444 次数（6 分钟）
-TH_ADMIN_FAIL = 5      # 后台登录 4xx/429 次数（6 分钟）
-TH_SSH_BANS = 10       # sshd 新封禁数（6 分钟；基线 10 分钟峰值仅 3）
+TH_FLOOD_TOTAL = 5000  # 全站总请求（60 分钟；基线峰值 1895）
+TH_SCAN_4XX = 150      # 单 IP 的 4xx/429/444 次数（60 分钟）
+TH_ADMIN_FAIL = 5      # 后台登录 4xx/429 次数（60 分钟）
+TH_SSH_BANS = 10       # sshd 新封禁数（60 分钟；基线峰值 4）
 
 # 同类告警冷却（小时）。按类别而不是按 IP：扫描一波换个 IP 也不重复发。
 COOLDOWN_H = {
@@ -320,7 +324,7 @@ def render_report(info: dict) -> tuple[str, str, str]:
         "说明：nginx 限流 / 黑名单 / fail2ban 已自动处置；如需手动封 IP：",
         "  fail2ban-client set nginx-limit-req banip <IP>",
         "  （或 ufw deny from <IP>）",
-        f"自动检测每 5 分钟运行一次，同类告警冷却期内不重复发送。",
+        f"自动检测每 1 小时运行一次（看最近 60 分钟），同类告警冷却期内不重复发送。",
     ]
     text = "\n".join(t)
 
@@ -375,7 +379,7 @@ def render_report(info: dict) -> tuple[str, str, str]:
 {ban_html}{admin_html}
 <div style="margin-top:18px;padding-top:12px;border-top:1px solid #eee;font-size:12px;color:#888">
 nginx 限流 / 黑名单 / fail2ban 已自动处置；如需手动封禁：<code>fail2ban-client set nginx-limit-req banip &lt;IP&gt;</code> 或 <code>ufw deny from &lt;IP&gt;</code>。<br>
-自动检测每 5 分钟运行一次 · 同类告警冷却期内不重复发送 · 来源：nginx access/admin 日志 + fail2ban.log
+自动检测每 1 小时运行一次 · 同类告警冷却期内不重复发送 · 来源：nginx access/admin 日志 + fail2ban.log
 </div></div>"""
 
     subject = "[清吾·攻击告警] " + "、".join(s["label"] for s in sigs[:3])
@@ -388,14 +392,14 @@ def test_mail() -> int:
     subject = f"[清吾·攻击告警] 测试邮件 · {when}"
     text = ("清吾攻击监测 · 测试邮件\n\n"
             "收到这封信说明攻击检测的发信链路正常。\n"
-            "脚本：/usr/local/bin/qingwu-attack-watch.py（systemd timer 每 5 分钟运行）\n"
+            "脚本：/usr/local/bin/qingwu-attack-watch.py（systemd timer 每 1 小时运行）\n"
             "真实告警会带上命中类别、来源 IP、状态码与示例路径。\n")
     html = ("<div style=\"font-family:-apple-system,'Segoe UI',Arial,sans-serif;max-width:640px;margin:0 auto\">"
             "<div style=\"font-size:18px;color:#111\">清吾 · 攻击检测测试邮件</div>"
             f"<div style=\"font-size:13px;color:#555;margin-top:8px\">{when}</div>"
             "<div style=\"font-size:13px;color:#333;margin-top:12px\">收到这封信说明发信链路正常。"
             "真实告警会带上命中类别、来源 IP、状态码与示例路径。</div>"
-            "<div style=\"font-size:12px;color:#888;margin-top:16px\">脚本：/usr/local/bin/qingwu-attack-watch.py · 每 5 分钟运行</div>"
+            "<div style=\"font-size:12px;color:#888;margin-top:16px\">脚本：/usr/local/bin/qingwu-attack-watch.py · 每 1 小时运行</div>"
             "</div>")
     ok = send(subject, text, html)
     print(("已发送：" if ok else "发送失败：") + subject)
@@ -436,14 +440,14 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="清吾攻击检测")
     ap.add_argument("--test", action="store_true", help="只打印结果，不发信、不写状态")
     ap.add_argument("--mail-test", action="store_true", help="发一封测试邮件")
-    ap.add_argument("--window", type=int, default=0, help="覆盖窗口分钟数（默认 6）")
+    ap.add_argument("--window", type=int, default=0, help="覆盖窗口分钟数（默认 60）")
     args = ap.parse_args()
 
     if args.mail_test:
         return test_mail()
 
     now = time.time()
-    window = args.window or 6
+    window = args.window or WINDOW_MIN
     info = analyze(window, now)
 
     if args.test:
