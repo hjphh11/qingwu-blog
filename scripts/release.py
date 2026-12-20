@@ -14,7 +14,7 @@ STAGE = Path(".dist-next")
 PREVIOUS = Path(".dist-prev")
 PAGES = ("index.html", "chat/index.html", "links/index.html", "music/index.html",
          "projects/index.html", "account/index.html", "blog/index.html",
-         "search-index.json", "rss.xml", "sitemap-index.xml", "admin/posts/index.html")
+         "search-index.json", "rag-index.json", "rss.xml", "sitemap-index.xml", "admin/posts/index.html")
 
 
 def git(*args):
