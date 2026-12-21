@@ -35,7 +35,8 @@ interface WhoRow {
   site: string | null;
   /** 自己写的一句简介（人卡用） */
   bio: string | null;
-
+  /** 对应的 Matrix 账号（合并本站/大厅在线名单时去重用；没建号为空） */
+  mxid: string | null;
 }
 
 /** 「来过的人」那一条：多一个 last_seen */
@@ -62,7 +63,7 @@ async function listPeople(env: Env, meId: number): Promise<PeopleRow[]> {
     `SELECT a.id AS id,
             a.display_name AS name, a.avatar_url AS avatar,
             a.email_hash AS hash, a.role AS role, a.site_url AS site,
-            a.bio AS bio,
+            a.bio AS bio, a.matrix_user_id AS mxid,
             (SELECT MAX(last_seen) FROM chat_presence p WHERE p.account_id = a.id) AS seen,
             (SELECT COUNT(*) FROM chat_messages m
               WHERE m.account_id = a.id AND m.status = 'visible') AS posts,
@@ -101,6 +102,7 @@ function peopleOf(rows: PeopleRow[], now: number) {
     avatar: r.avatar || avatarFromHash(r.hash || ''),
     site: r.site || '',
     bio: r.bio || '',
+    mxid: r.mxid || '',
     admin: (r.role ?? '') === 'admin',
     online: (r.seen ?? 0) > now - ONLINE_WINDOW,
     seen: r.seen ?? 0,
@@ -130,7 +132,7 @@ export async function getWho(request: Request, env: Env): Promise<Response> {
       `SELECT p.account_id AS id,
               a.display_name AS name, a.avatar_url AS avatar,
               a.email_hash AS hash, a.role AS role, a.site_url AS site,
-              a.bio AS bio
+              a.bio AS bio, a.matrix_user_id AS mxid
          FROM chat_presence p JOIN accounts a ON a.id = p.account_id
         WHERE p.last_seen > ?
           AND NOT EXISTS (
@@ -149,6 +151,7 @@ export async function getWho(request: Request, env: Env): Promise<Response> {
       avatar: r.avatar || avatarFromHash(r.hash || ''),
       site: r.site || '',
       bio: r.bio || '',
+      mxid: r.mxid || '',
       admin: (r.role ?? '') === 'admin',
       online: true,
     }));
@@ -169,6 +172,7 @@ export async function getWho(request: Request, env: Env): Promise<Response> {
           avatar: me.avatar_url || avatarFromHash(me.email_hash || ''),
           site: me.site_url || '',
           bio: me.bio || '',
+          mxid: me.matrix_user_id || '',
           admin: (me.role ?? '') === 'admin',
           online: true,
         });

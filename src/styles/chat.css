@@ -597,31 +597,62 @@
     }
   }
 
-  /* 「此刻在长亭」头像条 */
-  .q-side__folk {
+  /* 在线成员（本站 + 大厅合并）：头像 + 名字/站点 + 在线胶囊（照听雨那边的列表样式） */
+  .q-presence {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.35rem;
-    padding: 0 0.35rem;
+    flex-direction: column;
+    padding: 0 0.15rem;
   }
 
-  .q-side__folkav {
+  .q-presence li + li {
+    border-top: 1px dashed color-mix(in srgb, var(--color-ink) 10%, transparent);
+  }
+
+  .q-presence__row {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    width: 100%;
+    padding: 0.48rem 0.35rem;
+    border: 0;
+    border-radius: 0.75rem;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+  }
+
+  button.q-presence__row {
+    cursor: pointer;
+    transition: background-color var(--dur-micro) ease;
+  }
+
+  button.q-presence__row:hover {
+    background: color-mix(in srgb, var(--color-rose) 18%, transparent);
+  }
+
+  button.q-presence__row:focus-visible {
+    outline: 2px solid var(--color-crimson);
+    outline-offset: 2px;
+  }
+
+  .q-presence__av {
     position: relative;
+    flex: none;
     display: grid;
     place-items: center;
-    width: 1.9rem;
-    height: 1.9rem;
+    width: 2.1rem;
+    height: 2.1rem;
     overflow: hidden;
     border-radius: 9999px;
     background: var(--color-rose);
-    font-size: 0.72rem;
+    box-shadow: 0 1px 2px rgba(74, 55, 40, 0.08);
+    font-size: 0.75rem;
     font-weight: 700;
     color: var(--color-ink);
-    box-shadow: 0 1px 2px rgba(74, 55, 40, 0.08);
   }
 
-  .q-side__folkav img {
+  .q-presence__av img {
     position: absolute;
     inset: 0;
     width: 100%;
@@ -629,45 +660,59 @@
     object-fit: cover;
   }
 
-  /* 大厅里其它站的人：只展示、点不开本站人卡 */
-  .q-side__folkav--remote {
-    cursor: default;
+  .q-presence__body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
   }
 
-  /* 在线头像现在点得进去（个人主页）。button 的默认内边距/边框要清掉，
-     否则 1.9rem 的圆会被撑大两圈、和「+3」那个圆对不齐 */
-  button.q-side__folkav {
-    padding: 0;
-    border: 0;
-    cursor: pointer;
-    transition:
-      transform var(--dur-micro) ease,
-      box-shadow var(--dur-micro) ease;
-  }
-
-  button.q-side__folkav:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-crimson) 34%, transparent);
-  }
-
-  button.q-side__folkav:focus-visible {
-    outline: 2px solid var(--color-crimson);
-    outline-offset: 2px;
-  }
-
-  .q-side__folkmore {
-    display: grid;
-    place-items: center;
-    width: 1.9rem;
-    height: 1.9rem;
-    border-radius: 9999px;
-    background: color-mix(in srgb, var(--color-ink) 7%, transparent);
-    font-size: 0.65rem;
+  .q-presence__name {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 0.78125rem;
     font-weight: 600;
-    color: var(--color-muted);
+    color: var(--color-ink);
   }
 
-  .q-side__folkempty {
+  .q-presence__tag {
+    flex: none;
+    padding: 0.02rem 0.3rem;
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--color-crimson) 12%, transparent);
+    font-size: 0.6rem;
+    font-weight: 600;
+    color: var(--color-accent-soft);
+  }
+
+  .q-presence__site {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 0.65625rem;
+    color: var(--color-subtle);
+  }
+
+  .q-presence__pill {
+    flex: none;
+    padding: 0.1rem 0.5rem;
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, #4c8f5f 16%, transparent);
+    font-size: 0.65625rem;
+    font-weight: 600;
+    line-height: 1.4;
+    color: #2f6b40;
+    white-space: nowrap;
+  }
+
+  .q-presence-empty {
+    padding: 0 0.35rem;
     font-size: 0.71875rem;
     line-height: 1.7;
     color: var(--color-subtle);

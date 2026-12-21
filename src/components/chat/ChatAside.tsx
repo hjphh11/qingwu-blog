@@ -5,7 +5,7 @@ import { Bell, BellRing, Search, X } from '../../lib/icons';
 import { avatarFromHash } from '../../lib/avatar';
 import { useDialogFocus } from '../../lib/useDialogFocus';
 import type { SessionAccount } from '../../lib/auth';
-import type { ChatGuest, ChatMember, ChatPeer, LobbyUser } from '../../lib/chat';
+import type { ChatGuest, ChatMember, ChatPeer, OnlinePerson } from '../../lib/chat';
 import { SITE } from '../../config';
 import linksData from '../../data/links.json';
 
@@ -17,8 +17,8 @@ import linksData from '../../data/links.json';
  *   · 没有「在线私信」分组 —— 长亭是一间公共客厅，私聊留给站外
  *   · 频道只有一个「综合大厅」，所以不渲染新建频道按钮，也不做频道切换
  *
- * 「在线的人」搬到了右侧的「空间详情」（和公告、规则放一起），
- * 左栏因此不再需要每 30 秒刷一份成员列表。
+ * 在线成员（本站 + 大厅合并）就摆在「长亭频道」下面，不用再去右栏找；
+ * 顺序：长亭频道 → 在线成员 → 互联站点（最下面）→ 底部「我」。
  */
 
 /** `https://www.qingwu.ink/foo` → `qingwu.ink`：只留能一眼认出是谁的主机名 */
@@ -72,9 +72,7 @@ function peerIcon(p: ChatPeer): string {
 
 export default function ChatAside({
   account,
-  lobby,
-  lobbyOnline,
-  lobbyTotal,
+  onlinePeople,
   peers,
   people,
   identityPending,
@@ -92,12 +90,8 @@ export default function ChatAside({
   onPick,
 }: {
   account: SessionAccount | ChatGuest | null;
-  /** 大厅（Matrix 房间）此刻在线的人：左栏「此刻在长亭」摆他们的头像 */
-  lobby: LobbyUser[];
-  /** 大厅在线人数；-1 = 还在数 */
-  lobbyOnline: number;
-  /** 大厅成员总数（joined_members），只用作 title 提示 */
-  lobbyTotal: number;
+  /** 在线成员：本站在线 + 大厅在线合并去重后的名单 */
+  onlinePeople: OnlinePerson[];
   /** 互联站点（由 /chat/who 从远端消息反推，本站排第一） */
   peers: ChatPeer[];
   /** 所有来过的人（带发言数、首末发言时间）；「我」的人卡从这里取一行 */
@@ -291,8 +285,72 @@ export default function ChatAside({
           </button>
         </section>
 
-        {/* 互联：这间屋子连到了哪些站。数据来自成员自己的 `site`，
-            所以以后接了别的站，这里会自动多一行，不用改代码。 */}
+        {/* 在线成员：本站在线 + 大厅在线合并成同一份名单，一行一个头像 + 名字 + 站点 + 在线胶囊
+            （样式照听雨那边的在线列表）。本站成员点得开个人主页，外站的只展示。 */}
+        <section className="q-side__group">
+          <div className="q-side__grouphead">
+            <span>在线成员</span>
+            <span>{online < 0 ? '…' : online > 0 ? `${online} 人` : '空着'}</span>
+          </div>
+          {onlinePeople.length === 0 ? (
+            <p className="q-presence-empty">
+              {online < 0 ? '正在看看谁在…' : '此刻没有人在线。说句话，就有人循声过来。'}
+            </p>
+          ) : (
+            <ul className="q-presence">
+              {onlinePeople.map((p) => {
+                const inner = (
+                  <>
+                    <span className="q-presence__av" aria-hidden="true">
+                      {p.name.slice(0, 1)}
+                      {p.avatar && (
+                        <img
+                          src={p.avatar}
+                          alt=""
+                          loading="lazy"
+                          decoding="async"
+                          referrerPolicy="no-referrer"
+                          onError={(e) => {
+                            e.currentTarget.style.display = 'none';
+                          }}
+                        />
+                      )}
+                    </span>
+                    <span className="q-presence__body">
+                      <span className="q-presence__name">
+                        {p.admin && <span className="q-presence__tag">站长</span>}
+                        {p.name}
+                      </span>
+                      <span className="q-presence__site">来自 {p.site}</span>
+                    </span>
+                    <span className="q-presence__pill">在线</span>
+                  </>
+                );
+                return (
+                  <li key={p.key}>
+                    {p.kind === 'local' && p.member ? (
+                      <button
+                        type="button"
+                        className="q-presence__row is-local"
+                        onClick={() => p.member && onPick(p.member)}
+                        title={`看 ${p.name} 的个人主页`}
+                        aria-label={`看 ${p.name} 的个人主页`}
+                      >
+                        {inner}
+                      </button>
+                    ) : (
+                      <div className="q-presence__row" title={`${p.name} · ${p.site}`}>
+                        {inner}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+
+        {/* 互联站点放最下面：这间屋子连到了哪些站（数据来自名册 + 远端消息）。 */}
         <section className="q-side__group">
           <div className="q-side__grouphead">
             <span>互联站点</span>
@@ -333,57 +391,6 @@ export default function ChatAside({
               </li>
             ))}
           </ul>
-        </section>
-
-        {/* 只开了一间屋子，频道列表很短 —— 这里补一条「此刻在长亭」，
-            摆的是**大厅里此刻在线的人**（Matrix presence，其它聊天室的也在这份里）。
-            本站成员放在右侧「空间成员」，两边口径不混。
-            外站的人没有本站账号，点不开个人主页，所以只展示、不做按钮。 */}
-        <section className="q-side__group">
-          <div className="q-side__grouphead">
-            <span title={lobbyTotal > 0 ? `大厅共 ${lobbyTotal} 人` : undefined}>此刻在长亭</span>
-            <span title={lobbyTotal > 0 ? `大厅共 ${lobbyTotal} 人` : undefined}>
-              {lobbyOnline < 0 ? '…' : lobbyOnline > 0 ? `${lobbyOnline} 人` : '空着'}
-            </span>
-          </div>
-          <div className="q-side__folk">
-            {lobbyOnline < 0 ? (
-              <p className="q-side__folkempty">正在看看大厅里谁在…</p>
-            ) : lobbyOnline === 0 ? (
-              <p className="q-side__folkempty">大厅里暂时没人。说句话，就有人循声过来。</p>
-            ) : (
-              <>
-                {lobby.slice(0, 9).map((u) => {
-                  const label = u.site ? `${u.name} · ${u.site}` : u.name;
-                  return (
-                    <span
-                      key={u.mxid}
-                      className="q-side__folkav q-side__folkav--remote"
-                      title={label}
-                      aria-label={`${label}（大厅在线）`}
-                    >
-                      {u.name.slice(0, 1)}
-                      {u.avatar && (
-                        <img
-                          src={u.avatar}
-                          alt=""
-                          loading="lazy"
-                          decoding="async"
-                          referrerPolicy="no-referrer"
-                          onError={(e) => {
-                            e.currentTarget.style.display = 'none';
-                          }}
-                        />
-                      )}
-                    </span>
-                  );
-                })}
-                {lobbyOnline > 9 && (
-                  <span className="q-side__folkmore">+{lobbyOnline - 9}</span>
-                )}
-              </>
-            )}
-          </div>
         </section>
       </div>
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MorphIcon } from 'morphicons/react';
 import {
@@ -55,6 +55,7 @@ import {
   type ChatPeer,
   type PinInfo,
   type SearchHit,
+  type OnlinePerson,
   type WhoRemote,
   setPushSubscription,
 } from '../lib/chat';
@@ -352,6 +353,44 @@ export default function ChatRoom() {
   const [lobby, setLobby] = useState<WhoRemote>({ members: 0, online: 0, people: [] });
   /** 互联站点（服务端从远端消息反推）：侧栏「互联站点」那张卡用它 */
   const [peers, setPeers] = useState<ChatPeer[]>([]);
+
+  /**
+   * 左栏「在线成员」：本站 presence + 大厅 presence 合并去重后的统一名单。
+   *
+   * 本地账号绑定过 Matrix（mxid）时，大厅在线名单里会出现同一个人的 Matrix 账号 ——
+   * 按 mxid 去掉大厅那条，保留带站长标 / 能点开个人主页的本站那条。
+   */
+  const onlinePeople = useMemo<OnlinePerson[]>(() => {
+    const localMxid = new Set<string>();
+    const local: OnlinePerson[] = [];
+    for (const m of members) {
+      if (!m.online) continue;
+      if (m.mxid) localMxid.add(m.mxid);
+      local.push({
+        key: `local:${m.id}`,
+        kind: 'local',
+        name: m.name,
+        avatar: m.avatar,
+        site: hostOf(m.site) || '清吾长亭',
+        admin: m.admin,
+        member: m,
+      });
+    }
+    const remote: OnlinePerson[] = lobby.people
+      .filter((u) => !localMxid.has(u.mxid))
+      .map((u) => ({
+        key: `remote:${u.mxid}`,
+        kind: 'remote',
+        name: u.name,
+        avatar: u.avatar,
+        site: u.site || '互联站点',
+        admin: false,
+      }));
+    return [...local, ...remote];
+  }, [members, lobby.people]);
+
+  /** 合并后的在线人数；who 还没回来时先沿用 poll 给的本站人数 */
+  const onlineCount = loading ? -1 : onlinePeople.length || online;
   /** 正在看谁的个人主页（null = 没开）。左栏头像 / 左栏「我」/ 右栏成员行共用 */
   const [peek, setPeek] = useState<ChatMember | null>(null);
 
@@ -1897,13 +1936,11 @@ export default function ChatRoom() {
   const side = (
     <ChatAside
       account={account}
-      lobby={lobby.people}
-      lobbyOnline={loading ? -1 : lobby.online}
-      lobbyTotal={lobby.members}
+      onlinePeople={onlinePeople}
       peers={peers}
       people={people}
       identityPending={!identityReady}
-      online={loading ? -1 : online}
+      online={onlineCount}
       notify={notify}
       open={sideOpen}
       collapsed={(sideDrawer && !sideOpen) || infoOpen}
@@ -1923,18 +1960,13 @@ export default function ChatRoom() {
 
   const spaceInfo = (
     <ChatInfo
-      members={members}
-      people={people}
       blocks={blocks}
-      online={loading ? -1 : online}
       pin={pin}
-      loading={loading}
       open={infoOpen}
       collapsed={!infoShown || sideOpen}
       panelRef={infoPanelRef}
       compact={compact}
       onClose={closeInfo}
-      onPick={openPeek}
       onUnblock={toggleBlock}
     />
   );
@@ -2126,7 +2158,7 @@ export default function ChatRoom() {
                   <span className="q-chat__live">
                     <i aria-hidden="true" />
                     {/* 「还没有人在」缺宾语 —— 在长亭里，「在」的宾语就是长亭 */}
-                    {online > 0 ? `${online} 人在线` : '还没人在'}
+                    {onlineCount > 0 ? `${onlineCount} 人在线` : '还没人在'}
                   </span>
                 </div>
                 <p className="q-chat__sub">推门即见的暖光客厅，分享此刻的灵感与茶香</p>

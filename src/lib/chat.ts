@@ -579,6 +579,8 @@ export interface ChatMember {
   site: string;
   /** 自己写的一句简介；空串 = 没写 */
   bio?: string;
+  /** 绑定的 Matrix 账号（没建号为空）；合并本站/大厅在线名单时用来去重 */
+  mxid?: string;
   admin: boolean;
   online: boolean;
   /** 最后一次在场的时间戳（毫秒）；只有「来过的人」这份名单带 */
@@ -615,6 +617,19 @@ export interface WhoRemote {
   /** 大厅此刻在线人数（presence === 'online'） */
   online: number;
   people: LobbyUser[];
+}
+
+/** 左栏「在线成员」的一行：本站在线 + 大厅在线合并后的统一形状 */
+export interface OnlinePerson {
+  key: string;
+  kind: 'local' | 'remote';
+  name: string;
+  avatar: string;
+  /** 站点显示名：本站是「清吾长亭」，外站是名册站名 / homeserver */
+  site: string;
+  admin: boolean;
+  /** 本站成员才有（大厅的人点不开本站人卡） */
+  member?: ChatMember;
 }
 
 export async function changeGuestSession(input?: { name: string; email: string }): Promise<string> {
