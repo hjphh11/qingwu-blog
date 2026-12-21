@@ -486,18 +486,60 @@
     color: var(--color-ink);
   }
 
+  /* 侧栏内部三段：频道固定、在线成员占中间并自己滚、互联站点钉在底下自己滚。
+     整块 .q-side__scroll 不再整体滚动（否则成员列表一长就把频道和互联站点一起卷走）。 */
   .q-side__scroll {
     flex: 1;
     min-height: 0;
-    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
     padding: 0.25rem 0.625rem 0.75rem;
-    overscroll-behavior: contain;
-    scrollbar-width: thin;
-    scrollbar-color: color-mix(in srgb, var(--color-brown) 16%, transparent) transparent;
   }
 
   .q-side__group + .q-side__group {
     margin-top: 1.1rem;
+  }
+
+  .q-side__group--channel {
+    flex: none;
+  }
+
+  .q-side__group--members {
+    flex: 1 1 auto;
+    min-height: 5.5rem;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .q-side__group--members > .q-side__grouphead {
+    flex: none;
+  }
+
+  .q-side__group--members .q-presence {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: 0.15rem;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--color-brown) 16%, transparent) transparent;
+  }
+
+  .q-side__group--peers {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .q-side__group--peers .q-peers {
+    max-height: min(34vh, 15rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: 0.15rem;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--color-brown) 16%, transparent) transparent;
   }
 
   .q-side__grouphead {

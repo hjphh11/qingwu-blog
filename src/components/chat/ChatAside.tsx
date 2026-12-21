@@ -271,7 +271,7 @@ export default function ChatAside({
 
       {/* ——— 频道（只有一个） ——— */}
       <div className="q-side__scroll">
-        <section className="q-side__group">
+        <section className="q-side__group q-side__group--channel">
           <div className="q-side__grouphead">
             <span>长亭频道</span>
             <span>1 个</span>
@@ -290,7 +290,7 @@ export default function ChatAside({
 
         {/* 在线成员：本站在线 + 大厅在线合并成同一份名单，一行一个头像 + 名字 + 站点 + 在线胶囊
             （样式照听雨那边的在线列表）。本站成员点得开个人主页，外站的只展示。 */}
-        <section className="q-side__group">
+        <section className="q-side__group q-side__group--members">
           <div className="q-side__grouphead">
             <span>在线成员</span>
             <span>
@@ -362,7 +362,7 @@ export default function ChatAside({
         </section>
 
         {/* 互联站点放最下面：这间屋子连到了哪些站（数据来自名册 + 远端消息）。 */}
-        <section className="q-side__group">
+        <section className="q-side__group q-side__group--peers">
           <div className="q-side__grouphead">
             <span>互联站点</span>
             <span>{peerList.length} 个</span>
