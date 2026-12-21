@@ -600,6 +600,23 @@ export interface ChatGuest {
   site: string;
 }
 
+/** 大厅（Matrix 房间）里此刻在线的人；和本站 ChatMember 不是一个体系（没有本地账号 id） */
+export interface LobbyUser {
+  mxid: string;
+  name: string;
+  avatar: string;
+  /** 站点显示名（名册站名；查不到是 homeserver） */
+  site: string;
+}
+
+export interface WhoRemote {
+  /** 大厅成员总数（joined_members，不是在线数） */
+  members: number;
+  /** 大厅此刻在线人数（presence === 'online'） */
+  online: number;
+  people: LobbyUser[];
+}
+
 export async function changeGuestSession(input?: { name: string; email: string }): Promise<string> {
   try {
     const res = await fetch(BASE + '/chat/guest', {
@@ -616,15 +633,15 @@ export async function changeGuestSession(input?: { name: string; email: string }
   }
 }
 
-/** 「空间成员」那张卡要的两份名单：在线的人 + 所有来过的人 */
+/** 侧栏 / 空间详情要的两份名单：本站在线的人 + 所有来过的人 + 大厅在线 */
 export interface WhoResult {
   guest?: ChatGuest | null;
   members: ChatMember[];
   people: ChatMember[];
   /** 我屏蔽了谁（单向：只有我看不见他们） */
   blocks: BlockedUser[];
-  /** 互联的另一头：大厅有多少成员（0 = 没接互联，前端不显示） */
-  remote?: { members: number };
+  /** 大厅（Matrix 房间）的人数与在线名单 */
+  remote: WhoRemote;
   /** 互联站点：大厅里实际说过话的站（本站排第一，`home: true`） */
   peers?: ChatPeer[];
 }
@@ -670,7 +687,12 @@ export interface BlockedUser {
  *    「我是谁」由前端从会话里拿（头像 + 昵称），不必服务端再算一遍。
  */
 export async function fetchWho(): Promise<WhoResult> {
-  const empty: WhoResult = { members: [], people: [], blocks: [] };
+  const empty: WhoResult = {
+    members: [],
+    people: [],
+    blocks: [],
+    remote: { members: 0, online: 0, people: [] },
+  };
   try {
     const res = await fetch(`${BASE}/chat/who`, {
       headers: { accept: 'application/json' },
@@ -684,9 +706,19 @@ export async function fetchWho(): Promise<WhoResult> {
       people?: ChatMember[];
       blocks?: BlockedUser[];
       peers?: ChatPeer[];
-      remote?: { members?: number };
+      remote?: { members?: number; online?: number; people?: unknown[] };
     };
     const members = Array.isArray(data.members) ? data.members : [];
+    const lobbyPeople: LobbyUser[] = (Array.isArray(data.remote?.people) ? data.remote.people : [])
+      .filter((x): x is Record<string, unknown> => Boolean(x) && typeof x === 'object')
+      .map((x) => ({
+        mxid: String(x.mxid ?? ''),
+        name: String(x.name ?? ''),
+        avatar: String(x.avatar ?? ''),
+        site: String(x.site ?? ''),
+      }))
+      .filter((x) => x.mxid);
+    const online = Number(data.remote?.online);
     return {
       guest: data.guest,
       members,
@@ -694,7 +726,12 @@ export async function fetchWho(): Promise<WhoResult> {
       people: Array.isArray(data.people) && data.people.length ? data.people : members,
       blocks: Array.isArray(data.blocks) ? data.blocks : [],
       peers: Array.isArray(data.peers) ? data.peers : [],
-      remote: { members: Number(data.remote?.members ?? 0) || 0 },
+      remote: {
+        members: Number(data.remote?.members ?? 0) || 0,
+        // 老版本 worker 不返回 online：退回列表长度，至少不把人数说成 0
+        online: Number.isFinite(online) ? online : lobbyPeople.length,
+        people: lobbyPeople,
+      },
     };
   } catch {
     return empty;

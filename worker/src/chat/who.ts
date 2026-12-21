@@ -20,6 +20,7 @@ import { listBlocks } from './block';
 import { hostOfSite, loadPeerNames } from './peerName';
 import { getRoster, hostOfUrl } from './roster';
 import { ensureHallMembership } from './sender';
+import { avatarUrlOf, ensureRemotePresenceSchema } from './sync';
 
 /** 在线判定窗口。与 messages.ts 的 ONLINE_WINDOW 保持一致 */
 const ONLINE_WINDOW = 5 * 60 * 1000;
@@ -221,6 +222,22 @@ export async function getWho(request: Request, env: Env): Promise<Response> {
       console.error('[chat] peers 失败:', e instanceof Error ? e.message : e);
     }
 
+    /**
+     * 大厅此刻在线的人（Matrix presence）。
+     *
+     * 和上面的 `members` 是两套口径：
+     *   · `members` = 本站 `chat_presence`（长亭页面里的本地账号）
+     *   · `lobby`   = 大厅房间成员的 `m.presence`（其它聊天室 + 本站已建号的 Matrix 账号）
+     * 前端把它们分开展示：左栏「此刻在长亭」放大厅，右栏「空间成员」放本站。
+     * 表没建 / 查询挂了就回空，不影响本地名单。
+     */
+    let lobby: LobbyUser[] = [];
+    try {
+      lobby = await listLobbyOnline(env, now);
+    } catch (e) {
+      console.error('[chat] lobby 失败:', e instanceof Error ? e.message : e);
+    }
+
     return json({
       ok: true,
       guest: me?.role === 'chat_guest' ? {
@@ -231,7 +248,11 @@ export async function getWho(request: Request, env: Env): Promise<Response> {
       people,
       blocks,
       peers,
-      remote: { members: sync?.remote_members ?? 0 },
+      remote: {
+        members: sync?.remote_members ?? 0,
+        online: lobby.length,
+        people: lobby,
+      },
     });
   } catch (err) {
     console.error('[chat] who 失败:', err instanceof Error ? err.message : err);
@@ -351,4 +372,63 @@ export async function listPeers(env: Env, now: number): Promise<PeerRow[]> {
     .sort((a, b) => b.n - a.n);
 
   return [{ host: self, name: '', n: 0, home: true }, ...rest];
+}
+
+/* ─────────────────────────── 大厅在线的人 ─────────────────────────── */
+
+export type LobbyUser = {
+  mxid: string;
+  name: string;
+  /** 头像仍走 worker 代理（对方可能是 mxc://，<img> 带不了 token） */
+  avatar: string;
+  /** 站点显示名：名册里对方自己填的站名，查不到退回 homeserver */
+  site: string;
+};
+
+/** `matrix.rainzt.cn` 和 `rainzt.cn` 归一成同一个 key（和 roster 的 host 对齐） */
+function bareHost(host: string): string {
+  return host.trim().toLowerCase().replace(/^www\./, '').replace(/^matrix\./, '');
+}
+
+/**
+ * 从 `chat_remote_presence` 取此刻在线（presence === 'online'）的人。
+ *
+ * 只列 `online`：`unavailable`（离开）和 `offline` 不算「此刻在长亭」。
+ * 名字优先用 presence 落库时缓存的 nick，其次之前发言时留下的 `chat_remote_profiles`，
+ * 都没有就用 mxid 的 localpart。
+ */
+async function listLobbyOnline(env: Env, now: number): Promise<LobbyUser[]> {
+  await ensureRemotePresenceSchema(env);
+  const rows = await env.DB.prepare(
+    `SELECT r.mxid AS mxid,
+            COALESCE(NULLIF(r.nick, ''), NULLIF(p.nick, '')) AS nick
+       FROM chat_remote_presence r
+       LEFT JOIN chat_remote_profiles p ON p.sender = r.mxid
+      WHERE r.presence = 'online'
+      ORDER BY r.active DESC, r.active_at DESC, r.mxid
+      LIMIT 200`,
+  ).all<{ mxid: string; nick: string | null }>();
+  const list = rows.results ?? [];
+  if (!list.length) return [];
+
+  // 站点名：名册（站名/域名/聊天室地址）与 homeserver 对一遍；查不到就用域名
+  const roster = await getRoster(env, now).catch(() => []);
+  const namesByHost = new Map<string, string>();
+  for (const m of roster) {
+    for (const raw of [m.host, hostOfUrl(m.homeserver), hostOfUrl(m.chatUrl)]) {
+      const k = raw ? bareHost(raw) : '';
+      if (k && !namesByHost.has(k)) namesByHost.set(k, m.name);
+    }
+  }
+  const selfHost = bareHost(hostOfSite(String(env.SITE_URL ?? '')) || 'qingwu.ink');
+
+  return list.map((r) => {
+    const mxid = String(r.mxid ?? '');
+    const server = mxid.includes(':') ? mxid.slice(mxid.indexOf(':') + 1) : '';
+    const hostKey = bareHost(server);
+    const site = namesByHost.get(hostKey) || (hostKey && hostKey === selfHost ? '清吾' : hostKey || '互联站点');
+    const nick = (r.nick ?? '').trim();
+    const name = nick || mxid.replace(/^@/, '').split(':')[0] || '茶客';
+    return { mxid, name, avatar: avatarUrlOf(mxid, 64), site };
+  });
 }

@@ -26,7 +26,7 @@ import { purgeOrphanMedia } from './chat/media';
 import { flushBridge } from './chat/bridge';
 import { purgeOldMessages } from './chat/retain';
 import { warmOnePeerName } from './chat/peerName';
-import { pullBridge, setBridgePresence, syncLocalPresence } from './chat/sync';
+import { pullBridge, setBridgePresence, syncLocalPresence, syncRemotePresence } from './chat/sync';
 import { runBacklinkCheck } from './admin/friends';
 import { deleteFriendComment, getFriendsBoard, postFriendLike, postFriendReply, postFriendsBoard } from './friends-board';
 import { deletePostComment, getPostComments, postPostComment, postPostLike, postPostReply } from './post-comments';
@@ -373,6 +373,15 @@ export default {
           console.log(
             `[cron] 互联入站：新增 ${s.added} 条，撤回 ${s.redacted} 条，表情 ${s.reacted} 个，跳过 ${s.skipped}`,
           );
+        /**
+         * 大厅成员的在线状态全量快照（10 分钟一次，内部有 TTL）：
+         * 增量 presence 靠上面的 `/sync` 顺手拿，这个负责补齐漏掉的状态。
+         * 必须放在 `setBridgePresence` 之前 —— 快照的 `/sync` 可能把同步账号
+         * 临时标成 online，下一行马上再 PUT 回 offline。
+         */
+        await syncRemotePresence(env).catch((err) =>
+          console.error('[cron] 大厅在线快照失败:', err instanceof Error ? err.message : err),
+        );
         /**
          * 同步账号（@qingwu-bot）始终保持离线：它只负责在后台拉消息，
          * 不该以「清吾长亭」的名义出现在大厅成员列表里亮着。

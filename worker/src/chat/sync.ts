@@ -105,13 +105,178 @@ type SyncEvent = {
   content?: Record<string, unknown>;
 };
 
-/** /sync 的过滤：只要目标房间，不要全部房间的状态 */
+/**
+ * /sync 的过滤：只要目标房间，但**要 presence**。
+ *
+ * 2026-12-21 起把 `presence: { not_types: ['*'] }` 换成 `types: ['m.presence']`：
+ * 大厅里其它站的在线状态只从这条流里来，过滤掉就再也拿不到
+ * （`/_matrix/client/v3/presence/...` 只能一个个查，一百多人每分钟查不动）。
+ */
 function filterOf(room: string): string {
   return JSON.stringify({
     room: { rooms: [room], timeline: { limit: 50 }, ephemeral: { limit: 50 } },
-    presence: { not_types: ['*'] },
+    presence: { types: ['m.presence'], limit: 200 },
     account_data: { not_types: ['*'] },
   });
+}
+
+/** 全量 presence 快照的过滤：不要房间消息/状态，只取当前在线状态 */
+function presenceSnapshotFilterOf(room: string): string {
+  return JSON.stringify({
+    room: {
+      rooms: [room],
+      timeline: { not_types: ['*'] },
+      state: { not_types: ['*'] },
+      ephemeral: { not_types: ['*'] },
+      account_data: { not_types: ['*'] },
+    },
+    presence: { types: ['m.presence'], limit: 200 },
+    account_data: { not_types: ['*'] },
+  });
+}
+
+type PresenceState = 'online' | 'unavailable' | 'offline';
+
+type PresenceEvent = {
+  type?: string;
+  sender?: string;
+  content?: {
+    presence?: string;
+    currently_active?: boolean;
+    last_active_ago?: number;
+    displayname?: string;
+  };
+};
+
+type PresenceWrite = {
+  mxid: string;
+  presence: PresenceState;
+  active: number;
+  activeAt: number;
+  nick: string;
+};
+
+/**
+ * 把 `/sync` 的 presence 事件整理成要落库的行（纯函数，好单测）。
+ *
+ * - 同一批里同一个人出现多次只留最后一条（事件顺序按流来的，后者更新）；
+ * - 只收大厅成员（`joined` 有值时过滤掉其它房间的人 —— `/sync` 的 presence
+ *   是「所有共同房间」的用户合集，管理员房间的人不该跑到长亭的在线名单里）；
+ * - 同步账号 `@qingwu-bot` 跳过：它只负责后台拉消息，不该在名单里闪。
+ */
+export function normalizePresenceEvents(
+  events: PresenceEvent[],
+  now: number,
+  joined?: Map<string, { name: string }>,
+): PresenceWrite[] {
+  const byMxid = new Map<string, PresenceWrite>();
+  for (const ev of events) {
+    if (ev.type && ev.type !== 'm.presence') continue;
+    const mxid = typeof ev.sender === 'string' ? ev.sender.trim() : '';
+    if (!mxid.startsWith('@')) continue;
+    if (mxid.slice(1).split(':')[0] === 'qingwu-bot') continue;
+    if (joined && joined.size > 0 && !joined.has(mxid)) continue;
+
+    const c = ev.content ?? {};
+    const rawState = c.presence;
+    const presence: PresenceState =
+      rawState === 'online' || rawState === 'unavailable' || rawState === 'offline'
+        ? rawState
+        : 'offline';
+    const active = c.currently_active === true ? 1 : 0;
+    let activeAt = 0;
+    if (active) activeAt = now;
+    else if (typeof c.last_active_ago === 'number' && Number.isFinite(c.last_active_ago)) {
+      activeAt = now - Math.max(0, c.last_active_ago);
+    }
+    const joinedName = joined?.get(mxid)?.name ?? '';
+    const nick =
+      (typeof c.displayname === 'string' && c.displayname.trim()) || joinedName || '';
+    byMxid.set(mxid, { mxid, presence, active, activeAt, nick });
+  }
+  return [...byMxid.values()];
+}
+
+/**
+ * 懒建表：线上发布脚本不跑迁移（要手工 apply），这里在第一次用到时补建一次。
+ * 与 `migrations/0048_chat_remote_presence.sql` 同一份 schema（IF NOT EXISTS，幂等）；
+ * 失败会清掉缓存的 Promise，下一轮再试。
+ */
+let presenceSchema: Promise<void> | null = null;
+export function ensureRemotePresenceSchema(env: Env): Promise<void> {
+  if (!presenceSchema) {
+    presenceSchema = (async () => {
+      await env.DB.prepare(
+        `CREATE TABLE IF NOT EXISTS chat_remote_presence (
+           mxid       TEXT PRIMARY KEY,
+           presence   TEXT NOT NULL DEFAULT 'offline',
+           active     INTEGER NOT NULL DEFAULT 0,
+           active_at  INTEGER NOT NULL DEFAULT 0,
+           nick       TEXT,
+           updated_at INTEGER NOT NULL
+         )`,
+      ).run();
+      await env.DB.prepare(
+        `CREATE INDEX IF NOT EXISTS idx_chat_remote_presence_state
+           ON chat_remote_presence(presence, active DESC, active_at DESC)`,
+      ).run();
+      await env.DB.prepare(
+        `CREATE TABLE IF NOT EXISTS chat_remote_presence_meta (
+           id        INTEGER PRIMARY KEY CHECK (id = 1),
+           synced_at INTEGER NOT NULL DEFAULT 0
+         )`,
+      ).run();
+    })().catch((err) => {
+      presenceSchema = null;
+      throw err;
+    });
+  }
+  return presenceSchema;
+}
+
+/** 批量写 presence（D1 batch）；表还没建时由调用方兜住 */
+async function writePresenceRows(env: Env, rows: PresenceWrite[], now: number): Promise<number> {
+  if (!rows.length) return 0;
+  const stmts = rows.slice(0, 400).map((r) =>
+    env.DB.prepare(
+      `INSERT INTO chat_remote_presence (mxid, presence, active, active_at, nick, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(mxid) DO UPDATE SET
+         presence = excluded.presence,
+         active = excluded.active,
+         active_at = excluded.active_at,
+         nick = COALESCE(NULLIF(excluded.nick, ''), chat_remote_presence.nick),
+         updated_at = excluded.updated_at`,
+    ).bind(r.mxid, r.presence, r.active, r.activeAt, r.nick || null, now),
+  );
+  await env.DB.batch(stmts);
+  return stmts.length;
+}
+
+/** 增量同步里顺手写 presence：0048 迁移没跑时只告警，不影响消息入站 */
+let presenceWarnAt = 0;
+async function applyPresenceEvents(
+  env: Env,
+  events: PresenceEvent[],
+  now: number,
+  joined?: Map<string, { name: string }>,
+): Promise<number> {
+  const rows = normalizePresenceEvents(events, now, joined);
+  if (!rows.length) return 0;
+  try {
+    await ensureRemotePresenceSchema(env);
+    return await writePresenceRows(env, rows, now);
+  } catch (err) {
+    // poll 2.5 秒一次，迁移没跑时别把日志刷爆（10 分钟最多一条）
+    if (now - presenceWarnAt > 10 * 60 * 1000) {
+      presenceWarnAt = now;
+      console.warn(
+        '[bridge] 写入大厅在线状态失败（0048 迁移跑了吗？）:',
+        err instanceof Error ? err.message : err,
+      );
+    }
+    return 0;
+  }
 }
 
 /** `[ID:qingwu-u12];[URL:https://…]` 这种协议头，返回两段 */
@@ -644,7 +809,8 @@ export async function pullBridge(
     const since = row?.room_id === cfg.room ? row?.since : null;
 
     // 大厅人数：轻量接口，每分钟一次可接受（只有 user_id 列表）
-    const members = await countMembers(cfg).catch(() => null);
+    const membersInfo = await countMembers(cfg).catch(() => null);
+    const members = membersInfo?.count ?? null;
 
     // 注意：`set_presence` 参数对这台 Synapse **无效**（见文件末尾 setBridgePresence 的注释），
     // 在线状态统一由 cron 在拉完之后单独 PUT，别在这里白试。
@@ -678,6 +844,7 @@ export async function pullBridge(
           }
         >;
       };
+      presence?: { events?: PresenceEvent[] };
     };
 
     const nextBatch = data.next_batch;
@@ -686,6 +853,9 @@ export async function pullBridge(
 
     // 已读回执：先处理，跟新增无关（只改 remote_reads）
     await applyReceipts(env, joined?.ephemeral?.events ?? []);
+
+    // 大厅在线状态：放在「首轮只记游标」之前，否则第一次接上时拿不到 presence
+    await applyPresenceEvents(env, data.presence?.events ?? [], now, membersInfo?.joined);
 
     // 第一轮：只记游标，不回灌历史
     if (!since) {
@@ -846,16 +1016,128 @@ export async function pullBridge(
   }
 }
 
-/** 房间成员数（大厅有多少人） */
-async function countMembers(cfg: BridgeCfg): Promise<number | null> {
+type HallJoined = Map<string, { name: string; avatar: string }>;
+
+/**
+ * 房间成员数（大厅有多少人）+ 成员资料表。
+ *
+ * presence 事件里未必带 displayname（各家 homeserver 不一样），
+ * `joined_members` 一次就把 137 个人的 display_name / avatar_url 都给了，
+ * 顺手拿来给在线名单补名字（不额外多打接口）。
+ */
+async function countMembers(
+  cfg: BridgeCfg,
+): Promise<{ count: number; joined: HallJoined } | null> {
   const res = await fetch(`${cfg.hs}/_matrix/client/v3/rooms/${pathSeg(cfg.room)}/joined_members`, {
     headers: { authorization: `Bearer ${cfg.token}` },
     signal: AbortSignal.timeout(6000),
   });
   if (!res.ok) return null;
-  const d = (await res.json().catch(() => ({}))) as { joined?: Record<string, unknown> };
-  const n = d.joined ? Object.keys(d.joined).length : 0;
-  return n > 0 ? n : null;
+  const d = (await res.json().catch(() => ({}))) as {
+    joined?: Record<string, { display_name?: unknown; avatar_url?: unknown }>;
+  };
+  const joined: HallJoined = new Map();
+  for (const [mxid, info] of Object.entries(d.joined ?? {})) {
+    joined.set(mxid, {
+      name: typeof info?.display_name === 'string' ? info.display_name.trim() : '',
+      avatar: typeof info?.avatar_url === 'string' ? info.avatar_url.trim() : '',
+    });
+  }
+  const n = joined.size;
+  return n > 0 ? { count: n, joined } : null;
+}
+
+/** 全量 presence 快照多久补一次：增量流偶尔会漏（worker 重启/事件压缩），定期对齐一次 */
+const PRESENCE_SNAPSHOT_TTL = 10 * 60 * 1000;
+
+/**
+ * 全量拉一次大厅成员的 presence（cron 每 10 分钟做一次）。
+ *
+ * 为什么要单独做：`/sync` 的增量只推「变化了的人」，worker 重启、库被清、
+ * 或者某家 homeserver 很久没发更新时，表里会缺一批人的当前状态。
+ * 无 `since` 的 `/sync` 会按当前状态回全部共同房间成员的 `m.presence`，
+ * 对 137 人的房间只是几十 KB；`timeline/state` 都不要，避免把房间历史也拖回来。
+ *
+ * 用的是同步账号的 token，所以 `/sync` 可能把它临时标成 online ——
+ * cron 里调用方紧接着会 `setBridgePresence('offline')`，顺序别调换。
+ */
+export async function syncRemotePresence(env: Env, now = Date.now()): Promise<number> {
+  const cfg = bridgeOf(env);
+  if (!cfg) return 0;
+
+  try {
+    await ensureRemotePresenceSchema(env);
+    const meta = await env.DB.prepare(
+      `SELECT synced_at FROM chat_remote_presence_meta WHERE id = 1`,
+    ).first<{ synced_at: number }>();
+    if (meta && now - Number(meta.synced_at ?? 0) < PRESENCE_SNAPSHOT_TTL) return 0;
+  } catch (err) {
+    console.warn('[bridge] 大厅在线状态表不可用:', err instanceof Error ? err.message : err);
+    return 0;
+  }
+
+  const qs = new URLSearchParams({
+    timeout: '0',
+    set_presence: 'offline',
+    filter: presenceSnapshotFilterOf(cfg.room),
+  });
+  const res = await fetch(`${cfg.hs}/_matrix/client/v3/sync?${qs.toString()}`, {
+    headers: { authorization: `Bearer ${syncTokenOf(env, cfg)}` },
+    signal: AbortSignal.timeout(10_000),
+  }).catch((err) => {
+    console.warn('[bridge] 大厅在线快照失败:', err instanceof Error ? err.message : err);
+    return null;
+  });
+  if (!res) return 0;
+  if (!res.ok) {
+    console.warn(`[bridge] 大厅在线快照 /sync ${res.status}`);
+    return 0;
+  }
+
+  const data = (await res.json().catch(() => ({}))) as {
+    presence?: { events?: PresenceEvent[] };
+  };
+  const info = await countMembers(cfg).catch(() => null);
+  const rows = normalizePresenceEvents(data.presence?.events ?? [], now, info?.joined);
+
+  try {
+    const n = await writePresenceRows(env, rows, now);
+    if (rows.length > 0) {
+      // 全量快照没提到的人按「不在线」处理：增量漏掉的离线事件靠这一步兜回来
+      // （本轮写到的人 updated_at = now，不会被这条扫到）
+      await env.DB.prepare(
+        `UPDATE chat_remote_presence
+            SET presence = 'offline', active = 0, updated_at = ?
+          WHERE updated_at <> ? AND presence <> 'offline'`,
+      )
+        .bind(now, now)
+        .run();
+    }
+    // 已经不在大厅的人（退群/被踢）从在线表里清掉，否则会永远挂在那
+    if (info?.joined) {
+      const old = await env.DB.prepare(`SELECT mxid FROM chat_remote_presence`).all<{ mxid: string }>();
+      const gone = (old.results ?? [])
+        .map((r) => r.mxid)
+        .filter((m) => !info.joined!.has(m));
+      if (gone.length) {
+        await env.DB.batch(
+          gone
+            .slice(0, 200)
+            .map((m) => env.DB.prepare(`DELETE FROM chat_remote_presence WHERE mxid = ?`).bind(m)),
+        );
+      }
+    }
+    await env.DB.prepare(
+      `INSERT INTO chat_remote_presence_meta (id, synced_at) VALUES (1, ?)
+       ON CONFLICT(id) DO UPDATE SET synced_at = excluded.synced_at`,
+    )
+      .bind(now)
+      .run();
+    return n;
+  } catch (err) {
+    console.warn('[bridge] 大厅在线快照写入失败:', err instanceof Error ? err.message : err);
+    return 0;
+  }
 }
 
 /**

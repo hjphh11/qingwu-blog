@@ -629,6 +629,11 @@
     object-fit: cover;
   }
 
+  /* 大厅里其它站的人：只展示、点不开本站人卡 */
+  .q-side__folkav--remote {
+    cursor: default;
+  }
+
   /* 在线头像现在点得进去（个人主页）。button 的默认内边距/边框要清掉，
      否则 1.9rem 的圆会被撑大两圈、和「+3」那个圆对不齐 */
   button.q-side__folkav {

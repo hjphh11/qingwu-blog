@@ -5,7 +5,7 @@ import { Bell, BellRing, Search, X } from '../../lib/icons';
 import { avatarFromHash } from '../../lib/avatar';
 import { useDialogFocus } from '../../lib/useDialogFocus';
 import type { SessionAccount } from '../../lib/auth';
-import type { ChatGuest, ChatMember, ChatPeer } from '../../lib/chat';
+import type { ChatGuest, ChatMember, ChatPeer, LobbyUser } from '../../lib/chat';
 import { SITE } from '../../config';
 import linksData from '../../data/links.json';
 
@@ -72,7 +72,9 @@ function peerIcon(p: ChatPeer): string {
 
 export default function ChatAside({
   account,
-  members,
+  lobby,
+  lobbyOnline,
+  lobbyTotal,
   peers,
   people,
   identityPending,
@@ -90,8 +92,12 @@ export default function ChatAside({
   onPick,
 }: {
   account: SessionAccount | ChatGuest | null;
-  /** 在线的人：左栏只露头像，名字和来源在右侧「空间详情」里 */
-  members: ChatMember[];
+  /** 大厅（Matrix 房间）此刻在线的人：左栏「此刻在长亭」摆他们的头像 */
+  lobby: LobbyUser[];
+  /** 大厅在线人数；-1 = 还在数 */
+  lobbyOnline: number;
+  /** 大厅成员总数（joined_members），只用作 title 提示 */
+  lobbyTotal: number;
   /** 互联站点（由 /chat/who 从远端消息反推，本站排第一） */
   peers: ChatPeer[];
   /** 所有来过的人（带发言数、首末发言时间）；「我」的人卡从这里取一行 */
@@ -330,42 +336,52 @@ export default function ChatAside({
         </section>
 
         {/* 只开了一间屋子，频道列表很短 —— 这里补一条「此刻在长亭」，
-            让左栏不至于空掉一半，也把「有人在场」这件事摆在第一屏。
-            只露头像，名字和来源留给右侧「空间详情」。 */}
+            摆的是**大厅里此刻在线的人**（Matrix presence，其它聊天室的也在这份里）。
+            本站成员放在右侧「空间成员」，两边口径不混。
+            外站的人没有本站账号，点不开个人主页，所以只展示、不做按钮。 */}
         <section className="q-side__group">
           <div className="q-side__grouphead">
-            <span>此刻在长亭</span>
-            <span>{online < 0 ? '…' : online > 0 ? `${online} 人` : '空着'}</span>
+            <span title={lobbyTotal > 0 ? `大厅共 ${lobbyTotal} 人` : undefined}>此刻在长亭</span>
+            <span title={lobbyTotal > 0 ? `大厅共 ${lobbyTotal} 人` : undefined}>
+              {lobbyOnline < 0 ? '…' : lobbyOnline > 0 ? `${lobbyOnline} 人` : '空着'}
+            </span>
           </div>
           <div className="q-side__folk">
-            {members.slice(0, 9).map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                className="q-side__folkav"
-                title={`看 ${m.name} 的个人主页`}
-                aria-label={`看 ${m.name} 的个人主页`}
-                onClick={() => onPick(m)}
-              >
-                {m.name.slice(0, 1)}
-                {m.avatar && (
-                  <img
-                    src={m.avatar}
-                    alt=""
-                    loading="lazy"
-                    decoding="async"
-                    onError={(e) => {
-                      e.currentTarget.style.display = 'none';
-                    }}
-                  />
+            {lobbyOnline < 0 ? (
+              <p className="q-side__folkempty">正在看看大厅里谁在…</p>
+            ) : lobbyOnline === 0 ? (
+              <p className="q-side__folkempty">大厅里暂时没人。说句话，就有人循声过来。</p>
+            ) : (
+              <>
+                {lobby.slice(0, 9).map((u) => {
+                  const label = u.site ? `${u.name} · ${u.site}` : u.name;
+                  return (
+                    <span
+                      key={u.mxid}
+                      className="q-side__folkav q-side__folkav--remote"
+                      title={label}
+                      aria-label={`${label}（大厅在线）`}
+                    >
+                      {u.name.slice(0, 1)}
+                      {u.avatar && (
+                        <img
+                          src={u.avatar}
+                          alt=""
+                          loading="lazy"
+                          decoding="async"
+                          referrerPolicy="no-referrer"
+                          onError={(e) => {
+                            e.currentTarget.style.display = 'none';
+                          }}
+                        />
+                      )}
+                    </span>
+                  );
+                })}
+                {lobbyOnline > 9 && (
+                  <span className="q-side__folkmore">+{lobbyOnline - 9}</span>
                 )}
-              </button>
-            ))}
-            {members.length > 9 && <span className="q-side__folkmore">+{members.length - 9}</span>}
-            {members.length === 0 && (
-              <p className="q-side__folkempty">
-                {online < 0 ? '正在看看谁在…' : '只有你在。说句话，就有人循声过来。'}
-              </p>
+              </>
             )}
           </div>
         </section>

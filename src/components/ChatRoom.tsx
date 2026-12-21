@@ -55,6 +55,7 @@ import {
   type ChatPeer,
   type PinInfo,
   type SearchHit,
+  type WhoRemote,
   setPushSubscription,
 } from '../lib/chat';
 
@@ -347,8 +348,8 @@ export default function ChatRoom() {
   const [people, setPeople] = useState<ChatMember[]>([]);
   /** 我屏蔽了谁（单向、只有我看不见）。服务端在 who 与屏蔽接口里一起回 */
   const [blocks, setBlocks] = useState<BlockedUser[]>([]);
-  /** 互联大厅的成员数（0 = 没接互联）。与「此刻在长亭 N 人」口径不同，文案分开写 */
-  const [remoteMembers, setRemoteMembers] = useState(0);
+  /** 大厅（Matrix 房间）的成员数与此刻在线名单；左栏「此刻在长亭」用它 */
+  const [lobby, setLobby] = useState<WhoRemote>({ members: 0, online: 0, people: [] });
   /** 互联站点（服务端从远端消息反推）：侧栏「互联站点」那张卡用它 */
   const [peers, setPeers] = useState<ChatPeer[]>([]);
   /** 正在看谁的个人主页（null = 没开）。左栏头像 / 左栏「我」/ 右栏成员行共用 */
@@ -789,7 +790,7 @@ export default function ChatRoom() {
     setMembers(w.members);
     setPeople(w.people);
     setBlocks(w.blocks);
-    setRemoteMembers(w.remote?.members ?? 0);
+    setLobby(w.remote);
     setPeers(w.peers ?? []);
   }, []);
 
@@ -852,7 +853,7 @@ export default function ChatRoom() {
         setMembers(list.members);
         setPeople(list.people);
         setBlocks(list.blocks);
-        setRemoteMembers(list.remote?.members ?? 0);
+        setLobby(list.remote);
         setPeers(list.peers ?? []);
         setPinState(page.pin);
         lastIdRef.current = page.messages.reduce((max, m) => Math.max(max, m.id), 0);
@@ -1896,7 +1897,9 @@ export default function ChatRoom() {
   const side = (
     <ChatAside
       account={account}
-      members={members}
+      lobby={lobby.people}
+      lobbyOnline={loading ? -1 : lobby.online}
+      lobbyTotal={lobby.members}
       peers={peers}
       people={people}
       identityPending={!identityReady}
@@ -1933,7 +1936,6 @@ export default function ChatRoom() {
       onClose={closeInfo}
       onPick={openPeek}
       onUnblock={toggleBlock}
-      remoteMembers={remoteMembers}
     />
   );
 
