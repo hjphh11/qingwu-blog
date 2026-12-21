@@ -703,12 +703,27 @@
     flex: none;
     padding: 0.1rem 0.5rem;
     border-radius: var(--radius-pill);
-    background: color-mix(in srgb, #4c8f5f 16%, transparent);
+    background: color-mix(in srgb, var(--color-ink) 9%, transparent);
     font-size: 0.65625rem;
     font-weight: 600;
     line-height: 1.4;
-    color: #2f6b40;
+    color: var(--color-muted);
     white-space: nowrap;
+  }
+
+  .q-presence__pill.is-online {
+    background: color-mix(in srgb, #4c8f5f 16%, transparent);
+    color: #2f6b40;
+  }
+
+  .q-presence__pill.is-away {
+    background: color-mix(in srgb, #d89b2c 20%, transparent);
+    color: #8a5a12;
+  }
+
+  .q-presence__pill.is-offline {
+    background: color-mix(in srgb, var(--color-ink) 9%, transparent);
+    color: var(--color-muted);
   }
 
   .q-presence-empty {

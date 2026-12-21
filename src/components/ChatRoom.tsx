@@ -55,7 +55,8 @@ import {
   type ChatPeer,
   type PinInfo,
   type SearchHit,
-  type OnlinePerson,
+  type MemberPresence,
+  type PresenceStatus,
   type WhoRemote,
   setPushSubscription,
 } from '../lib/chat';
@@ -350,34 +351,46 @@ export default function ChatRoom() {
   /** 我屏蔽了谁（单向、只有我看不见）。服务端在 who 与屏蔽接口里一起回 */
   const [blocks, setBlocks] = useState<BlockedUser[]>([]);
   /** 大厅（Matrix 房间）的成员数与此刻在线名单；左栏「此刻在长亭」用它 */
-  const [lobby, setLobby] = useState<WhoRemote>({ members: 0, online: 0, people: [] });
+  const [lobby, setLobby] = useState<WhoRemote>({ members: 0, online: 0, people: [], all: [] });
   /** 互联站点（服务端从远端消息反推）：侧栏「互联站点」那张卡用它 */
   const [peers, setPeers] = useState<ChatPeer[]>([]);
 
   /**
-   * 左栏「在线成员」：本站 presence + 大厅 presence 合并去重后的统一名单。
+   * 左栏成员列表：本站成员（全部，带在线/离线）+ 大厅成员（全部，在线/离开/离线）合并去重。
    *
-   * 本地账号绑定过 Matrix（mxid）时，大厅在线名单里会出现同一个人的 Matrix 账号 ——
-   * 按 mxid 去掉大厅那条，保留带站长标 / 能点开个人主页的本站那条。
+   * 本地账号绑定过 Matrix（mxid）时，大厅名录里有同一个人的 Matrix 记录 ——
+   * 按 mxid 去重，保留带站长标 / 能点开个人主页的本站那条。
+   * 排序：在线 → 离开 → 离线；同状态里站长在前、本站成员在前、再按名字。
    */
-  const onlinePeople = useMemo<OnlinePerson[]>(() => {
-    const localMxid = new Set<string>();
-    const local: OnlinePerson[] = [];
+  const onlinePeople = useMemo<MemberPresence[]>(() => {
+    const hallByMxid = new Map(lobby.all.map((u) => [u.mxid, u]));
+    const used = new Set<string>();
+    const localPool = [...people];
     for (const m of members) {
-      if (!m.online) continue;
-      if (m.mxid) localMxid.add(m.mxid);
-      local.push({
+      if (!localPool.some((p) => p.id === m.id)) localPool.push(m);
+    }
+    const local: MemberPresence[] = localPool.map((m) => {
+      const hall = m.mxid ? hallByMxid.get(m.mxid) : undefined;
+      if (m.mxid) used.add(m.mxid);
+      const status: PresenceStatus =
+        hall?.presence === 'online' || m.online
+          ? 'online'
+          : hall?.presence === 'away'
+            ? 'away'
+            : 'offline';
+      return {
         key: `local:${m.id}`,
         kind: 'local',
         name: m.name,
         avatar: m.avatar,
         site: hostOf(m.site) || '清吾长亭',
         admin: m.admin,
+        status,
         member: m,
-      });
-    }
-    const remote: OnlinePerson[] = lobby.people
-      .filter((u) => !localMxid.has(u.mxid))
+      };
+    });
+    const remote: MemberPresence[] = lobby.all
+      .filter((u) => !used.has(u.mxid))
       .map((u) => ({
         key: `remote:${u.mxid}`,
         kind: 'remote',
@@ -385,12 +398,24 @@ export default function ChatRoom() {
         avatar: u.avatar,
         site: u.site || '互联站点',
         admin: false,
+        status: u.presence,
       }));
-    return [...local, ...remote];
-  }, [members, lobby.people]);
+    const rank: Record<PresenceStatus, number> = { online: 0, away: 1, offline: 2 };
+    return [...local, ...remote].sort(
+      (a, b) =>
+        rank[a.status] - rank[b.status] ||
+        Number(b.admin) - Number(a.admin) ||
+        (a.kind === b.kind ? 0 : a.kind === 'local' ? -1 : 1) ||
+        a.name.localeCompare(b.name, 'zh-Hans-CN'),
+    );
+  }, [people, members, lobby.all]);
 
-  /** 合并后的在线人数；who 还没回来时先沿用 poll 给的本站人数 */
-  const onlineCount = loading ? -1 : onlinePeople.length || online;
+  /** 在线人数（只数 status === 'online'；who 还没回来时先沿用 poll 给的本站人数） */
+  const onlineCount = loading
+    ? -1
+    : onlinePeople.length
+      ? onlinePeople.filter((p) => p.status === 'online').length
+      : online;
   /** 正在看谁的个人主页（null = 没开）。左栏头像 / 左栏「我」/ 右栏成员行共用 */
   const [peek, setPeek] = useState<ChatMember | null>(null);
 

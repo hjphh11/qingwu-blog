@@ -237,10 +237,11 @@ export async function getWho(request: Request, env: Env): Promise<Response> {
      */
     let lobby: LobbyUser[] = [];
     try {
-      lobby = await listLobbyOnline(env, now);
+      lobby = await listLobbyAll(env, now);
     } catch (e) {
       console.error('[chat] lobby 失败:', e instanceof Error ? e.message : e);
     }
+    const lobbyOnline = lobby.filter((u) => u.presence === 'online');
 
     return json({
       ok: true,
@@ -254,8 +255,10 @@ export async function getWho(request: Request, env: Env): Promise<Response> {
       peers,
       remote: {
         members: sync?.remote_members ?? 0,
-        online: lobby.length,
-        people: lobby,
+        online: lobbyOnline.length,
+        // people 保持「仅在线」给老前端；all 是全量成员（带 presence 状态）
+        people: lobbyOnline,
+        all: lobby,
       },
     });
   } catch (err) {
@@ -387,6 +390,8 @@ export type LobbyUser = {
   avatar: string;
   /** 站点显示名：名册里对方自己填的站名，查不到退回 homeserver */
   site: string;
+  /** 在线状态：online=在线 / away=离开（Matrix unavailable） / offline=离线 */
+  presence: 'online' | 'away' | 'offline';
 };
 
 /** `matrix.rainzt.cn` 和 `rainzt.cn` 归一成同一个 key（和 roster 的 host 对齐） */
@@ -395,23 +400,26 @@ function bareHost(host: string): string {
 }
 
 /**
- * 从 `chat_remote_presence` 取此刻在线（presence === 'online'）的人。
+ * 从 `chat_remote_presence` 取大厅的**全部成员**（在线 / 离开 / 离线）。
  *
- * 只列 `online`：`unavailable`（离开）和 `offline` 不算「此刻在长亭」。
- * 名字优先用 presence 落库时缓存的 nick，其次之前发言时留下的 `chat_remote_profiles`，
- * 都没有就用 mxid 的 localpart。
+ * 表里的行由 `syncRoster()` 按 `joined_members` 补齐，所以一直离线从没发过
+ * presence 的人也在；状态顺序：online → unavailable(离开) → offline。
+ * 名字优先用落库时缓存的 nick，其次发言留下的 `chat_remote_profiles`，最后 mxid localpart。
  */
-async function listLobbyOnline(env: Env, now: number): Promise<LobbyUser[]> {
+async function listLobbyAll(env: Env, now: number): Promise<LobbyUser[]> {
   await ensureRemotePresenceSchema(env);
   const rows = await env.DB.prepare(
     `SELECT r.mxid AS mxid,
+            r.presence AS state,
             COALESCE(NULLIF(r.nick, ''), NULLIF(p.nick, '')) AS nick
        FROM chat_remote_presence r
        LEFT JOIN chat_remote_profiles p ON p.sender = r.mxid
-      WHERE r.presence = 'online'
-      ORDER BY r.active DESC, r.active_at DESC, r.mxid
-      LIMIT 200`,
-  ).all<{ mxid: string; nick: string | null }>();
+      ORDER BY CASE r.presence WHEN 'online' THEN 0 WHEN 'unavailable' THEN 1 ELSE 2 END,
+               r.active DESC,
+               r.active_at DESC,
+               COALESCE(NULLIF(r.nick, ''), NULLIF(p.nick, ''), r.mxid) COLLATE NOCASE ASC
+      LIMIT 400`,
+  ).all<{ mxid: string; state: string | null; nick: string | null }>();
   const list = rows.results ?? [];
   if (!list.length) return [];
 
@@ -433,6 +441,7 @@ async function listLobbyOnline(env: Env, now: number): Promise<LobbyUser[]> {
     const site = namesByHost.get(hostKey) || (hostKey && hostKey === selfHost ? '清吾' : hostKey || '互联站点');
     const nick = (r.nick ?? '').trim();
     const name = nick || mxid.replace(/^@/, '').split(':')[0] || '茶客';
-    return { mxid, name, avatar: avatarUrlOf(mxid, 64), site };
+    const presence = r.state === 'online' ? 'online' : r.state === 'unavailable' ? 'away' : 'offline';
+    return { mxid, name, avatar: avatarUrlOf(mxid, 64), site, presence } as LobbyUser;
   });
 }

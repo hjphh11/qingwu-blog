@@ -1051,12 +1051,57 @@ async function countMembers(
 const PRESENCE_SNAPSHOT_TTL = 10 * 60 * 1000;
 
 /**
- * 全量拉一次大厅成员的 presence（cron 每 10 分钟做一次）。
+ * 把 `joined_members` 的名录同步进 `chat_remote_presence`。
  *
- * 为什么要单独做：`/sync` 的增量只推「变化了的人」，worker 重启、库被清、
- * 或者某家 homeserver 很久没发更新时，表里会缺一批人的当前状态。
- * 无 `since` 的 `/sync` 会按当前状态回全部共同房间成员的 `m.presence`，
- * 对 137 人的房间只是几十 KB；`timeline/state` 都不要，避免把房间历史也拖回来。
+ * 在线状态表同时充当「大厅成员花名册」：只有 presence 事件到过的人有行，
+ * 没发过 presence 的人（一直离线 / 从没同步过）就没有行 —— 想在左栏列出
+ * **全部成员**（在线 / 离开 / 离线）就得先把人补齐成 offline 行。
+ * 只写新增和改了昵称的；不动 `presence/active/updated_at`，免得把快照的
+ * 「本轮没提到 = 不在线」清理逻辑搅乱。
+ */
+async function syncRoster(env: Env, joined: HallJoined, now: number): Promise<void> {
+  const cur = await env.DB.prepare(`SELECT mxid, nick FROM chat_remote_presence`).all<{
+    mxid: string;
+    nick: string | null;
+  }>();
+  const known = new Map((cur.results ?? []).map((r) => [r.mxid, (r.nick ?? '').trim()]));
+  const stmts: ReturnType<Env['DB']['prepare']>[] = [];
+
+  for (const [mxid, info] of joined) {
+    // 同步账号只在后台拉消息，不该出现在成员名单里
+    if (mxid.slice(1).split(':')[0] === 'qingwu-bot') continue;
+    const name = (info.name || '').trim();
+    if (known.has(mxid)) {
+      if (name && known.get(mxid) !== name) {
+        stmts.push(env.DB.prepare(`UPDATE chat_remote_presence SET nick = ? WHERE mxid = ?`).bind(name, mxid));
+      }
+    } else {
+      stmts.push(
+        env.DB.prepare(
+          `INSERT INTO chat_remote_presence (mxid, presence, active, active_at, nick, updated_at)
+           VALUES (?, 'offline', 0, 0, ?, ?)
+           ON CONFLICT(mxid) DO UPDATE SET
+             nick = COALESCE(NULLIF(excluded.nick, ''), chat_remote_presence.nick)`,
+        ).bind(mxid, name || null, now),
+      );
+    }
+  }
+
+  // 已经不在大厅的人（退群 / 被踢）从名录里删掉
+  for (const mxid of [...known.keys()].filter((m) => !joined.has(m)).slice(0, 200)) {
+    stmts.push(env.DB.prepare(`DELETE FROM chat_remote_presence WHERE mxid = ?`).bind(mxid));
+  }
+  if (stmts.length) await env.DB.batch(stmts);
+}
+
+/**
+ * 同步大厅成员名录 + 全量 presence 状态（cron 每分钟调用）。
+ *
+ * ① 每次先按 `joined_members` 补齐成员名录（在线/离开/离线的全量列表靠它）；
+ * ② 每 10 分钟做一次无 `since` 的 `/sync` 全量快照：`/sync` 的增量只推
+ *    「变化了的人」，worker 重启、库被清、或者某家 homeserver 很久没发更新时，
+ *    表里会缺一批人的当前状态。无 `since` 的 `/sync` 会按当前状态回全部共同
+ *    房间成员的 `m.presence`，对 137 人的房间只是几十 KB；timeline/state 都不要。
  *
  * 用的是同步账号的 token，所以 `/sync` 可能把它临时标成 online ——
  * cron 里调用方紧接着会 `setBridgePresence('offline')`，顺序别调换。
@@ -1067,14 +1112,32 @@ export async function syncRemotePresence(env: Env, now = Date.now()): Promise<nu
 
   try {
     await ensureRemotePresenceSchema(env);
-    const meta = await env.DB.prepare(
-      `SELECT synced_at FROM chat_remote_presence_meta WHERE id = 1`,
-    ).first<{ synced_at: number }>();
-    if (meta && now - Number(meta.synced_at ?? 0) < PRESENCE_SNAPSHOT_TTL) return 0;
   } catch (err) {
     console.warn('[bridge] 大厅在线状态表不可用:', err instanceof Error ? err.message : err);
     return 0;
   }
+
+  // ① 成员名录（每分钟；只写新增/改名/退群，不是每次都把 137 行重写一遍）
+  const info = await countMembers(cfg).catch(() => null);
+  if (info?.joined) {
+    try {
+      await syncRoster(env, info.joined, now);
+    } catch (err) {
+      console.warn('[bridge] 同步大厅成员名录失败:', err instanceof Error ? err.message : err);
+    }
+  }
+
+  // ② 全量在线状态快照（10 分钟一次）
+  let due = false;
+  try {
+    const meta = await env.DB.prepare(
+      `SELECT synced_at FROM chat_remote_presence_meta WHERE id = 1`,
+    ).first<{ synced_at: number }>();
+    due = !meta || now - Number(meta.synced_at ?? 0) >= PRESENCE_SNAPSHOT_TTL;
+  } catch {
+    return 0;
+  }
+  if (!due) return 0;
 
   const qs = new URLSearchParams({
     timeout: '0',
@@ -1097,8 +1160,9 @@ export async function syncRemotePresence(env: Env, now = Date.now()): Promise<nu
   const data = (await res.json().catch(() => ({}))) as {
     presence?: { events?: PresenceEvent[] };
   };
-  const info = await countMembers(cfg).catch(() => null);
-  const rows = normalizePresenceEvents(data.presence?.events ?? [], now, info?.joined);
+  // 名录刚在 ① 里拿过；这里再拿一次是在几分钟前，直接用 ① 的结果即可
+  const joined = info?.joined;
+  const rows = normalizePresenceEvents(data.presence?.events ?? [], now, joined);
 
   try {
     const n = await writePresenceRows(env, rows, now);
@@ -1112,20 +1176,6 @@ export async function syncRemotePresence(env: Env, now = Date.now()): Promise<nu
       )
         .bind(now, now)
         .run();
-    }
-    // 已经不在大厅的人（退群/被踢）从在线表里清掉，否则会永远挂在那
-    if (info?.joined) {
-      const old = await env.DB.prepare(`SELECT mxid FROM chat_remote_presence`).all<{ mxid: string }>();
-      const gone = (old.results ?? [])
-        .map((r) => r.mxid)
-        .filter((m) => !info.joined!.has(m));
-      if (gone.length) {
-        await env.DB.batch(
-          gone
-            .slice(0, 200)
-            .map((m) => env.DB.prepare(`DELETE FROM chat_remote_presence WHERE mxid = ?`).bind(m)),
-        );
-      }
     }
     await env.DB.prepare(
       `INSERT INTO chat_remote_presence_meta (id, synced_at) VALUES (1, ?)

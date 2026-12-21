@@ -5,7 +5,7 @@ import { Bell, BellRing, Search, X } from '../../lib/icons';
 import { avatarFromHash } from '../../lib/avatar';
 import { useDialogFocus } from '../../lib/useDialogFocus';
 import type { SessionAccount } from '../../lib/auth';
-import type { ChatGuest, ChatMember, ChatPeer, OnlinePerson } from '../../lib/chat';
+import type { ChatGuest, ChatMember, ChatPeer, MemberPresence } from '../../lib/chat';
 import { SITE } from '../../config';
 import linksData from '../../data/links.json';
 
@@ -70,6 +70,9 @@ function peerIcon(p: ChatPeer): string {
   return PEER_AVATARS.get(siteKey(p.host)) || `https://${p.host}/favicon.ico`;
 }
 
+/** 状态胶囊文案（和听雨那边的在线列表一致） */
+const STATUS_LABEL = { online: '在线', away: '离开', offline: '离线' } as const;
+
 export default function ChatAside({
   account,
   onlinePeople,
@@ -90,8 +93,8 @@ export default function ChatAside({
   onPick,
 }: {
   account: SessionAccount | ChatGuest | null;
-  /** 在线成员：本站在线 + 大厅在线合并去重后的名单 */
-  onlinePeople: OnlinePerson[];
+  /** 成员列表：本站 + 大厅合并去重后的全部成员（在线/离开/离线） */
+  onlinePeople: MemberPresence[];
   /** 互联站点（由 /chat/who 从远端消息反推，本站排第一） */
   peers: ChatPeer[];
   /** 所有来过的人（带发言数、首末发言时间）；「我」的人卡从这里取一行 */
@@ -290,7 +293,15 @@ export default function ChatAside({
         <section className="q-side__group">
           <div className="q-side__grouphead">
             <span>在线成员</span>
-            <span>{online < 0 ? '…' : online > 0 ? `${online} 人` : '空着'}</span>
+            <span>
+              {online < 0
+                ? '…'
+                : onlinePeople.length === 0
+                  ? online > 0
+                    ? `${online} 人在线`
+                    : '空着'
+                  : `${online} 人在线 · 共 ${onlinePeople.length} 人`}
+            </span>
           </div>
           {onlinePeople.length === 0 ? (
             <p className="q-presence-empty">
@@ -323,7 +334,7 @@ export default function ChatAside({
                       </span>
                       <span className="q-presence__site">来自 {p.site}</span>
                     </span>
-                    <span className="q-presence__pill">在线</span>
+                    <span className={`q-presence__pill is-${p.status}`}>{STATUS_LABEL[p.status]}</span>
                   </>
                 );
                 return (
