@@ -33,7 +33,7 @@ import { deletePostComment, getPostComments, postPostComment, postPostLike, post
 import { uploadCommentImage } from './comment-media';
 import { getLinkPosts, getLinkStats, getLinkStatus, postLinkClick } from './link';
 import { getLinkEmbed, getLinkRead } from './link-open';
-import { refreshAllFeeds } from './links-refresh';
+import { maybeRefreshFeeds } from './links-refresh';
 import { maybeProbeLatency } from './links-latency';
 import { flushOutbox } from './mail';
 import { getHit, postHit } from './hit';
@@ -184,7 +184,7 @@ export default {
       return getLinkStats(request, env, archived ? undefined : ctx);
     }
 
-    // 友链各站的最新文章（「友文」页）—— 纯读，数据由 /link-stats 的机会式刷新顺手写入
+    // 友链各站的最新文章（「友文」页）—— 纯读服务器缓存，数据由定时任务每 4 小时刷新写入
     if (path === '/link-posts') {
       if (request.method !== 'GET') return json({ ok: false, reason: 'method_not_allowed' }, 405);
       return getLinkPosts(request, env);
@@ -282,11 +282,11 @@ export default {
   },
 
   /**
-   * 定时任务：每天把友链的「最近更新」重探一遍。
-   * 真正的兜底是 /link-stats 里那次机会式刷新 —— cron 只是保证长期没人访问也会更新。
-   *
-   * 顺手补发积压的通知信（发信失败会入 mail_outbox，见 mail.ts）。
-   * 两条互不影响，各自 catch，别让死信队列把友链刷新拖下水。
+   * 定时任务（crontab 每分钟调一次 `/cdn-cgi/local/scheduled`）：
+   *   · 每分钟：友链文章/最近更新超过 4 小时就重抓一轮（写 link_feeds + link_posts，
+   *     友文页只读这里的结果）；友链测速超过 12 小时重探一轮；补发通知信、长亭互联等
+   *   · 每天 03:00：回链轮检、长亭历史清理、孤儿媒体清理
+   * 每条各自 catch，互不拖累。
    */
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     // 归档只读：cron 也停。CF 上那条 03:00 的定时任务原本每天写 link_feeds，
@@ -297,10 +297,20 @@ export default {
     }
     /**
      * 这个 handler 现在是**每分钟**被调一次（服务器 crontab `* * * * *`），
-     * 所以重活要自己判断「今天跑过没有」——不然回链轮检会每分钟去抓十几个第三方站。
-     * 03:00 那一次额外跑：友链探测、回链轮检、媒体清理。
+     * 所以重活要自己判断「这轮跑过没有」——不然会每分钟去抓十几个第三方站。
+     * 03:00 那一次额外跑：回链轮检、媒体清理。
      */
     ctx.waitUntil(syncMatrixName(env).catch(()=>console.warn('[cron] Matrix 昵称同步暂未完成')));
+    // 友链更新探测（同时刷新「友文」的 link_posts）：每 4 小时一轮，靠 link_feeds 的
+    // MAX(checked_at) 自愈，不挂在 03:00 分支上 —— 漏拍/重启后下一分钟自动补。
+    // 用户访问 /link-posts 只读库，不会触发这里。
+    ctx.waitUntil(
+      maybeRefreshFeeds(env)
+        .then((s) => {
+          if (s) console.log(`[cron] 友链更新探测：${s.updated}/${s.total} 命中，${s.failed} 未抓到`);
+        })
+        .catch((err) => console.error('[cron] 友链更新探测失败:', err instanceof Error ? err.message : err)),
+    );
     // 友链测速：每 12 小时一轮（每天两次），靠 link_speed 的 MAX(checked_at) 自己判断，
     // 不挂在 daily 的 03:00 分支上 —— 漏拍/重启后下一分钟自动补。见 links-latency.ts。
     ctx.waitUntil(
@@ -312,11 +322,6 @@ export default {
     const daily = clock.getHours() === 3 && clock.getMinutes() === 0;
 
     if (daily) {
-      ctx.waitUntil(
-        refreshAllFeeds(env)
-          .then((s) => console.log(`[cron] 友链更新探测：${s.updated}/${s.total} 命中，${s.failed} 未抓到`))
-          .catch((err) => console.error('[cron] 友链更新探测失败:', err instanceof Error ? err.message : err)),
-      );
       // 回链轮检：每天一次，串行抓十几个第三方站点（见 admin/friends.ts 里为什么串行）
       ctx.waitUntil(
         runBacklinkCheck(env)

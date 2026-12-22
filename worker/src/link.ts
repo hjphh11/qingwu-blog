@@ -13,7 +13,7 @@
 //   友链点击是「有多少人点过这个站」，同一个 IP 十分钟内连点三次本来就该算三次
 //   （他可能真的回去看了三趟）。代价是可能被刷，个人站量级不值得为此加一张去重表。
 import type { Env } from './types';
-import { isFriendHost, maybeRefreshFeeds } from './links-refresh';
+import { isFriendHost } from './links-refresh';
 import { maybeProbeLatency } from './links-latency';
 import { json, originAllowed, parseOrigins } from './util';
 
@@ -111,10 +111,9 @@ export async function postLinkClick(request: Request, env: Env): Promise<Respons
 /**
  * GET /link-stats —— 点击总数 + 每个站的「最近更新」+ 服务器测速。
  *
- * 顺便做两件事（都不阻塞响应 —— waitUntil）：
- *   · 上次 feed 探测超过 12 小时，刷一轮「最近更新」；
- *   · 上次测速超过 12 小时，探一轮延迟（link_speed）。
- * 这样首次部署不必等到下一轮 cron —— 第一个访问友链页的人就把它跑出来了。
+ * 「最近更新」/友文文章的抓取由定时任务每 4 小时跑一轮（index.ts 的 scheduled →
+ * maybeRefreshFeeds），用户访问这里只读库里的缓存结果，不触发任何出站抓取。
+ * 测速在超过 12 小时时后台补探一轮（waitUntil，不阻塞响应）。
  */
 export async function getLinkStats(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   const headers = withCors(request, env);
@@ -164,9 +163,8 @@ export async function getLinkStats(request: Request, env: Env, ctx?: ExecutionCo
       // link_speed 还没建：不回测速，前端保持占位
     }
 
-    // 过期的就在后台补一轮，不拖慢这次响应
+    // 测速过期的就在后台补一轮，不拖慢这次响应（文章/最近更新的抓取只在定时任务里做）
     if (ctx) {
-      ctx.waitUntil(maybeRefreshFeeds(env).catch(() => {}));
       ctx.waitUntil(maybeProbeLatency(env).catch(() => {}));
     }
 
@@ -179,7 +177,8 @@ export async function getLinkStats(request: Request, env: Env, ctx?: ExecutionCo
 /**
  * GET /link-posts —— 友链各站最新文章的聚合列表（「友文」页）。
  *
- * 数据由 links-refresh 那趟抓取顺手写进 link_posts，这里只读。
+ * 数据由定时任务（每 4 小时一轮）写进 link_posts，这里只读服务器缓存，
+ * 不发起任何出站抓取 —— 用户每次访问友文都只是把库里现成的结果翻出来。
  * 排序：有日期的按日期倒序在前，没日期的（feed 没给 pubDate）垫在后面。
  */
 export async function getLinkPosts(request: Request, env: Env): Promise<Response> {

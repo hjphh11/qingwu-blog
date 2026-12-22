@@ -575,22 +575,45 @@ export async function refreshAllFeeds(env: Env): Promise<RefreshSummary> {
 }
 
 /**
- * 机会式刷新：让首次部署不必等到第二天 cron。
+ * 友链「最近更新」与「友文」数据多久重抓一轮：4 小时。
  *
- * 判据是「上一轮完成超过 12 小时」。用一张表里的 max(checked_at) 当水位，
- * 不做并发锁 —— 最坏情况是两个请求同时各跑一次全量（重复抓一遍而已，
- * 写的是同一批 UPSERT，不会写脏）。
+ * 抓取只由服务端定时任务做（crontab 每分钟调一次 scheduled，这里按水位自愈），
+ * 用户访问友链/友文页时只读库里的缓存结果，不再触发任何出站抓取。
  */
-export async function maybeRefreshFeeds(env: Env): Promise<void> {
-  const STALE_MS = 12 * 60 * 60 * 1000;
+export const FEED_REFRESH_INTERVAL_MS = 4 * 60 * 60 * 1000;
+
+/** 同一时刻只允许一轮在跑（cron 每分钟一次 + 可能重叠的手工调用） */
+let feedsInFlight = false;
+/**
+ * 上一次真正开始抓取的时间。库暂时不可写时 checked_at 水位不会前进，
+ * 没有它会变成「每分钟重抓一遍所有友站」，用 1 小时冷却兜底。
+ */
+let lastFeedsAttempt = 0;
+
+/**
+ * 每轮 cron 调一次：上次探测超过 4 小时才真的跑。
+ *
+ * 为什么不用 `hour % 4 === 0 && minute === 0` 的定点判断：crontab 每分钟打一次，
+ * 万一那一分钟进程忙/重启丢了就得多等 4 小时；用 MAX(checked_at) 水位自愈，
+ * 漏拍后下一分钟自动补。与 links-latency.ts 的 maybeProbeLatency 同一思路。
+ */
+export async function maybeRefreshFeeds(env: Env): Promise<RefreshSummary | null> {
+  if (feedsInFlight) return null;
+  feedsInFlight = true;
   try {
-    const row = await env.DB.prepare(`SELECT MAX(checked_at) AS last FROM link_feeds`).first<{
-      last: number | null;
-    }>();
-    const last = row?.last ?? 0;
-    if (Date.now() - last < STALE_MS) return;
-  } catch {
-    return; // 表不存在就别硬跑
+    try {
+      const row = await env.DB.prepare(`SELECT MAX(checked_at) AS last FROM link_feeds`).first<{
+        last: number | null;
+      }>();
+      const last = row?.last ?? 0;
+      if (Date.now() - last < FEED_REFRESH_INTERVAL_MS) return null;
+    } catch {
+      return null; // 表还不存在（迁移没跑）时直接跳过
+    }
+    if (Date.now() - lastFeedsAttempt < 60 * 60 * 1000) return null;
+    lastFeedsAttempt = Date.now();
+    return await refreshAllFeeds(env);
+  } finally {
+    feedsInFlight = false;
   }
-  await refreshAllFeeds(env);
 }
