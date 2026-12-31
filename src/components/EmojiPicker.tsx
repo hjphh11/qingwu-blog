@@ -6,7 +6,7 @@ import { EMOJI_PACKS } from '../lib/emojis';
 /**
  * 表情面板。
  *
- * 三套包各一个 tab（平滑 / 阿鲁 / 小电视），点一下往输入框里插 `:[key]`。
+ * 每套包各一个 tab（平滑 / 阿鲁 / … / 爱弥斯），点一下往输入框里插 `:[key]`。
  * **图片全放 public**，不走 CDN —— 表情是留言的一部分，第三方挂掉不该开天窗。
  *
  * 为什么是「插入 token」而不是「插入 <img>」：留言存的是纯文本，
@@ -66,7 +66,7 @@ export default function EmojiPicker({
         placement === 'top' ? 'bottom-full right-0 mb-2' : 'top-full left-0 mt-2'
       }`}
     >
-      {/* 八套包的 tab 一行放不下（2 字标签 + 内边距约 40px，八个就 300px+），
+      {/* 九套包的 tab 一行放不下（2 字标签 + 内边距约 40px，九个就 300px+），
           所以 tab 自己换行，关闭按钮靠右单独站住，别跟着一起挤 */}
       <div className="mb-1.5 flex items-start gap-1 border-b border-rose/20 pb-1.5">
         <div className="flex min-w-0 flex-1 flex-wrap gap-1">

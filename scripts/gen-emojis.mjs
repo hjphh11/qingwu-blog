@@ -21,6 +21,7 @@ const PACKS = [
   { id: 'coolapk', label: '酷安', ext: '.png' },
   { id: 'hi3', label: '崩坏3', ext: '.webp' },
   { id: 'douyin', label: '抖音', ext: '.png' },
+  { id: 'emis', label: '爱弥斯', ext: '.png' },
 ];
 
 const out = PACKS.map((p) => {
@@ -51,7 +52,8 @@ const body = out
   .join('\n');
 
 const file = `/**
- * 表情包清单 —— 素材来自 https://github.com/walinejs/emojis（仓库 MIT，贴纸版权归各平台）。
+ * 表情包清单 —— 前八套素材来自 https://github.com/walinejs/emojis（仓库 MIT，贴纸版权归各平台）；
+ * \`emis\`（爱弥斯）本站原创 Q 版贴纸九张，图在 public/images/emoji/emis/。
  *
  * ${countCn}套风格互补，面板里切 tab：
 ${legend}

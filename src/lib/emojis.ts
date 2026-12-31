@@ -1,7 +1,8 @@
 /**
- * 表情包清单 —— 素材来自 https://github.com/walinejs/emojis（仓库 MIT，贴纸版权归各平台）。
+ * 表情包清单 —— 前八套素材来自 https://github.com/walinejs/emojis（仓库 MIT，贴纸版权归各平台）；
+ * `emis`（爱弥斯）本站原创 Q 版贴纸九张，图在 public/images/emoji/emis/。
  *
- * 八套风格互补，面板里切 tab：
+ * 九套风格互补，面板里切 tab：
  *   · noto     平滑（webp，42 个）
  *   · alus     阿鲁（png，60 个）
  *   · bilibili 小电视（png，51 个）
@@ -10,6 +11,7 @@
  *   · coolapk  酷安（png，98 个）
  *   · hi3      崩坏3（webp，132 个）
  *   · douyin   抖音（png，348 个）
+ *   · emis     爱弥斯（png，9 个）
  *
  * **token 就是文件名**：`:[文件名]`，例如 `:[bb_doge]`、`:[qq_1]`、`:[rofl]`。
  * 文件名天然唯一（都有包前缀，noto 那套是裸名），所以不用另做命名空间。
@@ -1076,6 +1078,23 @@ export const EMOJI_PACKS: EmojiPack[] = [
       'douyin_zuohengheng',
       'douyin_zuoshang',
       'douyin_zuqiu',
+    ],
+  },
+  {
+    id: 'emis',
+    label: '爱弥斯',
+    base: '/images/emoji/emis',
+    ext: '.png',
+    items: [
+      'emis_angry',
+      'emis_cheer',
+      'emis_confused',
+      'emis_cry',
+      'emis_laugh',
+      'emis_sing',
+      'emis_starry',
+      'emis_wave',
+      'emis_wink',
     ],
   },
 ];

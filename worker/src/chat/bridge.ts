@@ -267,8 +267,8 @@ export function pathSeg(s: string): string {
 /**
  * 表情包的目录、扩展名与**文件名前缀** —— 必须与 `src/lib/emojis.ts` 的 EMOJI_PACKS 一致。
  *
- * `prefix` 是为了少探路：八套包里，除了 noto 是裸名，其余都带 `qq_` / `tieba_` 这类前缀。
- * 没有它就得按顺序 404 八次才轮到对的那一套（每次都是一次真实的 HTTP 请求）。
+ * `prefix` 是为了少探路：九套包里，除了 noto 是裸名，其余都带 `qq_` / `tieba_` 这类前缀。
+ * 没有它就得按顺序 404 九次才轮到对的那一套（每次都是一次真实的 HTTP 请求）。
  */
 const EMOJI_PACKS = [
   { base: '/images/emoji/noto', ext: '.webp', prefix: '' },
@@ -279,6 +279,7 @@ const EMOJI_PACKS = [
   { base: '/images/emoji/coolapk', ext: '.png', prefix: 'coolapk_' },
   { base: '/images/emoji/hi3', ext: '.webp', prefix: 'hi3_' },
   { base: '/images/emoji/douyin', ext: '.png', prefix: 'douyin_' },
+  { base: '/images/emoji/emis', ext: '.png', prefix: 'emis_' },
 ] as const;
 
 /** 整条正文只有一个表情：`:[rofl]` 或 `:rofl`（richText 两种写法都认） */
