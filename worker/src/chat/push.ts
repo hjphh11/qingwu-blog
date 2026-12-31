@@ -69,7 +69,7 @@ async function vapidAuth(env: Env, endpoint: string): Promise<string | null> {
         JSON.stringify({
           aud,
           exp: Math.floor(Date.now() / 1000) + 12 * 3600,
-          sub: String(env.VAPID_SUBJECT ?? '').trim() || 'mailto:1454109769@qq.com',
+          sub: String(env.VAPID_SUBJECT ?? '').trim() || 'mailto:hello@qingwu.ink',
         }),
       ),
     );
