@@ -7,7 +7,7 @@ const year = new Date().getFullYear();
       不再写死 max-w-[1080px] + px-6 —— 那样在宽屏下留白比正文少 16px，
       页脚两侧的链接会比上面的内容更贴边。 */}
   <div class="shell-inline flex flex-col items-center gap-6 text-center">
-    <p class="font-hand text-2xl text-accent">欢迎来到清吾的小屋</p>
+    <p class="font-hand text-2xl text-accent">欢迎来到清吾的小屋<span class="q-ny-foot"> · 新春快乐</span></p>
 
     {/* 页脚导航:每个链接都撑到 ≥44px 的可点高度(mobile 上原来只有 28×20px) */}
     <nav
@@ -42,16 +42,28 @@ const year = new Date().getFullYear();
       </button>
     </nav>
 
-    <p class="text-xs text-subtle">
-      © {year} 清吾 · 由
-      <a
-        href="https://astro.build/"
-        target="_blank"
-        rel="noreferrer"
-        class="inline-flex min-h-9 items-center px-1 text-accent underline-offset-2 hover:underline">Astro</a
+    <div class="flex flex-wrap items-center justify-center gap-x-1 text-xs text-subtle">
+      <p>
+        © {year} 清吾 · 由
+        <a
+          href="https://astro.build/"
+          target="_blank"
+          rel="noreferrer"
+          class="inline-flex min-h-9 items-center px-1 text-accent underline-offset-2 hover:underline">Astro</a
+        >
+        构建
+      </p>
+      {/* 新春彩蛋「福到了」：平时藏起来（newyear.css），点一下把福字倒过来 */}
+      <button
+        type="button"
+        class="q-ny-fu"
+        data-ny-fu
+        aria-label="福字彩蛋：点一下，把福倒过来"
+        title="点一下试试"
       >
-      构建
-    </p>
+        <span class="q-ny-fu__char" aria-hidden="true">福</span>
+      </button>
+    </div>
 
     <p class="text-xs text-subtle">
       <a

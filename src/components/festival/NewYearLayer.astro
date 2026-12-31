@@ -1,0 +1,902 @@
+---
+/*
+ * 清吾新春 · 2027 丁未羊年 —— 全站气氛层与彩蛋（挂在 Layout.astro，每页都有）。
+ *
+ * 这个组件只输出一段脚本；激活时（html.q-newyear）由脚本按需创建：
+ *   #q-ny-bg     飘雪 + 檐下暖光（固定，z-index:-4，在正文之后）
+ *   #q-ny        左右灯笼（清 / 吾）、金屑、气泡、toast（z-index:60）
+ *   #q-ny-panel  福签 + 六件彩蛋清单（z-index:150，第一次点福印才建）
+ *
+ * 入口（都在文档级委托上，不随 ClientRouter 换页丢监听）：
+ *   · Navbar 的福印（.q-ny-seal）→ 开福签面板：抽九张福签 / 看彩蛋进度 / 去读新年信
+ *   · 页角的灯笼（≥1320px 才有页角位置；面板里另有一盏小的）
+ *   · 页脚的「福」字（.q-ny-fu）→ 倒福
+ *   · 首页点爱弥斯（.q-emis）→ 她说一句新年好
+ *   · 键盘敲出 2027 → 羊年密语
+ *   · 贺卡角落的小羊派发 `qingwu:ny-egg` 事件 → 贺卡里的小羊
+ *
+ * 存档在 localStorage：qingwu:newyear:slips / :eggs / :fu；预览开关 :newyear
+ * ⚠️ 所有持续动画的暂停与降级在 styles/newyear.css 末尾，别删。
+ * ⚠️ 本页所有文案都来自 lib/newyear.ts，别在模板里另写一份。
+ */
+---
+
+<script>
+  import {
+    NY_ALL_DONE,
+    NY_BLESS,
+    NY_EGGS,
+    NY_EMIS_HELLO,
+    NY_KEY,
+    NY_LANTERN_WISHES,
+    NY_SLIPS,
+    nyAutoOn,
+    nyPhase,
+    type NyEgg,
+    type NySlip,
+  } from '../../lib/newyear';
+
+  type ToastInput = { sticker: string; title: string; text: string };
+  type MarkResult = { isNew: boolean; allDone: boolean };
+
+  const docEl = document.documentElement;
+  const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  let toastTimer = 0;
+  let bubbleTimer = 0;
+  let lanternDropTimer = 0;
+  let wishIdx = 0;
+  let helloIdx = 0;
+  let keyBuf = '';
+  let keyTimer = 0;
+  let currentSlipId: string | null = null;
+  let panelReturnFocus: HTMLElement | null = null;
+  let blessTimer = 0;
+  let blessPoll = 0;
+  let blessFocus: HTMLElement | null = null;
+  let sheepHopTimer = 0;
+  let wired = false;
+
+  /* ── 存档 ─────────────────────────────────────────────── */
+  function readList(key: string): string[] {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) return [];
+      const val: unknown = JSON.parse(raw);
+      if (!Array.isArray(val)) return [];
+      return val.filter((x): x is string => typeof x === 'string');
+    } catch {
+      return [];
+    }
+  }
+
+  function writeList(key: string, list: string[]): void {
+    try {
+      localStorage.setItem(key, JSON.stringify(list));
+    } catch {
+      /* 隐私模式忽略 */
+    }
+  }
+
+  const getSlips = () => readList(NY_KEY.slips).filter((id) => NY_SLIPS.some((s) => s.id === id));
+  const getEggs = () => readList(NY_KEY.eggs).filter((id) => NY_EGGS.some((e) => e.id === id));
+
+  function markEgg(id: string): MarkResult {
+    const eggs = getEggs();
+    const known = NY_EGGS.some((e) => e.id === id);
+    const isNew = known && !eggs.includes(id);
+    if (isNew) {
+      eggs.push(id);
+      writeList(NY_KEY.eggs, eggs);
+    }
+    return { isNew, allDone: eggs.length >= NY_EGGS.length };
+  }
+
+  /* ── 激活判定（与 Layout.astro 的预绘制脚本同一套口径） ── */
+  function syncRoot(): boolean {
+    let manual = false;
+    let fu = false;
+    try {
+      manual = localStorage.getItem(NY_KEY.preview) === '1';
+      fu = localStorage.getItem(NY_KEY.fu) === '1';
+    } catch {
+      /* 忽略 */
+    }
+    const auto = nyAutoOn();
+    const on = manual || auto;
+    docEl.classList.toggle('q-newyear', on);
+    if (on) docEl.setAttribute('data-ny-source', manual ? (auto ? 'both' : 'manual') : 'auto');
+    else docEl.removeAttribute('data-ny-source');
+    docEl.classList.toggle('q-ny-fu-inv', on && fu);
+    return on;
+  }
+
+  /* ── 背景层：飘雪 + 檐下暖光 ─────────────────────────── */
+  function buildBg(): HTMLElement {
+    const bg = document.createElement('div');
+    bg.id = 'q-ny-bg';
+    bg.setAttribute('aria-hidden', 'true');
+    const glow = document.createElement('div');
+    glow.className = 'q-ny__glow';
+    const snow = document.createElement('div');
+    snow.className = 'q-ny__snow';
+    let seed = 20270206;
+    const rand = () => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed / 2147483648;
+    };
+    for (let i = 0; i < 20; i++) {
+      const flake = document.createElement('i');
+      flake.style.setProperty('--x', (rand() * 100).toFixed(2) + '%');
+      flake.style.setProperty('--s', (3 + rand() * 5).toFixed(1) + 'px');
+      flake.style.setProperty('--o', (0.35 + rand() * 0.5).toFixed(2));
+      flake.style.setProperty('--dur', (14 + rand() * 14).toFixed(1) + 's');
+      flake.style.setProperty('--delay', (-rand() * 24).toFixed(1) + 's');
+      flake.style.setProperty('--drift', ((rand() * 2 - 1) * 64).toFixed(0) + 'px');
+      snow.appendChild(flake);
+    }
+    bg.append(glow, snow);
+    return bg;
+  }
+
+  /* ── 灯笼（清 / 吾，页角与面板小灯笼共用） ─────────────── */
+  function lanternSvg(char: string, uid: string): string {
+    return `<svg viewBox="0 0 80 190" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <radialGradient id="${uid}" cx="42%" cy="36%" r="76%">
+      <stop offset="0" stop-color="#ff7d4f"/>
+      <stop offset=".42" stop-color="#e2432e"/>
+      <stop offset=".74" stop-color="#b3261e"/>
+      <stop offset="1" stop-color="#7e1713"/>
+    </radialGradient>
+    <linearGradient id="${uid}-g" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f8d78a"/>
+      <stop offset=".5" stop-color="#dca43a"/>
+      <stop offset="1" stop-color="#b07a22"/>
+    </linearGradient>
+  </defs>
+  <path d="M40 0v15" stroke="#d9a441" stroke-width="1.8"/>
+  <rect x="28" y="12" width="24" height="8" rx="3" fill="url(#${uid}-g)"/>
+  <rect x="25" y="19" width="30" height="6" rx="3" fill="url(#${uid}-g)"/>
+  <path d="M40 25C22 25 10 42 10 67s12 42 30 42 30-17 30-42-12-42-30-42Z" fill="url(#${uid})"/>
+  <g fill="none" stroke="#ffd9a0" stroke-opacity=".26" stroke-width="1.1">
+    <path d="M40 26c-8 12-12 26-12 41s4 29 12 41"/>
+    <path d="M40 26c8 12 12 26 12 41s-4 29-12 41"/>
+    <path d="M31 29c-6 11-9 24-9 38s3 26 9 37"/>
+    <path d="M49 29c6 11 9 24 9 38s-3 26-9 37"/>
+  </g>
+  <text x="40" y="80" text-anchor="middle" font-size="34" fill="#fff0c9">${char}</text>
+  <rect x="25" y="106" width="30" height="7" rx="3" fill="url(#${uid}-g)"/>
+  <circle cx="40" cy="118" r="4.4" fill="url(#${uid}-g)"/>
+  <g fill="none" stroke-linecap="round">
+    <path d="M40 122v8" stroke="#d9a441" stroke-width="1.8"/>
+    <path d="M40 131c-4 9-7 20-7 31M40 131c0 11 0 23 0 35M40 131c4 9 7 20 7 31" stroke="#b3261e" stroke-width="2.4"/>
+    <path d="M40 131c-2 10-3 21-3 31M40 131c2 10 3 21 3 31" stroke="#e8b04b" stroke-width="1.2"/>
+  </g>
+</svg>`;
+  }
+
+  function buildForeground(): HTMLElement {
+    const root = document.createElement('div');
+    root.id = 'q-ny';
+    const sides: Array<['left' | 'right', string]> = [
+      ['left', '清'],
+      ['right', '吾'],
+    ];
+    for (const [side, ch] of sides) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `q-ny-lantern q-ny-lantern--${side} q-ny-lantern--corner`;
+      btn.setAttribute('data-ny-lantern', '');
+      btn.setAttribute('aria-label', `点一下${side === 'left' ? '左' : '右'}边的灯笼，掉一句吉祥话`);
+      btn.innerHTML =
+        `<span class="q-ny-lantern__hang">${lanternSvg(ch, `qlg-${side}`)}</span>` +
+        '<span class="q-ny-lantern__slip" data-ny-slip><b></b><span></span></span>';
+      root.appendChild(btn);
+    }
+    return root;
+  }
+
+  function ensureLayers(): void {
+    if (!docEl.classList.contains('q-newyear')) return;
+    if (!document.getElementById('q-ny-bg')) document.body.appendChild(buildBg());
+    if (!document.getElementById('q-ny')) document.body.appendChild(buildForeground());
+  }
+
+  /* ── Toast ────────────────────────────────────────────── */
+  function showToast(t: ToastInput): void {
+    /* 挂在 body 上（z-index:160）而不是 #q-ny 里：#q-ny 自成层叠上下文(z60)，
+       贺卡遮罩 z155 打开时会把里面的 toast 压住 */
+    let toast = document.getElementById('q-ny-toast');
+    if (!toast) {
+      toast = document.createElement('div');
+      toast.id = 'q-ny-toast';
+      toast.className = 'q-ny-toast';
+      toast.setAttribute('role', 'status');
+      toast.setAttribute('aria-live', 'polite');
+      toast.innerHTML =
+        '<img class="q-ny-toast__sticker" alt="" width="44" height="44" decoding="async">' +
+        '<div class="q-ny-toast__body"><b class="q-ny-toast__title"></b><span class="q-ny-toast__text"></span></div>';
+      document.body.appendChild(toast);
+    }
+    const img = toast.querySelector<HTMLImageElement>('.q-ny-toast__sticker');
+    const title = toast.querySelector<HTMLElement>('.q-ny-toast__title');
+    const text = toast.querySelector<HTMLElement>('.q-ny-toast__text');
+    if (img) img.src = `/images/emoji/emis/${t.sticker}.png`;
+    if (title) title.textContent = t.title;
+    if (text) text.textContent = t.text;
+    toast.removeAttribute('aria-hidden');
+    toast.classList.remove('is-on');
+    void toast.offsetWidth;
+    toast.classList.add('is-on');
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => {
+      const el = document.getElementById('q-ny-toast');
+      if (el) {
+        el.classList.remove('is-on');
+        el.setAttribute('aria-hidden', 'true');
+      }
+    }, 3800);
+  }
+
+  /* ── 首页点爱弥斯的气泡 ───────────────────────────────── */
+  function showBubble(text: string, anchor: HTMLElement): void {
+    const host = document.getElementById('q-ny');
+    if (!host) return;
+    let bubble = host.querySelector<HTMLElement>('.q-ny-bubble');
+    if (!bubble) {
+      bubble = document.createElement('div');
+      bubble.className = 'q-ny-bubble';
+      bubble.setAttribute('aria-hidden', 'true');
+      host.appendChild(bubble);
+    }
+    bubble.textContent = text;
+    const r = anchor.getBoundingClientRect();
+    const left = Math.min(Math.max(10, r.left + r.width * 0.06), Math.max(10, window.innerWidth - 250));
+    const top = Math.max(76, Math.min(r.top + r.height * 0.04, window.innerHeight - 130));
+    bubble.style.left = left.toFixed(0) + 'px';
+    bubble.style.top = top.toFixed(0) + 'px';
+    bubble.classList.remove('is-on');
+    void bubble.offsetWidth;
+    bubble.classList.add('is-on');
+    window.clearTimeout(bubbleTimer);
+    bubbleTimer = window.setTimeout(() => {
+      const el = host.querySelector<HTMLElement>('.q-ny-bubble');
+      if (el) el.classList.remove('is-on');
+    }, 3800);
+  }
+
+  /* ── 金屑 ─────────────────────────────────────────────── */
+  const BURST_COLORS = ['#ffd58a', '#ffb45e', '#ff6b5e', '#f6a5b8', '#fff3d6', '#e8b04b'];
+
+  function burst(x: number, y: number, count = 14, power = 1): void {
+    if (reduceMotion()) return;
+    const host = document.getElementById('q-ny');
+    if (!host) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'q-ny-burst';
+    wrap.setAttribute('aria-hidden', 'true');
+    wrap.style.left = x.toFixed(0) + 'px';
+    wrap.style.top = y.toFixed(0) + 'px';
+    for (let i = 0; i < count; i++) {
+      const dot = document.createElement('span');
+      dot.className = 'q-ny-burst__dot';
+      const ang = (Math.PI * 2 * i) / count + Math.random() * 0.5;
+      const dist = (26 + Math.random() * 42) * power;
+      dot.style.setProperty('--dx', (Math.cos(ang) * dist).toFixed(1) + 'px');
+      dot.style.setProperty('--dy', (Math.sin(ang) * dist + 10).toFixed(1) + 'px');
+      dot.style.setProperty('--s', (4 + Math.random() * 5).toFixed(1) + 'px');
+      dot.style.setProperty('--c', BURST_COLORS[i % BURST_COLORS.length]);
+      dot.style.animationDelay = Math.random() * 60 + 'ms';
+      wrap.appendChild(dot);
+    }
+    host.appendChild(wrap);
+    window.setTimeout(() => wrap.remove(), 980);
+  }
+
+  /* ── 集齐六件彩蛋的满堂彩 ─────────────────────────────── */
+  function celebrateAll(): void {
+    showToast({ sticker: 'emis_starry', title: NY_ALL_DONE.title, text: NY_ALL_DONE.text });
+    if (reduceMotion()) return;
+    const spots: Array<[number, number]> = [
+      [0.2, 0.3],
+      [0.8, 0.28],
+      [0.5, 0.2],
+      [0.32, 0.42],
+      [0.68, 0.44],
+      [0.5, 0.34],
+    ];
+    spots.forEach(([fx, fy], i) => {
+      window.setTimeout(() => burst(window.innerWidth * fx, window.innerHeight * fy, 18, 1.5), 420 + i * 180);
+    });
+  }
+
+  function afterMark(res: MarkResult): boolean {
+    if (res.allDone && res.isNew) {
+      window.setTimeout(celebrateAll, 520);
+      return true;
+    }
+    return false;
+  }
+
+  /* ── 福签 / 彩蛋面板 ──────────────────────────────────── */
+  const slipById = (id: string | null): NySlip | null =>
+    id ? NY_SLIPS.find((s) => s.id === id) ?? null : null;
+  const eggById = (id: string): NyEgg | undefined => NY_EGGS.find((e) => e.id === id);
+
+  function bodyHtml(animateNew: boolean): string {
+    const phase = nyPhase();
+    const drawn = getSlips();
+    const cur = slipById(currentSlipId);
+    const left = NY_SLIPS.length - drawn.length;
+    const eggs = getEggs();
+    const source = docEl.getAttribute('data-ny-source') || 'auto';
+
+    const slipCard = cur
+      ? `<div class="q-ny-slip${animateNew ? ' is-new' : ''}">
+          <img class="q-ny-slip__sticker" src="/images/emoji/emis/${cur.emoji}.png" alt="" width="88" height="88" decoding="async">
+          <div>
+            <h3 class="q-ny-slip__title">「${cur.title}」</h3>
+            <p class="q-ny-slip__text">${cur.text}</p>
+          </div>
+        </div>`
+      : `<div class="q-ny-slip">
+          <img class="q-ny-slip__sticker" src="/images/emoji/emis/emis_starry.png" alt="" width="88" height="88" decoding="async">
+          <div>
+            <h3 class="q-ny-slip__title">签筒里有九张</h3>
+            <p class="q-ny-slip__text">每一张都藏着一句爱弥斯想对你说的话。抽一张，看看今天遇见哪一句。</p>
+            <p class="q-ny-slip__note">九张都抽到，就算集齐了「九福签」。</p>
+          </div>
+        </div>`;
+
+    const drawBtn = left
+      ? `<button type="button" class="q-ny-btn" data-ny-draw data-ny-focus>${drawn.length ? '再抽一张' : '抽一张福签'}</button>`
+      : '<button type="button" class="q-ny-btn" disabled>九张都集齐啦</button>';
+
+    const slots = NY_SLIPS.map((s, i) => {
+      const got = drawn.includes(s.id);
+      if (!got) {
+        return `<span class="q-ny-slot" aria-label="第 ${i + 1} 张福签，还没抽到">？</span>`;
+      }
+      const isCur = s.id === cur?.id;
+      return `<button type="button" class="q-ny-slot is-got${isCur ? ' is-cur' : ''}" data-ny-slot="${s.id}" aria-pressed="${isCur ? 'true' : 'false'}" aria-label="第 ${i + 1} 张福签：${s.title}">${s.title}</button>`;
+    }).join('');
+
+    const eggRows = NY_EGGS.map((e) => {
+      const found = eggs.includes(e.id);
+      return `<li class="${found ? 'is-found' : ''}">
+        <span class="q-ny-eggs__mark" aria-hidden="true">${found ? '✓' : ''}</span>
+        <div class="q-ny-eggs__body">
+          <span class="q-ny-eggs__name">${e.title}</span>
+          <span class="q-ny-eggs__desc">${found ? '已找到 · ' + e.done : '提示 · ' + e.hint}</span>
+        </div>
+      </li>`;
+    }).join('');
+
+    const preview =
+      source === 'manual'
+        ? `<div class="q-ny-preview">
+            <span>预览模式 · 正式时间 2027.01.30 – 02.21 自动开启</span>
+            <button type="button" class="q-ny-exit" data-ny-exit>退出预览</button>
+          </div>`
+        : '';
+
+    return `
+      ${slipCard}
+      <div class="q-ny-actions">${drawBtn}</div>
+      <div class="q-ny-drawn" aria-label="九张福签收集进度">${slots}</div>
+      <button type="button" class="q-ny-ghost" data-ny-lantern data-ny-focus aria-label="点一下小灯笼，讨一句吉祥话">
+        ${lanternSvg('福', 'qlg-mini')}
+        <span>灯下讨句吉祥话</span>
+      </button>
+      <div class="q-ny-eggs__head"><strong>小屋彩蛋</strong><span>已找到 ${eggs.length} / ${NY_EGGS.length}</span></div>
+      <ul class="q-ny-eggs">${eggRows}</ul>
+      <button type="button" class="q-ny-letterlink" data-ny-bless-open>${NY_BLESS.panelCta} <span aria-hidden="true">→</span></button>
+      ${preview}
+    `;
+  }
+
+  function renderPanel(animateNew: boolean, focusSel?: string): void {
+    const panel = document.getElementById('q-ny-panel');
+    if (!panel) return;
+    const card = panel.querySelector<HTMLElement>('.q-ny-panel__card');
+    if (!card) return;
+    card.innerHTML = `<div class="q-ny-panel__head">
+        <p class="q-ny-panel__eyebrow">清吾新春 · 丁未羊年</p>
+        <h2 class="q-ny-panel__title" id="q-ny-title">新春福签</h2>
+        <span class="q-ny-panel__phase">${nyPhase().label}</span>
+        <button type="button" class="q-ny-close" data-ny-close aria-label="关闭新春福签">×</button>
+      </div>
+      <div class="q-ny-panel__body">${bodyHtml(animateNew)}</div>`;
+    if (focusSel) {
+      const f = card.querySelector<HTMLElement>(focusSel);
+      if (f) f.focus({ preventScroll: true });
+    }
+  }
+
+  function refreshPanelIfOpen(focusSel?: string): void {
+    if (document.getElementById('q-ny-panel')) renderPanel(false, focusSel);
+  }
+
+  function openPanel(): void {
+    if (!docEl.classList.contains('q-newyear')) return;
+    closePanel(false);
+    const panel = document.createElement('div');
+    panel.id = 'q-ny-panel';
+    panel.className = 'q-ny-panel';
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-modal', 'true');
+    panel.setAttribute('aria-labelledby', 'q-ny-title');
+    panel.innerHTML = '<div class="q-ny-panel__backdrop" data-ny-close></div><div class="q-ny-panel__card" role="document"></div>';
+    panelReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    docEl.classList.add('q-ny-lock');
+    const drawn = getSlips();
+    if (!currentSlipId || !drawn.includes(currentSlipId)) {
+      currentSlipId = drawn.length ? drawn[drawn.length - 1] : null;
+    }
+    document.body.appendChild(panel);
+    renderPanel(false, '.q-ny-close');
+  }
+
+  function closePanel(restore = true): void {
+    const panel = document.getElementById('q-ny-panel');
+    if (panel) panel.remove();
+    docEl.classList.remove('q-ny-lock');
+    if (restore && panelReturnFocus && document.contains(panelReturnFocus)) {
+      panelReturnFocus.focus({ preventScroll: true });
+    }
+    panelReturnFocus = null;
+  }
+
+  /* ── 入场贺卡：爱弥斯拿信说新年快乐 → 点信封拆开看祝福 ─────── */
+  function blessSeen(): boolean {
+    try {
+      return sessionStorage.getItem(NY_KEY.blessed) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  function markBlessSeen(): void {
+    try {
+      sessionStorage.setItem(NY_KEY.blessed, '1');
+    } catch {
+      /* 隐私模式忽略：最多少弹一次 */
+    }
+  }
+
+  function blessMarkup(): string {
+    const b = NY_BLESS;
+    const lines = b.lines
+      .map((line, i) => `<p${i === 0 ? ' class="q-ny-bless__hi"' : ''}>${line}</p>`)
+      .join('');
+    return `
+      <div class="q-ny-bless__backdrop" data-ny-bless-close></div>
+      <div class="q-ny-bless__stage">
+        <div class="q-ny-bless__scene">
+          <div class="q-ny-bless__hero">
+            <button type="button" class="q-ny-bless__emis" data-ny-bless-open-card aria-label="${b.artAlt}，${b.hint}">
+              <img class="q-ny-bless__art" src="/images/newyear/emis-letter.webp" alt="" width="778" height="1471" decoding="async" draggable="false" />
+              <span class="q-ny-bless__ring" aria-hidden="true"></span>
+            </button>
+            <div class="q-ny-bless__speech">
+              <b>${b.bubble}</b>
+              <span>${b.bubbleSub}</span>
+            </div>
+          </div>
+          <p class="q-ny-bless__hint"><i aria-hidden="true"></i>${b.hint}</p>
+          <button type="button" class="q-ny-bless__skip" data-ny-bless-close>${b.skip}</button>
+        </div>
+        <article class="q-ny-bless__card" tabindex="-1" aria-labelledby="q-ny-bless-title">
+          <p class="q-ny-bless__eyebrow">${b.eyebrow}</p>
+          <h2 class="q-ny-bless__title" id="q-ny-bless-title">${b.title}</h2>
+          <p class="q-ny-bless__to">${b.to}</p>
+          <div class="q-ny-bless__letter">${lines}</div>
+          <div class="q-ny-bless__sign">
+            <span class="q-ny-bless__sign-col"><b>${b.sign}</b><em>${b.date}</em></span>
+            <i class="q-ny-bless__seal" aria-hidden="true">${b.seal}</i>
+          </div>
+          <div class="q-ny-bless__foot">
+            <button type="button" class="q-ny-btn q-ny-bless__ok" data-ny-bless-close>${b.ok}</button>
+          </div>
+          <button type="button" class="q-ny-bless__sheep" data-ny-bless-sheep aria-label="${b.sheepAlt}：点一下，它会咩一声">
+            <span class="q-ny-bless__sheep-tag" data-ny-bless-tag aria-hidden="true">咩？</span>
+            <img src="/images/newyear/sheep.webp" alt="" width="240" height="240" loading="lazy" decoding="async" draggable="false" />
+          </button>
+        </article>
+      </div>
+      <button type="button" class="q-ny-bless__x" data-ny-bless-close aria-label="${b.close}">×</button>
+    `;
+  }
+
+  function showBless(manual = false): void {
+    if (!docEl.classList.contains('q-newyear')) return;
+    window.clearTimeout(blessTimer);
+    blessTimer = 0;
+    window.clearInterval(blessPoll);
+    blessPoll = 0;
+    if (document.getElementById('q-ny-bless')) return;
+    closePanel(false);
+    blessFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const el = document.createElement('div');
+    el.id = 'q-ny-bless';
+    el.className = 'q-ny-bless';
+    el.dataset.state = 'sealed';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    el.setAttribute('aria-label', manual ? '爱弥斯的新春贺卡' : '爱弥斯的新春祝福');
+    el.innerHTML = blessMarkup();
+    const sheep = el.querySelector<HTMLElement>('[data-ny-bless-sheep]');
+    const tag = el.querySelector<HTMLElement>('[data-ny-bless-tag]');
+    if (sheep && tag && getEggs().includes('goat')) {
+      sheep.classList.add('is-found');
+      tag.textContent = '咩！';
+    }
+    document.body.appendChild(el);
+    docEl.classList.add('q-ny-lock');
+    markBlessSeen();
+    el.querySelector<HTMLElement>('[data-ny-bless-open-card]')?.focus({ preventScroll: true });
+  }
+
+  function openBlessCard(): void {
+    const el = document.getElementById('q-ny-bless');
+    if (!el || el.dataset.state === 'open') return;
+    el.dataset.state = 'open';
+    el.querySelector<HTMLElement>('.q-ny-bless__scene')?.setAttribute('inert', '');
+    /* 焦点先落在卡片本体（读屏从标题读起、按钮上不出现一圈默认描边）；
+       Tab 会顺着 DOM 走到「收下祝福」与贺卡角落的小羊 */
+    window.setTimeout(() => {
+      const card = el.querySelector<HTMLElement>('.q-ny-bless__card');
+      if (card && document.contains(card)) card.focus({ preventScroll: true });
+    }, 240);
+  }
+
+  function closeBless(restore = true): void {
+    const el = document.getElementById('q-ny-bless');
+    if (!el) return;
+    el.remove();
+    if (!document.getElementById('q-ny-panel')) docEl.classList.remove('q-ny-lock');
+    if (restore && blessFocus && document.contains(blessFocus)) {
+      blessFocus.focus({ preventScroll: true });
+    }
+    blessFocus = null;
+  }
+
+  function splashBusy(): boolean {
+    return docEl.classList.contains('q-splash-pending') || docEl.classList.contains('q-splash-running');
+  }
+
+  /* 每次会话第一次进入站点时自动出现；首页开屏期间等幕布收完再出来。
+     ?ny=1 预览同样适用（sessionStorage 未标记时）。 */
+  function scheduleBless(): void {
+    if (!docEl.classList.contains('q-newyear')) return;
+    if (blessSeen() || document.getElementById('q-ny-bless') || blessTimer || blessPoll) return;
+    const show = () => {
+      blessTimer = 0;
+      if (!docEl.classList.contains('q-newyear') || blessSeen() || document.getElementById('q-ny-bless')) return;
+      showBless(false);
+    };
+    if (splashBusy()) {
+      let ticks = 0;
+      blessPoll = window.setInterval(() => {
+        ticks++;
+        if (!docEl.classList.contains('q-newyear') || !splashBusy() || ticks > 48) {
+          window.clearInterval(blessPoll);
+          blessPoll = 0;
+          if (docEl.classList.contains('q-newyear')) blessTimer = window.setTimeout(show, 720);
+        }
+      }, 200);
+    } else {
+      blessTimer = window.setTimeout(show, 1200);
+    }
+  }
+
+  function handleBlessSheep(sheep: HTMLElement): void {
+    const tag = sheep.querySelector<HTMLElement>('[data-ny-bless-tag]');
+    if (tag) tag.textContent = '咩！';
+    sheep.classList.add('is-found');
+    sheep.classList.remove('is-hop');
+    void sheep.offsetWidth;
+    sheep.classList.add('is-hop');
+    window.clearTimeout(sheepHopTimer);
+    sheepHopTimer = window.setTimeout(() => sheep.classList.remove('is-hop'), 720);
+    document.dispatchEvent(new CustomEvent('qingwu:ny-egg', { detail: { id: 'goat' } }));
+  }
+
+  function exitPreview(): void {
+    try {
+      localStorage.removeItem(NY_KEY.preview);
+    } catch {
+      /* 忽略 */
+    }
+    if (nyAutoOn()) {
+      docEl.setAttribute('data-ny-source', 'auto');
+      renderPanel(false, '.q-ny-close');
+      return;
+    }
+    docEl.classList.remove('q-newyear');
+    docEl.removeAttribute('data-ny-source');
+    docEl.classList.remove('q-ny-fu-inv');
+    window.clearTimeout(blessTimer);
+    window.clearInterval(blessPoll);
+    blessTimer = 0;
+    blessPoll = 0;
+    closeBless(false);
+    closePanel(false);
+    document.getElementById('q-ny')?.remove();
+    document.getElementById('q-ny-bg')?.remove();
+    document.getElementById('q-ny-toast')?.remove();
+  }
+
+  /* ── 各种互动 ─────────────────────────────────────────── */
+  function drawSlip(): void {
+    const drawn = getSlips();
+    const remaining = NY_SLIPS.filter((s) => !drawn.includes(s.id));
+    if (!remaining.length) return;
+    const pick = remaining[Math.floor(Math.random() * remaining.length)];
+    drawn.push(pick.id);
+    writeList(NY_KEY.slips, drawn);
+    currentSlipId = pick.id;
+    renderPanel(true, '[data-ny-draw]');
+    const card = document.querySelector<HTMLElement>('.q-ny-slip');
+    if (card) {
+      const r = card.getBoundingClientRect();
+      burst(r.left + r.width / 2, r.top + 46, 12, 0.9);
+    }
+    if (NY_SLIPS.every((s) => drawn.includes(s.id))) {
+      const res = markEgg('slips');
+      if (res.isNew && res.allDone) {
+        afterMark(res);
+      } else if (res.isNew) {
+        window.setTimeout(() => {
+          showToast({
+            sticker: 'emis_cheer',
+            title: '九张福签都集齐啦',
+            text: '「九福签」彩蛋已经收进小屋，去看看还有哪几件没找到？',
+          });
+        }, 700);
+        refreshPanelIfOpen('[data-ny-draw]');
+      }
+    }
+  }
+
+  function handleLantern(lantern: HTMLElement): void {
+    lantern.classList.remove('is-swing');
+    void lantern.offsetWidth;
+    lantern.classList.add('is-swing');
+    window.setTimeout(() => lantern.classList.remove('is-swing'), 920);
+    const wish = NY_LANTERN_WISHES[wishIdx % NY_LANTERN_WISHES.length];
+    wishIdx++;
+    const slip = lantern.querySelector<HTMLElement>('[data-ny-slip]');
+    if (slip) {
+      const b = slip.querySelector('b');
+      const s = slip.querySelector('span');
+      if (b) b.textContent = wish.word;
+      if (s) s.textContent = wish.line;
+      lantern.classList.remove('is-drop');
+      void lantern.offsetWidth;
+      lantern.classList.add('is-drop');
+      window.clearTimeout(lanternDropTimer);
+      lanternDropTimer = window.setTimeout(() => {
+        document.querySelectorAll<HTMLElement>('.q-ny-lantern.is-drop').forEach((el) => el.classList.remove('is-drop'));
+      }, 3500);
+    }
+    const r = lantern.getBoundingClientRect();
+    burst(r.left + r.width / 2, r.top + r.height * 0.52, 12, 0.9);
+    showToast({ sticker: 'emis_wave', title: wish.word, text: wish.line });
+    const res = markEgg('lantern');
+    if (lantern.closest('#q-ny-panel')) refreshPanelIfOpen('[data-ny-lantern][data-ny-focus]');
+    afterMark(res);
+  }
+
+  function handleFu(): void {
+    const next = !docEl.classList.contains('q-ny-fu-inv');
+    docEl.classList.toggle('q-ny-fu-inv', next);
+    try {
+      if (next) localStorage.setItem(NY_KEY.fu, '1');
+      else localStorage.removeItem(NY_KEY.fu);
+    } catch {
+      /* 忽略 */
+    }
+    const btn = document.querySelector<HTMLElement>('[data-ny-fu]');
+    if (btn) {
+      btn.classList.remove('is-flip');
+      void btn.offsetWidth;
+      btn.classList.add('is-flip');
+      window.setTimeout(() => btn.classList.remove('is-flip'), 720);
+      const r = btn.getBoundingClientRect();
+      burst(r.left + r.width / 2, r.top + r.height / 2, 12, 0.9);
+    }
+    if (next) {
+      showToast({ sticker: 'emis_wink', title: '福到啦！', text: '把「福」字倒过来，就是「福到了」的意思呀。' });
+      const res = markEgg('fudao');
+      afterMark(res);
+    } else {
+      showToast({ sticker: 'emis_confused', title: '扶正啦', text: '福气已经收下啦，倒不倒都一样灵。' });
+    }
+  }
+
+  function handleEmis(emis: HTMLElement, e: MouseEvent): void {
+    const line = NY_EMIS_HELLO[helloIdx % NY_EMIS_HELLO.length];
+    helloIdx++;
+    showBubble(line, emis);
+    const r = emis.getBoundingClientRect();
+    const cx = e.clientX > 0 ? e.clientX : r.left + r.width / 2;
+    const cy = e.clientY > 0 ? e.clientY : r.top + r.height * 0.42;
+    burst(cx, cy, 12, 0.9);
+    const res = markEgg('emis');
+    afterMark(res);
+  }
+
+  function handleSecret(): void {
+    const x = window.innerWidth * 0.5;
+    const y = window.innerHeight * 0.36;
+    burst(x, y, 20, 1.4);
+    showToast({
+      sticker: 'emis_starry',
+      title: '羊年密语',
+      text: '哒、哒、哒、哒——被你敲出来啦，新春快乐！',
+    });
+    const res = markEgg('key');
+    refreshPanelIfOpen('[data-ny-draw]');
+    afterMark(res);
+  }
+
+  /* ── 事件委托（只绑一次） ─────────────────────────────── */
+  function wire(): void {
+    if (wired) return;
+    wired = true;
+
+    document.addEventListener('click', (e) => {
+      if (!docEl.classList.contains('q-newyear')) return;
+      const target = e.target instanceof Element ? e.target : null;
+      if (!target) return;
+
+      if (target.closest('[data-ny-bless-close]')) {
+        closeBless();
+        return;
+      }
+      if (target.closest('[data-ny-bless-open]')) {
+        e.preventDefault();
+        closePanel(false);
+        showBless(true);
+        return;
+      }
+      if (target.closest('[data-ny-bless-open-card]')) {
+        openBlessCard();
+        return;
+      }
+      const blessSheep = target.closest<HTMLElement>('[data-ny-bless-sheep]');
+      if (blessSheep) {
+        handleBlessSheep(blessSheep);
+        return;
+      }
+      if (target.closest('.q-ny-seal') || target.closest('[data-ny-open]')) {
+        e.preventDefault();
+        openPanel();
+        return;
+      }
+      if (target.closest('[data-ny-close]')) {
+        closePanel();
+        return;
+      }
+      if (target.closest('[data-ny-exit]')) {
+        exitPreview();
+        return;
+      }
+      if (target.closest('[data-ny-draw]')) {
+        drawSlip();
+        return;
+      }
+      const slot = target.closest<HTMLElement>('[data-ny-slot]');
+      if (slot) {
+        const id = slot.getAttribute('data-ny-slot');
+        if (id) {
+          currentSlipId = id;
+          renderPanel(false, `[data-ny-slot="${id}"]`);
+        }
+        return;
+      }
+      if (target.closest('[data-ny-fu]')) {
+        handleFu();
+        return;
+      }
+      const lantern = target.closest<HTMLElement>('[data-ny-lantern]');
+      if (lantern) {
+        handleLantern(lantern);
+        return;
+      }
+      const emis = target.closest<HTMLElement>('.q-emis');
+      if (emis && location.pathname === '/') {
+        handleEmis(emis, e as MouseEvent);
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (!docEl.classList.contains('q-newyear')) return;
+      if (e.key === 'Escape') {
+        if (document.getElementById('q-ny-bless')) {
+          closeBless();
+          return;
+        }
+        if (document.getElementById('q-ny-panel')) {
+          closePanel();
+          return;
+        }
+      }
+      if (e.key === 'Tab') {
+        const box = document.getElementById('q-ny-bless') || document.getElementById('q-ny-panel');
+        if (!box) return;
+        const items = Array.from(
+          box.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'),
+        ).filter(
+          (x) =>
+            x.offsetParent !== null &&
+            !x.closest('[inert]') &&
+            getComputedStyle(x).visibility !== 'hidden',
+        );
+        if (!items.length) return;
+        const first = items[0];
+        const last = items[items.length - 1];
+        const active = document.activeElement;
+        if (e.shiftKey && (active === first || !(active instanceof Node) || !box.contains(active))) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && (active === last || !(active instanceof Node) || !box.contains(active))) {
+          e.preventDefault();
+          first.focus();
+        }
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target instanceof HTMLElement ? e.target : null;
+      if (t && (t.isContentEditable || /^(input|textarea|select)$/i.test(t.tagName))) return;
+      if (e.key.length !== 1) return;
+      keyBuf = (keyBuf + e.key.toLowerCase()).slice(-8);
+      window.clearTimeout(keyTimer);
+      keyTimer = window.setTimeout(() => {
+        keyBuf = '';
+      }, 2500);
+      if (keyBuf.endsWith('2027')) {
+        keyBuf = '';
+        handleSecret();
+      }
+    });
+
+    /* 贺卡角落的小羊（以及其它页面里的彩蛋）派发 qingwu:ny-egg（detail: { id }） */
+    document.addEventListener('qingwu:ny-egg', (e) => {
+      if (!docEl.classList.contains('q-newyear')) return;
+      const detail = (e as CustomEvent<{ id?: string }>).detail;
+      const id = detail && typeof detail.id === 'string' ? detail.id : '';
+      if (!id || !eggById(id)) return;
+      const res = markEgg(id);
+      if (id === 'goat' && res.isNew) {
+        showToast({
+          sticker: 'emis_laugh',
+          title: '贺卡里的小羊',
+          text: '贺卡角落的小羊被你发现啦！它咩了一声，又躲回去了。',
+        });
+      }
+      refreshPanelIfOpen();
+      afterMark(res);
+    });
+  }
+
+  function boot(): void {
+    wire();
+    if (!syncRoot()) return;
+    ensureLayers();
+    scheduleBless();
+  }
+
+  document.addEventListener('astro:page-load', boot);
+  document.addEventListener('astro:before-swap', () => {
+    closeBless(false);
+    closePanel(false);
+  });
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot, { once: true });
+  } else {
+    boot();
+  }
+</script>

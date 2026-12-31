@@ -416,6 +416,17 @@ export default function Navbar({ pathname = '/' }: Props) {
         {/* 右侧动作区：搜索 + 高对比开关 + 移动端菜单。
             两个放一个容器里，免得 justify-between 把它们分到两端。 */}
         <div className="relative z-10 flex shrink-0 items-center gap-1">
+          {/* 新春福签入口：平时 newyear.css 里 display:none，只有 html.q-newyear 才显示；
+              点击由 NewYearLayer 的文档级委托接管（打开福签 / 彩蛋面板）。 */}
+          <button
+            type="button"
+            aria-label="新春福签"
+            title="新春福签 · 点开抽一张签"
+            aria-haspopup="dialog"
+            className="q-ny-seal q-press"
+          >
+            <span aria-hidden="true">福</span>
+          </button>
           {/* 搜索入口：只负责发事件，弹层在 components/SiteSearch.tsx 里（挂在 Layout）。
               这样导航栏不用背一份索引与弹层状态，两侧都能独立改。
               桌面端 Ctrl/⌘+K 直接开，这里主要给鼠标用户与手机一个可见入口。 */}

@@ -39,5 +39,7 @@
 /* 长亭（聊天室）—— 只作用于 .q-chat 前缀 */
 @import "./chat.css";
 @import "./emis.css";
+/* 新春（2027 丁未羊年）全站气氛与彩蛋 —— 平时全部 display:none，只有 html.q-newyear 生效 */
+@import "./newyear.css";
 @import "./cursor.css";
 @import "./motion.css";
