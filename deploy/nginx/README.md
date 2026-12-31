@@ -1,6 +1,9 @@
 # 服务器 nginx 配置副本
 
-线上真实生效的文件（现役机 `206.187.213.203`）在这里留一份副本，**只用于查阅与灾难重建**。
+线上真实生效的文件（现役机 `85.137.243.65`，2026-12-31 起）在这里留一份副本，**只用于查阅与灾难重建**。
+
+> 2026-12-31：旧机 `206.187.213.203` 欠费被删，新机配置即按本目录 + R2 备份恢复；
+> `matrix.conf` 已在 2026-11-28 后更新为含 443 + 8448 的正式版（与备份一致）。
 改了这里不会改变线上行为，必须另行登上服务器改并 `nginx -t && systemctl reload nginx`。
 
 | 仓库内 | 服务器路径 |
@@ -16,19 +19,19 @@
 拉（服务器 → 仓库）：
 
 ```bash
-scp -i ~/.ssh/qingwu_admin root@206.187.213.203:/etc/nginx/conf.d/00-limits.conf deploy/nginx/
-scp -i ~/.ssh/qingwu_admin root@206.187.213.203:/etc/nginx/conf.d/geoip2.conf deploy/nginx/00-geoip2.conf
-scp -i ~/.ssh/qingwu_admin root@206.187.213.203:/etc/nginx/sites-enabled/qingwu deploy/nginx/qingwu.conf
-scp -i ~/.ssh/qingwu_admin root@206.187.213.203:/etc/nginx/snippets/security-headers.conf deploy/nginx/snippets/
+scp -i ~/.ssh/qingwu_admin root@85.137.243.65:/etc/nginx/conf.d/00-limits.conf deploy/nginx/
+scp -i ~/.ssh/qingwu_admin root@85.137.243.65:/etc/nginx/conf.d/geoip2.conf deploy/nginx/00-geoip2.conf
+scp -i ~/.ssh/qingwu_admin root@85.137.243.65:/etc/nginx/sites-enabled/qingwu deploy/nginx/qingwu.conf
+scp -i ~/.ssh/qingwu_admin root@85.137.243.65:/etc/nginx/snippets/security-headers.conf deploy/nginx/snippets/
 ```
 
 推（仓库 → 服务器，**先备份**）：
 
 ```bash
-ssh -i ~/.ssh/qingwu_admin root@206.187.213.203 \
+ssh -i ~/.ssh/qingwu_admin root@85.137.243.65 \
   'cp -a /etc/nginx/sites-enabled/qingwu /data/backup/qingwu.conf.bak-$(date +%Y%m%d-%H%M)'
-scp -i ~/.ssh/qingwu_admin deploy/nginx/qingwu.conf root@206.187.213.203:/etc/nginx/sites-enabled/qingwu
-ssh -i ~/.ssh/qingwu_admin root@206.187.213.203 'nginx -t && systemctl reload nginx'
+scp -i ~/.ssh/qingwu_admin deploy/nginx/qingwu.conf root@85.137.243.65:/etc/nginx/sites-enabled/qingwu
+ssh -i ~/.ssh/qingwu_admin root@85.137.243.65 'nginx -t && systemctl reload nginx'
 ```
 
 或者用一键脚本（备份 + `nginx -t` 自动回滚 + 验证）：`bash deploy/apply-hardening-2026-11-14.sh`
