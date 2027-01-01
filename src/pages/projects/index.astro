@@ -45,6 +45,17 @@ const ROAD_LABEL = { doing: '正在做', next: '排上了队' } as const;
                   <a class="app-shot" href="/images/envcheck.png" target="_blank" rel="noopener" aria-label="打开环境检测体检页原图">
                     <img src="/images/envcheck.png" alt="爱弥斯环境检测工具的体检评分、硬件状态和系统信息" />
                   </a>
+                ) : p.slug === 'changting-android' ? (
+                  /* 长亭 Android：两张 1.10.0 实拍手机截图叠在暖色底上，点封面进发布文章。
+                     复用文章里的图（/images/blog/changting-android/），不另存一份。 */
+                  <a class="ct-shot" href="/blog/changting-android/" aria-label="读长亭 Android 的发布文章">
+                    <span class="ct-shot__phone ct-shot__phone--back">
+                      <img src="/images/blog/changting-android/02-home.webp" width="720" height="1616" alt="长亭消息列表截图：会话、最近消息、未读红点" loading="lazy" />
+                    </span>
+                    <span class="ct-shot__phone ct-shot__phone--front">
+                      <img src="/images/blog/changting-android/03-chat.webp" width="760" height="1706" alt="长亭群聊截图：置顶条、引用、语音和合并转发" loading="lazy" />
+                    </span>
+                  </a>
                 ) : (
                   <div class="api-sheet">
                     <div class="api-name">{p.kind}　/　{p.stack[0]}</div>
@@ -349,9 +360,34 @@ const ROAD_LABEL = { doing: '正在做', next: '排上了队' } as const;
   }
   .api-sheet ul { display:grid; grid-template-columns:1fr 1fr; gap:1rem; margin:1rem 0; padding:1rem 0; border-block:1px solid var(--color-hairline); }
   .api-sheet strong { color:var(--color-accent); font:400 2.1rem/1.25 var(--font-display); display:block; }
+  /* —— 长亭 Android：双手机叠放封面 —— */
+  .ct-shot {
+    position:relative; display:block; align-self:stretch; min-height:320px; overflow:hidden; text-decoration:none;
+    background:
+      radial-gradient(ellipse at 100% 0%, #ffdfa0a1, transparent 60%),
+      radial-gradient(ellipse at 0% 100%, #b6e7c980, transparent 58%),
+      linear-gradient(130deg, #f4c3cb, #f5dcd5);
+  }
+  .ct-shot__phone {
+    position:absolute; display:block; padding:5px; border-radius:clamp(20px, 2.2vw, 30px);
+    background:linear-gradient(160deg, #2b211b, #130e0b);
+    box-shadow:0 30px 50px -26px #72352c73, 0 10px 18px -12px #72352c40, inset 0 0 0 1px #ffffff14;
+    transition:transform .55s cubic-bezier(.34, 1.56, .64, 1);
+  }
+  .ct-shot__phone img { display:block; width:100%; height:auto; border-radius:clamp(15px, 1.65vw, 25px); }
+  .ct-shot__phone--back { right:5%; top:9%; width:40%; transform:rotate(6deg); z-index:1; }
+  .ct-shot__phone--front { left:8%; top:18%; width:45%; transform:rotate(-4.5deg); z-index:2; }
+  .ct-shot:hover .ct-shot__phone--front,
+  .ct-shot:focus-visible .ct-shot__phone--front { transform:rotate(-2.5deg) translateY(-7px); }
+  .ct-shot:hover .ct-shot__phone--back,
+  .ct-shot:focus-visible .ct-shot__phone--back { transform:rotate(8deg) translateY(-3px); }
+  @media (prefers-reduced-motion: reduce) {
+    .ct-shot__phone { transition:none; }
+  }
   @media (max-width:820px) {
     .q-proj__inner { grid-template-columns:minmax(0,1fr); }
     .app-shot { grid-row:1; }
+    .ct-shot { grid-row:1; min-height:340px; }
     .api-sheet { margin-top:0; }
   }
 </style>

@@ -29,6 +29,21 @@
       "link": "https://boot.qingwu.ink",
       "repo": null,
       "placeholder": false
+    },
+    {
+      "slug": "changting-android",
+      "year": "2027",
+      "name": "长亭 Android",
+      "kind": "Android 客户端",
+      "stack": ["Kotlin", "Jetpack Compose", "Matrix CS API", "SQLite", "UnifiedPush", "Rust Crypto"],
+      "summary": "给博客的长亭做的原生 Android 聊天客户端：Kotlin + Jetpack Compose，界面照着微信做，不挑服务器，换哪家 Matrix 服务器都能登。",
+      "motivation": "博客上的长亭一直只有网页版，手机上得先开浏览器、找书签、等加载，多两步就不想说话了。想给它配一个真正的 App，也顺带试试 AI 能把一个原生安卓项目推到哪一步。",
+      "hardest": "后台收消息最费劲：没接厂商推送和 FCM，只能靠进程内的 /sync 长轮询，再加 AlarmManager 每分钟一次心跳把被回收的进程拉起来，还要去掉常驻通知、引导电池优化白名单。协议适配也碎：.well-known 发现、版本协商、v3 / r0 与新旧媒体接口逐项降级，401 自动续期重放。1.10.0 又接上 Matrix 官方 Rust SDK 做了端到端加密（测试版）。",
+      "result": "1.10.0：登录、消息、文字 / 表情 / 图片 / 语音、引用回复、编辑撤回、逐条 / 合并转发、搜索、群置顶、通知与后台接收、应用内更新、端到端加密测试一应俱全。两天发了 12 个版本，安装包约 87 MB，源码与安装包都在 GitHub。",
+      "facts": ["两天 12 个版本", "0.26 s 后台通知", "0 条常驻通知", "端到端加密测试版"],
+      "link": "https://qingwu.ink/blog/changting-android/",
+      "repo": "https://github.com/hjphh11/matrixliaot",
+      "placeholder": false
     }
   ],
   "roadmap": [

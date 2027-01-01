@@ -1,0 +1,1429 @@
+---
+/*
+ * 《长亭手机版软件来了》—— 专门排版的单篇文章（长亭 Android 1.10.0）。
+ *
+ * 和普通文章（src/content/blog/*.md 走 [slug].astro）不同：
+ * 这一页走站点 Layout，**真导航栏、页脚、搜索、分享、评论区与访问统计都是站内的**；
+ * 文章自己的纸张视觉收在 `.ct` 作用域里，不碰导航 / 页脚 / 评论组件。
+ * 对应条目 src/content/blog/changting-android.md 带 custom: true，
+ * [slug].astro 会跳过它。
+ *
+ * 素材：/images/blog/changting-android/*.webp（Pixel 10 模拟器 1.10.0 实拍）
+ * 标题字体用站点子集 ZCOOL XiaoWei（--font-display），不另带字体文件。
+ */
+import Layout from '../../layouts/Layout.astro';
+import ContactExpand from '../../components/ContactExpand.tsx';
+import PostComments from '../../components/PostComments.tsx';
+import { SITE } from '../../config';
+
+const slug = 'changting-android';
+const title = '长亭手机版软件来了';
+const description = '我用 AI 给博客的长亭写了个原生安卓客户端：Kotlin + Jetpack Compose，界面照着微信做。不强制绑定 matrix 服务器，换哪家 Matrix 服务器都能登。';
+---
+
+<Layout title={`${title} · 清吾`} description={description} image={`/images/blog/${slug}/cover.webp`} bodyClass="q-ct">
+<div class="ct" id="ct-top">
+  <div class="atmo" aria-hidden="true"></div>
+  <div class="grain" aria-hidden="true"></div>
+  <div class="progress" id="progress" aria-hidden="true"></div>
+
+  <nav class="toc" aria-label="文章目录">
+  <p class="toc-title">目录</p>
+  <ol>
+    <li><a href="#what"><span>01</span>先说它是什么</a></li>
+    <li><a href="#servers"><span>02</span>不挑服务器</a></li>
+    <li><a href="#wechat"><span>03</span>照着微信做</a></li>
+    <li><a href="#done"><span>04</span>做完的事</a></li>
+    <li><a href="#notify"><span>05</span>通知和后台</a></li>
+    <li><a href="#crypto"><span>06</span>加密测试版</a></li>
+    <li><a href="#gaps"><span>07</span>还没做好的</a></li>
+    <li><a href="#download"><span>10</span>装一个试试</a></li>
+  </ol>
+</nav>
+
+  <main id="main">
+
+  <!-- ================= 首屏 ================= -->
+  <header class="hero" id="top">
+    <div class="shell hero-grid">
+      <div class="hero-copy">
+        <p class="kicker rise" style="--i:0"><i aria-hidden="true"></i>项目 · 长亭 Android 1.10.0</p>
+        <h1 class="title rise" style="--i:1">长亭<br><em>手机版软件来了</em></h1>
+        <p class="dek rise" style="--i:2">我用 AI 给博客的长亭写了个原生安卓客户端：Kotlin + Jetpack Compose，界面照着微信做。不强制绑定matrix服务器，换哪家 Matrix 服务器都能登。</p>
+        <div class="meta rise" style="--i:3">
+          <span class="meta-author"><span class="meta-avatar" aria-hidden="true">清</span>清吾</span>
+          <span class="meta-dot" aria-hidden="true"></span>
+          <time datetime="2027-01-01">2027 年 1 月 1 日</time>
+          <span class="meta-dot" aria-hidden="true"></span>
+          <span>约 12 分钟</span>
+        </div>
+        <div class="tags rise" style="--i:4" aria-label="标签">
+          <span>Android</span><span>Kotlin</span><span>Matrix</span><span>AI 开发</span>
+        </div>
+      </div>
+
+      <div class="phones rise-art" id="phones" aria-label="长亭客户端界面截图">
+        <span class="ct-chip ct-chip--a"><i aria-hidden="true"></i>Kotlin + Jetpack Compose</span>
+        <span class="ct-chip ct-chip--b">任意 Matrix 服务器</span>
+        <div class="phone phone--back">
+          <div class="phone-in"><img src="/images/blog/changting-android/02-home.webp" width="720" height="1616" alt="长亭消息列表：会话、最近消息预览与未读红点" fetchpriority="high" decoding="async"></div>
+        </div>
+        <div class="phone phone--front">
+          <div class="phone-in"><img src="/images/blog/changting-android/03-chat.webp" width="760" height="1706" alt="长亭群聊截图：绿色气泡靠右、白色气泡靠左，顶部有置顶条，还有引用、语音和合并转发" fetchpriority="high" decoding="async"></div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ================= 导语 ================= -->
+  <div class="shell">
+    <div class="lede ct-rv">
+      <div class="lede-inner">
+        <p>博客上的长亭开了也有一阵子了，不过一直只有网页版。</p>
+        <p>网页版当然能用，但聊天这件事最讲究「随手」——手机上得先开浏览器、点书签、等页面加载，登进去还得盯着那个小小的输入框。太麻烦了。当然雪也有发过类似的软件（Element X）其他挺好的</p>
+        <p>当我想自己做一个matrix聊天的软件，所有就有了这个软件</p>
+        <p>安卓原生我写得不多，所以这回基本是让 AI 来写的：我负责说「要什么、长什么样」，它负责落成 Kotlin 代码，然后我上手试、挑毛病、再让它改，做到我满意为止。</p>
+      </div>
+    </div>
+
+    <!-- 折叠目录（窄屏） -->
+    <details class="toc-inline">
+      <summary>文章目录 <small>10 节</small></summary>
+      <ol>
+        <li><a href="#what"><span>01</span>先说它是什么</a></li>
+        <li><a href="#servers"><span>02</span>不挑服务器</a></li>
+        <li><a href="#wechat"><span>03</span>照着微信做</a></li>
+        <li><a href="#done"><span>04</span>做完的事</a></li>
+        <li><a href="#notify"><span>05</span>通知和后台</a></li>
+        <li><a href="#crypto"><span>06</span>加密测试版</a></li>
+        <li><a href="#gaps"><span>07</span>还没做好的</a></li>
+                <li><a href="#download"><span>10</span>装一个试试</a></li>
+      </ol>
+    </details>
+  </div>
+
+  <!-- ================= 01 它是什么 ================= -->
+  <section class="sec" id="what">
+    <div class="shell">
+      <header class="sec-head ct-rv">
+        <span class="sec-num">01</span>
+        <h2>先让你们自带这是什么软件</h2>
+      </header>
+      <div class="prose ct-rv">
+        <p>它叫「长亭」，和博客里那个聊天室一个名字。图标是一个带绿点的白色对话气泡（图片还没有更新不知道用什么）</p>
+        <p>它不是套壳网页，也不是 React Native 或 Flutter，是正经的安卓原生：<strong>Kotlin</strong> 写逻辑，<strong>Jetpack Compose</strong>（Material 3）写界面，OkHttp 发请求，kotlinx.serialization 解 JSON，本地用原生 SQLite 存聊天记录，后台任务交给 WorkManager，离线推送接的是 UnifiedPush，端到端加密用的是 Matrix 官方 Rust SDK 的 Android 组件。</p>
+        <p>还有一点值得单独说：这个 App <mark>不经过博客的后端</mark>。它直接按 Matrix 的 Client-Server 协议跟服务器说话。</p>
+      </div>
+
+      <dl class="specs ct-rv" style="--d:80ms">
+        <div><dt>应用名</dt><dd>长亭</dd></div>
+        <div><dt>包名</dt><dd>ink.qingwu.changting</dd></div>
+        <div><dt>当前版本</dt><dd>1.10.0 · 2027-01-01</dd></div>
+        <div><dt>系统要求</dt><dd>Android 8.0 及以上</dd></div>
+        <div><dt>技术栈</dt><dd>Kotlin · Jetpack Compose</dd></div>
+        <div><dt>开源地址</dt><dd>github.com/hjphh11/<wbr>matrixliaot</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <!-- ================= 02 服务器 ================= -->
+  <section class="sec" id="servers">
+    <div class="shell">
+      <header class="sec-head ct-rv">
+        <span class="sec-num">02</span>
+        <h2>不挑服务器，只要是matrix服务器就可以登录</h2>
+      </header>
+
+      <div class="prose ct-rv">
+        <p>先说最想讲的一点：它不是「长亭」的专用客户端。</p>
+        <p>登录页的服务器一栏默认不填写，你可以随意填写matrix服务器的地址，比如：朋友自己搭的 Synapse、家里的 <code>http://192.168.1.10:8008</code>，甚至只开 <code>:8448</code> 的老服务器。用户名也可以直接写 <code>@user:server</code>，它会自己把冒号后面的域名当服务器。</p>
+        <p>按下登录之后，它不会直接发请求去进行登录，而是先去目标服务器摸一遍底：</p>
+      </div>
+
+      <ol class="flow ct-rv" style="--d:60ms">
+        <li>
+          <b>发现</b>
+          <code>/.well-known/matrix/client</code>
+          <small>看这个域名有没有把服务委派到别处，没有就继续用原地址</small>
+        </li>
+        <li>
+          <b>读版本</b>
+          <code>/_matrix/client/versions</code>
+          <small>拿到服务器声明支持的规范版本，失败再试 :8448 联邦端口</small>
+        </li>
+        <li>
+          <b>协商接口</b>
+          <code>v3 / r0 · 认证媒体 / 旧媒体</code>
+          <small>新服务器走新接口，老服务器自动退到旧接口</small>
+        </li>
+        <li>
+          <b>登录预检</b>
+          <code>GET /login</code>
+          <small>看一眼支不支持密码登录，不支持就直接说</small>
+        </li>
+      </ol>
+
+      <div class="prose ct-rv">
+        <p>登录之后也没撒手不管：拿到 refresh token 的，碰到 401 会自动换一张再把刚才的请求重放一遍；已读回执、公开房间目录、上传下载、个人资料，每一项都留了一条「老接口」的退路。说白了就是：<strong>新服务器按新的来，老服务器按老的来，你不用知道自己连的是哪种，他自己会选择和适配，保证能正常使用和连接。</strong></p>
+      </div>
+
+      <div class="tablewrap ct-rv" style="--d:40ms">
+        <table class="tbl">
+          <thead>
+            <tr><th scope="col">服务器的情况</th><th scope="col">长亭的做法</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>用 <code>.well-known</code> 把服务委派到别处</td><td>先读它，找到真正的 homeserver 地址</td></tr>
+            <tr><td>支持 <code>v1.x</code> 规范</td><td>走 <code>/_matrix/client/v3</code></td></tr>
+            <tr><td>只认 <code>r0.x</code> 的老服务器</td><td>退回 <code>/_matrix/client/r0</code></td></tr>
+            <tr><td>规范 ≥ v1.11</td><td>认证媒体 <code>/_matrix/client/v1/media/*</code></td></tr>
+            <tr><td>更老的服务器</td><td>旧媒体接口 <code>/_matrix/media/v3/*</code></td></tr>
+            <tr><td>规范 ≥ v1.3</td><td>登录时申请 refresh token，401 自动续期重放</td></tr>
+            <tr><td>目录 / 已读回执 / 上传等单项</td><td>新接口不行，自动换旧接口再来一次</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="prose ct-rv">
+        <p>拿博客那台服务器试了试探测：Synapse 1.167.1，声明支持 r0.0.1 到 v1.17，支持密码登录，well-known 也正常——App 走的是 v3 加认证媒体。碰到只认 r0 的老服务器时，「我」页会把降级后的协议画像老老实实列出来：</p>
+      </div>
+
+      <div class="duo">
+        <figure class="ct-rv">
+          <button class="shot" type="button" data-zoom aria-label="放大查看：连老服务器时的「我」页">
+            <img src="/images/blog/changting-android/09-me-legacy.webp" width="540" height="1212" alt="连老服务器时的「我」页截图：规范版本 r0.6.1，API 前缀 /_matrix/client/r0，旧版媒体接口" loading="lazy" decoding="async" data-cap="连老服务器时的「我」页：规范 r0.6.1、API 前缀 /_matrix/client/r0、旧版媒体接口 /_matrix/media/v3，全部由 App 自己协商。">
+          </button>
+          <figcaption>连老服务器时的「我」页：规范 r0.6.1、API 前缀 <code>/_matrix/client/r0</code>、旧版媒体接口，全是它在连接的时候自己协商出来的。</figcaption>
+        </figure>
+        <div class="duo-side ct-rv" style="--d:80ms">
+          <h3>老服务器也不至于没有</h3>
+          <p>这一页不是装饰。服务器地址、服务端实现、规范版本、当前用的 API 前缀和媒体接口，连「哪些能力是靠降级换来的」都一条条写清楚。</p>
+          <p>登录的时候，按钮上也会实时显示走到了哪一步：「检测服务器 → 已适配 XXX · 规范 vX · 认证 / 旧版媒体 → 正在登录」。会把一些报错的信息翻译为中文：连错了、密码错了、根本不是 Matrix 服务器等。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 03 界面 ================= -->
+  <section class="sec" id="wechat">
+    <div class="shell">
+      <header class="sec-head ct-rv">
+        <span class="sec-num">03</span>
+        <h2>页面照着微信的样子做</h2>
+      </header>
+
+      <div class="prose ct-rv">
+        <p>界面就照抄微信的了，因为我感觉微信的页面做的还行</p>
+        <p>底部三有个 tab：消息、通讯录、我。消息页顶上写「长亭」，后面跟着未读总数；每个会话是头像、名字、一句最近消息和右上角的时间，未读是红点，超过 99 写成 99+。点进聊天页：自己的消息是靠右的绿色气泡，对方是左边的白色气泡，群聊会在气泡上方标昵称，每 5 分钟插一条灰色时间。输入框左边是表情按钮，右边是加号；框里有字的时候，右边才冒出绿色的「发送」。对方在打字，标题下面会写「对方正在输入…」。</p>
+      </div>
+
+      <div class="swatches ct-rv" style="--d:60ms">
+        <div class="swatch">
+          <div class="swatch-color" style="background:#07C160"><span>#07C160</span></div>
+          <p>微信绿<small>按钮、发送、未读</small></p>
+        </div>
+        <div class="swatch">
+          <div class="swatch-color" style="background:#95EC69"><span>#95EC69</span></div>
+          <p>自己的气泡<small>靠右，黑字</small></p>
+        </div>
+        <div class="swatch">
+          <div class="swatch-color" style="background:#FFFFFF"><span>#FFFFFF</span></div>
+          <p>对方的气泡<small>靠左，带头像</small></p>
+        </div>
+        <div class="swatch">
+          <div class="swatch-color" style="background:#EDEDED"><span>#EDEDED</span></div>
+          <p>聊天背景<small>整页浅灰</small></p>
+        </div>
+      </div>
+      <p class="fig-note ct-rv">色值是照着开源的仿微信 Compose 项目对的，不是凭感觉调的。</p>
+
+      <div class="prose ct-rv" style="margin-top:1.6rem">
+        <p>当然也有 Matrix 自己的东西：别人给消息点的表情回应会收在气泡下面（<code>👍 2</code> 这种）；已读回执和「正在输入」是协议本身就有的的功能，不用自己造。图片点开是全屏黑底，能双击、双指缩放、拖着看，长按存原图，也能在右下角保存。长按一条消息，可以进行引用、复制、编辑、撤回、删除；长按会话，可以有这些功能：已读 / 未读、置顶、隐藏、删除。</p>
+      </div>
+
+      <!-- 截图横滑画廊 -->
+      <div class="gallery ct-rv">
+        <div class="rail-head">
+          <p class="rail-note">都是在 Pixel 10 模拟器上实拍的软件图片</p>
+          <div class="rail-btns">
+            <button class="iconbtn" type="button" data-rail="-1" aria-label="上一组截图">
+              <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4 6 9l5 5"/></svg>
+            </button>
+            <button class="iconbtn" type="button" data-rail="1" aria-label="下一组截图">
+              <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 4 5 5-5 5"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="rail" id="rail" tabindex="0" aria-label="界面截图横向列表">
+          <figure>
+            <button class="shot" type="button" data-zoom aria-label="放大查看：登录页">
+              <img src="/images/blog/changting-android/01-login.webp" width="540" height="1212" alt="登录页：服务器地址、用户名、密码和绿色登录按钮" loading="lazy" decoding="async" data-cap="登录：服务器地址、用户名、密码；登录时会自动检测 Matrix 服务器版本和媒体接口。">
+            </button>
+            <figcaption><b>登录</b>服务器可以自己改，登录时自动探测版本</figcaption>
+          </figure>
+          <figure>
+            <button class="shot" type="button" data-zoom aria-label="放大查看：消息列表">
+              <img src="/images/blog/changting-android/02-home.webp" width="720" height="1616" alt="消息列表：会话、最近一条消息、未读红点和底部三栏导航" loading="lazy" decoding="async" data-cap="消息列表：未读红点、最近一条消息和时间，底部是消息 / 通讯录 / 我三栏。">
+            </button>
+            <figcaption><b>消息列表</b>未读红点、最近一条消息，底部三栏</figcaption>
+          </figure>
+          <figure>
+            <button class="shot" type="button" data-zoom aria-label="放大查看：群聊页">
+              <img src="/images/blog/changting-android/03-chat.webp" width="760" height="1706" alt="群聊页：顶部置顶条，绿色气泡靠右，带引用、语音时长和合并转发卡片" loading="lazy" decoding="async" data-cap="群聊：顶部是群置顶条，气泡下方是引用，语音带时长，下面是合并转发卡片。">
+            </button>
+            <figcaption><b>群聊</b>置顶条、引用、语音、合并转发</figcaption>
+          </figure>
+          <figure>
+            <button class="shot" type="button" data-zoom aria-label="放大查看：按住说话">
+              <img src="/images/blog/changting-android/04-voice-record.webp" width="540" height="1212" alt="按住说话界面：中间是绿色波形气泡，下面有取消和滑到这里转文字" loading="lazy" decoding="async" data-cap="按住说话：上滑取消，滑到右边转成文字。">
+            </button>
+            <figcaption><b>按住说话</b>上滑取消，滑到右边转文字</figcaption>
+          </figure>
+          <figure>
+            <button class="shot" type="button" data-zoom aria-label="放大查看：表情面板">
+              <img src="/images/blog/changting-android/05-emoji.webp" width="540" height="1212" alt="表情面板：搜索、收藏、最近使用和全部表情" loading="lazy" decoding="async" data-cap="表情面板：能搜索、收藏，有最近使用，下面是全部表情。">
+            </button>
+            <figcaption><b>表情面板</b>搜索、收藏、最近使用，下面是全部表情</figcaption>
+          </figure>
+          <figure>
+            <button class="shot" type="button" data-zoom aria-label="放大查看：长按消息菜单">
+              <img src="/images/blog/changting-android/06-message-actions.webp" width="540" height="1212" alt="长按消息弹出的菜单：转发、复制、删除、多选、引用、置顶" loading="lazy" decoding="async" data-cap="长按消息：转发、复制、删除、多选、引用、置顶。">
+            </button>
+            <figcaption><b>长按消息</b>转发、复制、删除、多选、引用、置顶</figcaption>
+          </figure>
+          <figure>
+            <button class="shot" type="button" data-zoom aria-label="放大查看：多选消息">
+              <img src="/images/blog/changting-android/07-multiselect.webp" width="540" height="1212" alt="多选消息界面：勾选几条消息后逐条转发或合并转发" loading="lazy" decoding="async" data-cap="多选：勾选几条消息，可以逐条转发，也可以合并转发。">
+            </button>
+            <figcaption><b>多选消息</b>逐条转发，或者合并转发</figcaption>
+          </figure>
+          <figure>
+            <button class="shot" type="button" data-zoom aria-label="放大查看：选择转发对象">
+              <img src="/images/blog/changting-android/08-forward-target.webp" width="540" height="1212" alt="选择转发对象：联系人和聊天室列表" loading="lazy" decoding="async" data-cap="选择转发对象：挑联系人或聊天室。">
+            </button>
+            <figcaption><b>转发对象</b>挑联系人或聊天室</figcaption>
+          </figure>
+          <figure>
+            <button class="shot" type="button" data-zoom aria-label="放大查看：搜索">
+              <img src="/images/blog/changting-android/09-search.webp" width="540" height="1212" alt="搜索聊天记录：按日期、图片与视频、文件、链接、音乐与音频、合并记录、引用分类" loading="lazy" decoding="async" data-cap="搜索：按日期、图片、文件、链接、音频、合并记录等分类找。">
+            </button>
+            <figcaption><b>搜索</b>按日期、图片、文件、链接、语音等分类找</figcaption>
+          </figure>
+          <figure>
+            <button class="shot" type="button" data-zoom aria-label="放大查看：聊天信息">
+              <img src="/images/blog/changting-android/10-room-info.webp" width="540" height="1212" alt="聊天信息页：群头像、成员、群聊名称、公告、置顶、端到端加密和加载全部聊天记录" loading="lazy" decoding="async" data-cap="聊天信息：群头像、成员、公告、加密开关，还能一键加载全部聊天记录。">
+            </button>
+            <figcaption><b>聊天信息</b>群头像、成员、公告、加密、加载全部历史</figcaption>
+          </figure>
+          <figure>
+            <button class="shot" type="button" data-zoom aria-label="放大查看：通讯录">
+              <img src="/images/blog/changting-android/11-contacts.webp" width="540" height="1212" alt="通讯录：联系人列表，右边是继续聊和发消息按钮" loading="lazy" decoding="async" data-cap="通讯录：点一下直接开聊。">
+            </button>
+            <figcaption><b>通讯录</b>点一下直接开聊</figcaption>
+          </figure>
+          <figure>
+            <button class="shot" type="button" data-zoom aria-label="放大查看：设置页">
+              <img src="/images/blog/changting-android/12-me.webp" width="540" height="1212" alt="设置页：消息通知、存储与聊天记录、消息同步、服务器与协议、检查更新" loading="lazy" decoding="async" data-cap="设置：消息通知、存储与聊天记录、消息同步、服务器与协议、检查更新。">
+            </button>
+            <figcaption><b>我 / 设置</b>消息通知、存储、同步、服务器、检查更新</figcaption>
+          </figure>
+          <figure>
+            <button class="shot" type="button" data-zoom aria-label="放大查看：个人资料">
+              <img src="/images/blog/changting-android/13-profile.webp" width="540" height="1212" alt="个人资料页：头像、名字和设备 ID" loading="lazy" decoding="async" data-cap="个人资料：头像、名字、设备 ID。">
+            </button>
+            <figcaption><b>个人资料</b>头像、名字、设备 ID</figcaption>
+          </figure>
+          <figure>
+            <button class="shot" type="button" data-zoom aria-label="放大查看：检查更新">
+              <img src="/images/blog/changting-android/14-update.webp" width="540" height="1212" alt="检查更新页：当前已是最新版本 长亭 Android 1.10.0，下面是 GitHub 与雨云两个下载源" loading="lazy" decoding="async" data-cap="检查更新：当前 1.10.0，GitHub 和雨云两个下载源可选。">
+            </button>
+            <figcaption><b>检查更新</b>GitHub 和雨云两个下载源</figcaption>
+          </figure>
+          <figure>
+            <button class="shot" type="button" data-zoom aria-label="放大查看：服务器与协议">
+              <img src="/images/blog/changting-android/17-server.webp" width="540" height="1212" alt="服务器与协议页：服务器地址、服务端、规范版本 v1.17、API 前缀、媒体接口、登录方式" loading="lazy" decoding="async" data-cap="服务器与协议：规范版本、API 前缀、媒体接口和登录方式都在这一页。">
+            </button>
+            <figcaption><b>服务器与协议</b>版本、API 前缀、媒体接口</figcaption>
+          </figure>
+          <figure>
+            <button class="shot" type="button" data-zoom aria-label="放大查看：公开房间">
+              <img src="/images/blog/changting-android/18-discover.webp" width="540" height="1212" alt="公开房间目录：清吾茶室、长亭大厅、胶片与相机，右侧是加入或进入按钮" loading="lazy" decoding="async" data-cap="公开房间：逛服务器上的公开房间，已经加入的可以直接进入。">
+            </button>
+            <figcaption><b>公开房间</b>逛服务器上的公开房间，点一下加入</figcaption>
+          </figure>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 04 功能清单 ================= -->
+  <section class="sec" id="done">
+    <div class="shell">
+      <header class="sec-head ct-rv">
+        <span class="sec-num">04</span>
+        <h2>已经做完的事</h2>
+        <p class="sec-sub">按模块列一遍，免得回头自己也忘了。</p>
+      </header>
+
+      <ol class="ledger">
+        <li class="ct-rv">
+          <b>登录与协议自适应</b>
+          <p>自选服务器，能填域名、http 内网地址、<code>:8448</code>，也能直接填完整 Matrix ID；密码可显隐；登录时实时显示「检测服务器 → 已适配 XXX · 规范 vX → 正在登录」；错误提示都翻成了中文；登过一次，下次直接进。</p>
+        </li>
+        <li class="ct-rv">
+          <b>消息列表</b>
+          <p>头像、名称、最近一条消息、时间（今天 HH:mm / 昨天 / 周几 / 日期）；未读红点，超过 99 写 99+；群邀请单独一行，能拒能接；断线时有黄色提示条；下拉刷新。</p>
+        </li>
+        <li class="ct-rv">
+          <b>聊天</b>
+          <p>绿气泡靠右、白气泡靠左，群聊显示发言人；5 分钟一条时间分隔；系统消息和撤回提示；发送中转圈，失败显示红色「!」，点一下重来；「正在输入…」写在标题下面；进房间自动发已读。</p>
+        </li>
+        <li class="ct-rv">
+          <b>文字、表情、图片、语音</b>
+          <p>64 个常用 emoji 的表情面板；系统相册选图上传，最多 25 MB；图片点开全屏黑底，能双击、双指缩放、拖动、存原图；语音按住录音、上滑取消，气泡上有播放动画和录音波形，Android 13 以上还能把语音转成文字放进输入框（依赖系统的本地识别，还没在真机上验收）。</p>
+        </li>
+        <li class="ct-rv">
+          <b>引用、编辑与转发</b>
+          <p>文字和图片都能引用，引用卡片带原作者和缩略图，点一下跳回原消息；自己的消息能编辑文字或图片说明，也能请求撤回；多选之后可以逐条转发或合并转发；长按还能复制文字或图片、删掉本机这一条。</p>
+        </li>
+        <li class="ct-rv">
+          <b>搜索</b>
+          <p>聊天记录、会话、通讯录都能搜，分类列出来；本机记录可以按会话清理，也能全选清理。</p>
+        </li>
+        <li class="ct-rv">
+          <b>群聊</b>
+          <p>消息页右上角加号：创建私密房间、多选邀请、按 ID 或别名加入（<code>#room:server</code>、<code>!id:server</code>）、逛服务器上的公开房间；群里能改群名、公告、头像，能看成员网格、搜成员、标角色；群置顶在顶部展开，点一下定位到原文；非私聊的群可以退出。</p>
+        </li>
+        <li class="ct-rv">
+          <b>通讯录</b>
+          <p>把所有已加入房间的成员去重聚在一起，显示昵称和 Matrix ID；点一下直接开聊——已经建过私聊房间就直接进，没有就当场建一个并邀请对方。</p>
+        </li>
+        <li class="ct-rv">
+          <b>我 / 设置</b>
+          <p>换头像（能裁剪）、改显示名字、看个人资料页和设备 ID；协议画像和「协议自动适配」能力清单；同步状态、上次同步时间、重新同步；图片缓存和头像缓存分开清；新消息通知开关、后台接收状态、电池白名单入口；检查更新；退出登录。</p>
+        </li>
+        <li class="ct-rv">
+          <b>应用内更新</b>
+          <p>打开应用自动检查；GitHub 和雨云两个下载源，哪个不行自动换另一个；显示更新说明和进度，能取消；装之前核对文件大小、SHA-256、包名、版本和签名，再交给系统安装。</p>
+        </li>
+        <li class="ct-rv">
+          <b>本地数据</b>
+          <p>SQLite 存房间、消息、成员和元数据；头像缓存 32 MB、图片缓存 224 MB；冷启动先拿缓存把列表秒开，再后台增量同步；先显示最近 300 条，往上翻或点「加载全部」再向服务器要更早的。</p>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- ================= 05 通知和后台 ================= -->
+  <section class="sec" id="notify">
+    <div class="shell">
+      <header class="sec-head ct-rv">
+        <span class="sec-num">05</span>
+        <h2>通知和后台</h2>
+      </header>
+
+      <div class="prose ct-rv">
+        <p>聊天软件最要命的问题是：退到后台了，消息还来不来？能不能收到消息</p>
+        <p>微信能秒收，是因为它走的是系统级推送通道——厂商在自己系统里给它留了位置，进程死了系统也会把它叫起来。这条路个人开发者走不了：要厂商开发者账号、要签名绑定、要服务端网关。FCM 是另一条路，国内环境还多一层。</p>
+        <p>我没接这些（因为我接不了）。所有长亭用的是下面的方法</p>
+      </div>
+
+      <div class="paths">
+        <div class="path ct-rv">
+          <div class="path-head">
+            <span class="path-tag">默认 · 开箱即用</span>
+            <h3>自己养着连接</h3>
+          </div>
+          <ol class="steps">
+            <li><b>登录后就挂着一条 <code>/sync</code> 长轮询</b>：进程活着就一直在收，退到后台、锁屏照收。</li>
+            <li><b>进程被回收、划掉，或者手机重启了</b>：AlarmManager 约每分钟一次的心跳把进程叫起来，接回长轮询，最迟一分钟左右恢复。</li>
+            <li><b>开机、应用更新后</b>，BootReceiver 自己把连接恢复，不需要你点开 App；WorkManager 每 15 分钟再兜一层底。</li>
+            <li><b>没有前台服务，通知栏里也没有常驻通知</b>（1.4.0 起去掉了）。</li>
+          </ol>
+        </div>
+        <div class="path path--alt ct-rv" style="--d:90ms">
+          <div class="path-head">
+            <span class="path-tag">可选 · UnifiedPush</span>
+            <h3>真·离线推送</h3>
+          </div>
+          <ol class="steps">
+            <li>手机上装了 <b>ntfy</b> 这类 UnifiedPush 分发器，就自动改用它。</li>
+            <li><b>向服务器注册 pusher</b>：进程不在了，服务器把事件交给推送网关，再叫醒长亭。</li>
+            <li>这时长亭自己连心跳都不留；<b>没装分发器也完全不影响默认方式</b>。</li>
+          </ol>
+        </div>
+      </div>
+
+      <div class="prose ct-rv">
+        <p>代价：得把长亭加进<strong>电池优化白名单</strong>（第一次进首页会引导你加，你也可以选择不加），不然系统会把后台进程冻住；部分国产 ROM 还要放行自启动和后台运行；在系统设置里点了「强行停止」的话，就真的强制停止了，只能重新打开一次，才能接着收信息</p>
+      </div>
+
+      <div class="stats ct-rv" style="--d:40ms">
+        <div class="stat"><b>0.26 s</b><span>退到后台后，新消息弹出通知</span></div>
+        <div class="stat"><b>21–31 s</b><span>进程被 kill -9 后，心跳把它拉起来并送达期间的消息</span></div>
+        <div class="stat"><b>0.24 s</b><span>重启手机、不打开 App，发来的消息照样到达</span></div>
+        <div class="stat"><b>11 ms</b><span>UnifiedPush 推送到达后直出通知</span></div>
+        <div class="stat"><b>20–40 ms</b><span>下拉刷新一轮增量同步（消息列表 36 ms，通讯录 21 ms）</span></div>
+        <div class="stat"><b>0 条</b><span>通知栏里的常驻通知</span></div>
+      </div>
+      <p class="fig-note ct-rv">数字来自开发时的实测：Pixel 10 模拟器 + 本地 mock 服务器，不是线上真实服务器。</p>
+
+      <div class="duo" style="margin-top:2rem">
+        <figure class="ct-rv">
+          <button class="shot" type="button" data-zoom aria-label="放大查看：新消息通知到达时的通知栏">
+            <img src="/images/blog/changting-android/16-notification.webp" width="720" height="1616" alt="手机通知栏截图：只有一条长亭的新消息通知，没有常驻通知" loading="lazy" decoding="async" data-cap="新消息通知到达时的通知栏：只有新消息，没有长亭的常驻通知。">
+          </button>
+          <figcaption>通知栏里只有新消息，没有常驻通知。</figcaption>
+        </figure>
+        <figure class="ct-rv" style="--d:80ms">
+          <button class="shot" type="button" data-zoom aria-label="放大查看：消息通知设置页">
+            <img src="/images/blog/changting-android/15-notify-settings.webp" width="540" height="1212" alt="消息通知设置页：新消息通知开关、系统通知权限、后台运行、后台接收和离线推送增强" loading="lazy" decoding="async" data-cap="消息通知：新消息通知开关、后台接收状态，离线推送增强是可选项。">
+          </button>
+          <figcaption>消息通知页：后台接收状态和离线推送增强都在这一页。</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 06 加密 ================= -->
+  <section class="sec" id="crypto">
+    <div class="shell">
+      <header class="sec-head ct-rv">
+        <span class="sec-num">06</span>
+        <h2>加密，先叫它「测试版」</h2>
+      </header>
+
+      <div class="prose ct-rv">
+        <p>1.10.0 加了端到端加密。但我在更新说明里写的是「测试功能」</p>
+        <p>它是怎么做的：用 Matrix 官方的 <strong>Rust 加密组件</strong>处理设备密钥、密钥交换和消息加解密；每个用户、每台设备一个独立的 OlmMachine，密钥库口令交给 Android Keystore 看管；附件单独加密，还会校验完整性。加密房间里的文字、引用、编辑、转发、图片、语音，都走这条路。</p>
+      </div>
+
+      <aside class="note ct-rv" aria-label="测试版注意事项">
+        <span class="note-label">测试版 · 存在的问题</span>
+        <ul class="amber">
+          <li>房间一旦开了加密就<strong>不能撤销</strong>，以前发的明文也不会补加密；</li>
+          <li>允许没验证过的设备参与，<strong>设备验证还没做</strong>；</li>
+          <li>没有密钥备份和恢复。换手机、退出登录、重装，以前的加密消息可能就解不开了；</li>
+          <li>本机 SQLite 里存的是解密后的内容；群名、头像、公告、置顶事件的 ID，服务器仍然看得到。</li>
+        </ul>
+      </aside>
+
+    </div>
+  </section>
+
+  <!-- ================= 07 还没做好的 ================= -->
+  <section class="sec" id="gaps">
+    <div class="shell">
+      <header class="sec-head ct-rv">
+        <span class="sec-num">07</span>
+        <h2>还没做好的地方</h2>
+      </header>
+
+      <div class="prose ct-rv">
+        <ul class="amber">
+          <li>视频、文件目前只显示成一张卡片，不能发、不能下载播放；能发的是文字、表情、图片和语音。</li>
+          <li>没接厂商推送和 FCM。进程被杀之后靠心跳，最迟得等一分钟左右；系统「强行停止」后要重新打开一次 App 才能恢复。</li>
+          <li>通知不能分组静音，也没有通知栏直接回复。</li>
+          <li>不支持多账号，没有线程折叠（<code>m.thread</code>），表情回应只能看、不能发。</li>
+          <li>登录凭据（token）明文存在 SharedPreferences 里；为了能连自建的 http 服务器，App 全局允许了明文流量。</li>
+          <li>只有调试签名，安装时系统会提示「未知来源」；也还没配正式的发布签名。</li>
+          <li>有几项和真实服务器的联调还没做，比如推送网关注册，目前只在本地 mock 上跑通过。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+
+
+
+  <!-- ================= 10 下载 ================= -->
+  <section class="sec download" id="download">
+    <div class="shell">
+      <div class="cta ct-rv">
+        <div>
+          <p class="cta-kicker"><i aria-hidden="true"></i>长亭 Android · 1.10.0</p>
+          <h2>装一个试试</h2>
+          <p class="cta-desc">Android 8.0 及以上，约 87 MB，调试签名。安装的时候系统会提示「未知来源」，允许这一次就好。</p>
+          <ul class="cta-facts">
+            <li>v1.10.0</li>
+            <li>91,122,288 字节</li>
+            <li>minSdk 26</li>
+            <li>debug 签名</li>
+            <li>包名 ink.qingwu.changting</li>
+          </ul>
+        </div>
+        <div>
+          <div class="cta-actions">
+            <a class="btn btn--primary" href="https://github.com/hjphh11/matrixliaot/releases/download/v1.10.0/changting-1.10.0-debug.apk" target="_blank" rel="noopener">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8m0 0 3-3m-3 3L5 7M2.5 13h11"/></svg>
+              GitHub Releases 下载
+            </a>
+            <a class="btn btn--ghost" href="https://cn-nb1.rains3.com/qingwu/changting/changting-1.10.0-debug.apk" target="_blank" rel="noopener">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8m0 0 3-3m-3 3L5 7M2.5 13h11"/></svg>
+              雨云备用下载
+            </a>
+            <a class="btn btn--quiet" href="https://github.com/hjphh11/matrixliaot/releases" target="_blank" rel="noopener">看更新说明与历史版本 →</a>
+          </div>
+          <div class="hash">
+            <div class="hash-head">
+              <span class="hash-label">APK SHA-256</span>
+              <button class="copybtn" type="button" id="copy-hash" data-hash="00faf646470920339c1066e428570d26bce3c3c60b75ebe6c69ba01b8f52b6bb">复制</button>
+            </div>
+            <code>00faf646470920339c1066e428570d26bce3c3c60b75ebe6c69ba01b8f52b6bb</code>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+  <dialog class="lb" id="lb" aria-label="截图预览">
+  <div class="lb-box">
+    <button class="lb-close" type="button" id="lb-close" aria-label="关闭预览">
+      <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l10 10M14 4 4 14"/></svg>
+    </button>
+    <div class="lb-frame"><img id="lb-img" src="" alt=""></div>
+    <p class="lb-cap" id="lb-cap"></p>
+  </div>
+</dialog>
+</div>
+
+{/* 文末：分享 + 评论区（和普通文章页同一套组件、同一套统一身份与后端）。
+    放在 .ct 外层：文章自己的 a / button 规则不会把组件样式带歪。 */}
+<div class="ct-tail">
+  <div class="ct-tail__in">
+    <div class="ct-tail__share">
+      <ContactExpand
+        client:load
+        variant="share"
+        label="分享"
+        url={`${SITE.url}/blog/changting-android`}
+        title={title}
+        email={SITE.email}
+      />
+    </div>
+    <PostComments client:visible path="/blog/changting-android" />
+  </div>
+</div>
+</Layout>
+
+<style>
+
+/* ==========================================================================
+   长亭，装进口袋了 —— 文章页
+   风格：清吾博客的暖色纸面（奶油白 / 绯红 / 琥珀 / 玫瑰）+ 编辑部排版
+   字体：标题 ZCOOL XiaoWei（本地子集，与博客一致） · 正文系统黑体 · 标签等宽
+   ========================================================================== */
+
+/* ---------- 字体（标题字取自博客子集，避免外链依赖） ---------- */
+.ct {
+  /* 颜色 —— 全部来自博客设计令牌 */
+  --bg: #fdf6f0;
+  --bg-2: #f9efe5;
+  --paper: #fffaf5;
+  --paper-strong: #fffdf9;
+  --ink: #4a3728;
+  --muted: rgba(74, 55, 40, .84);
+  --subtle: rgba(74, 55, 40, .68);
+  --crimson: #c23a55;
+  --crimson-deep: #a8324a;
+  --crimson-ink: #8f2f46;
+  --rose: #f6a5b8;
+  --amber: #e8b04b;
+  --brown: #8b5a3c;
+  --wechat: #07c160;
+  --bubble: #95ec69;
+  --hairline: rgba(194, 58, 85, .16);
+  --hairline-strong: rgba(194, 58, 85, .30);
+
+  /* 版心 */
+  --shell: 1180px;
+  --wide: 1120px;
+  --prose: 700px;
+  --gutter: clamp(1.15rem, 4vw, 2.5rem);
+
+  /* 字体栈 */
+  --font-display: "ZCOOL XiaoWei", "Noto Serif SC", "Songti SC", "STSong", "SimSun", serif;
+  --font-body: "PingFang SC", "Hiragino Sans GB", "HarmonyOS Sans SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, "Cascadia Mono", Consolas, monospace;
+
+  /* 动效 */
+  --ease-out: cubic-bezier(.22, .61, .36, 1);
+  --ease-out-expo: cubic-bezier(.16, 1, .3, 1);
+  --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+  --spring-press: cubic-bezier(.34, 2.2, .5, 1);
+}
+
+/* ---------- 基础 ---------- */
+.ct, .ct *, .ct *::before, .ct *::after { box-sizing: border-box; }
+.ct {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 17px;
+  line-height: 1.9;
+  letter-spacing: .01em;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+.ct ::selection { background: rgba(194, 58, 85, .18); }
+.ct img { max-width: 100%; }
+a { color: var(--crimson); text-underline-offset: .2em; text-decoration-thickness: 1px; }
+a:hover { color: var(--crimson-deep); }
+.ct button { font-family: inherit; }
+:focus-visible { outline: 2px solid var(--crimson); outline-offset: 3px; border-radius: 8px; }
+/* ---------- 背景氛围：暖色光晕 + 颗粒 ---------- */
+.atmo { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.atmo::before {
+  content: "";
+  position: absolute; inset: -22%;
+  background:
+    radial-gradient(46rem 34rem at 6% -8%, rgba(246, 165, 184, .44), transparent 62%),
+    radial-gradient(48rem 36rem at 100% 2%, rgba(232, 176, 75, .26), transparent 60%),
+    radial-gradient(52rem 40rem at 48% 112%, rgba(246, 165, 184, .22), transparent 60%);
+  filter: blur(12px);
+}
+.grain {
+  position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: .05; mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.6'/%3E%3C/svg%3E");
+}
+
+/* ---------- 阅读进度 ---------- */
+.progress {
+  position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 70;
+  transform: scaleX(0); transform-origin: 0 50%;
+  background: linear-gradient(90deg, var(--crimson), #e07a8c 55%, var(--amber));
+  will-change: transform;
+}
+
+/* ---------- 版心 ---------- */
+.shell { width: min(var(--shell), 100% - 2 * var(--gutter)); margin-inline: auto; }
+main { position: relative; z-index: 2; }
+
+/* ---------- 首屏 ---------- */
+.hero { position: relative; overflow: hidden; padding: clamp(6.4rem, 11vw, 8.8rem) 0 clamp(2.4rem, 5vw, 4rem); }
+.hero::before {
+  content: ""; position: absolute; inset: 0 -12% auto; height: 105%; z-index: -1; pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='340' height='340' viewBox='0 0 340 340'%3E%3Cg fill='none' stroke='%23c23a55' stroke-opacity='.13' stroke-width='1.2'%3E%3Cpath d='M42 44h92a18 18 0 0 1 18 18v28a18 18 0 0 1-18 18H78l-16 14v-14H42a18 18 0 0 1-18-18V62a18 18 0 0 1 18-18z'/%3E%3Cpath d='M196 196h74a17 17 0 0 1 17 17v24a17 17 0 0 1-17 17h-56l-13 12v-12h-5a17 17 0 0 1-17-17v-24a17 17 0 0 1 17-17z'/%3E%3C/g%3E%3C/svg%3E") repeat;
+  background-size: 340px 340px;
+  mask-image: radial-gradient(68% 76% at 80% 40%, #000 20%, transparent 74%);
+}
+.hero-grid { display: grid; gap: clamp(2.2rem, 5vw, 3.5rem); align-items: center; }
+@media (min-width: 960px) { .hero-grid { grid-template-columns: minmax(0, 1.06fr) minmax(0, .94fr); } }
+
+.kicker {
+  display: inline-flex; align-items: center; gap: .55rem; margin: 0;
+  padding: .42rem .95rem .42rem .72rem; border-radius: 999px;
+  background: rgba(255, 250, 245, .82); border: 1px solid var(--hairline);
+  font-family: var(--font-mono); font-size: 12.5px; letter-spacing: .04em; color: var(--brown);
+}
+.kicker i { width: 8px; height: 8px; border-radius: 50%; background: var(--wechat); box-shadow: 0 0 0 4px rgba(7, 193, 96, .16); }
+h1.title {
+  font-family: var(--font-display); font-weight: 400;
+  font-size: clamp(2.55rem, 5.65vw, 5.1rem); line-height: 1.1; letter-spacing: .01em;
+  margin: 1.35rem 0 1.25rem; color: var(--ink);
+}
+h1.title em {
+  font-style: normal; color: var(--crimson);
+  padding-bottom: .13em;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 12' preserveAspectRatio='none'%3E%3Cpath d='M3 8 C 30 2, 55 11, 85 6 S 145 2, 197 7' fill='none' stroke='%23e8b04b' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat center bottom / 100% .28em;
+}
+.dek { font-size: clamp(1.04rem, 1.35vw, 1.2rem); line-height: 1.9; color: var(--muted); max-width: 33em; margin: 0 0 1.55rem; text-wrap: pretty; }
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .85rem; font-size: 14px; color: var(--muted); }
+.meta-author { display: inline-flex; align-items: center; gap: .5rem; font-weight: 600; color: var(--ink); }
+.meta-avatar {
+  width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+  background: linear-gradient(145deg, #d5506b, var(--crimson));
+  color: #fff; font-family: var(--font-display); font-size: 15px; line-height: 1;
+}
+.meta-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--rose); }
+.tags { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: 1.05rem; }
+.tags span {
+  font-family: var(--font-mono); font-size: 12px; letter-spacing: .02em;
+  padding: .28rem .72rem; border-radius: 999px;
+  background: rgba(246, 165, 184, .2); color: var(--crimson-ink);
+}
+
+/* 首屏手机 */
+.phones { position: relative; height: clamp(420px, 44vw, 590px); --px: 0; --py: 0; }
+.phone {
+  position: absolute; margin: 0; width: clamp(146px, 17vw, 232px);
+  padding: 6px; border-radius: clamp(26px, 3vw, 40px);
+  background: linear-gradient(160deg, #2b211b, #130e0b);
+  box-shadow:
+    0 42px 74px -32px rgba(74, 55, 40, .68),
+    0 14px 26px -14px rgba(194, 58, 85, .3),
+    inset 0 0 0 1px rgba(255, 255, 255, .08);
+  transform: rotate(var(--rot, 0deg)) translate3d(calc(var(--px) * 7px), calc(var(--py) * 7px), 0);
+  transition: transform .6s var(--ease-out);
+}
+.phone-in { border-radius: inherit; }
+.phone img { display: block; width: 100%; height: auto; border-radius: calc(clamp(26px, 3vw, 40px) - 6px); }
+.phone--back { right: 2%; top: 0; --rot: 5.5deg; z-index: 1; }
+.phone--front { left: 5%; top: 12%; --rot: -4deg; z-index: 2; }
+.ct-chip {
+  position: absolute; z-index: 4; display: inline-flex; align-items: center; gap: .45rem;
+  padding: .5rem .88rem; border-radius: 999px; white-space: nowrap;
+  font-family: var(--font-mono); font-size: 12px; letter-spacing: .01em; color: var(--ink);
+  background: rgba(255, 251, 246, .8);
+  border: 1px solid rgba(255, 255, 255, .75);
+  backdrop-filter: blur(14px) saturate(150%);
+  box-shadow: 0 12px 28px -16px rgba(74, 55, 40, .45), inset 0 1px 0 rgba(255, 255, 255, .85);
+}
+.ct-chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--wechat); }
+.ct-chip--a { left: -3%; bottom: 3%; }
+.ct-chip--b { right: -2%; top: 2%; }
+@media (max-width: 959px) {
+  .phones { height: min(112vw, 470px); max-width: 460px; width: 100%; margin-inline: auto; }
+  .phone { width: clamp(150px, 38vw, 200px); }
+  .ct-chip { font-size: 11px; padding: .42rem .72rem; }
+  .ct-chip--a { left: 0; bottom: 1%; }
+  .ct-chip--b { right: 0; top: 0; }
+}
+
+/* 首屏入场编排 */
+@media (prefers-reduced-motion: no-preference) {
+  .hero .rise { opacity: 0; animation: rise .95s var(--ease-out) both; animation-delay: calc(var(--i, 0) * 90ms + 100ms); }
+  .hero .rise-art { opacity: 0; animation: fadeUp 1.1s var(--ease-out) .42s both; }
+  .phone-in { animation: bob 6.5s ease-in-out infinite; }
+  .phone--back .phone-in { animation-duration: 7.4s; animation-delay: -1.2s; }
+  .phone--front .phone-in { animation-duration: 6.2s; }
+}
+@keyframes rise { from { opacity: 0; transform: translateY(26px); } to { opacity: 1; transform: none; } }
+@keyframes fadeUp { from { opacity: 0; transform: translateY(34px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -9px; } }
+
+/* ---------- 导语 ---------- */
+.lede { padding: 0 0 clamp(1rem, 2vw, 1.6rem); }
+.lede-inner { max-width: var(--prose); margin-inline: auto; }
+.lede p { font-size: clamp(1.15rem, 1.5vw, 1.3rem); line-height: 1.92; margin: 0 0 1.15em; color: var(--ink); text-wrap: pretty; }
+.lede p:last-child { margin-bottom: 0; }
+.lede em { font-style: normal; color: var(--crimson); }
+
+/* 折叠目录（窄屏） */
+.toc-inline { max-width: var(--prose); margin: 1.7rem auto 0; padding: 0 1.1rem; border: 1px solid var(--hairline); border-radius: 18px; background: rgba(255, 250, 245, .72); }
+.toc-inline summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .85rem 0; font-size: 14px; font-weight: 600; color: var(--ink); }
+.toc-inline summary::-webkit-details-marker { display: none; }
+.toc-inline summary small { font-weight: 500; color: var(--subtle); font-size: 12.5px; margin-left: auto; font-family: var(--font-mono); }
+.toc-inline summary::after { content: "＋"; font-family: var(--font-mono); color: var(--crimson); }
+.toc-inline[open] summary::after { content: "－"; }
+.toc-inline ol { list-style: none; margin: 0; padding: 0 0 .75rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .1rem .9rem; }
+.toc-inline a { display: flex; gap: .5rem; padding: .42rem 0; font-size: 13.5px; color: var(--muted); text-decoration: none; }
+.toc-inline a span { font-family: var(--font-mono); font-size: 11.5px; color: var(--crimson); padding-top: .12rem; }
+.toc-inline a:hover { color: var(--crimson); }
+@media (min-width: 1600px) { .toc-inline { display: none; } }
+@media (max-width: 480px) { .toc-inline ol { grid-template-columns: 1fr; } }
+
+/* ---------- 右侧悬浮目录（超宽屏才出现：只有版心右侧真有空位时才放） ---------- */
+.toc {
+  display: none; position: fixed; z-index: 40;
+  top: 50%; transform: translateY(-50%);
+  right: max(1rem, calc((100vw - var(--shell)) / 2 - 190px));
+  width: 170px;
+}
+@media (min-width: 1600px) { .toc { display: block; } }
+.toc-title { font-family: var(--font-mono); font-size: 11.5px; letter-spacing: .16em; color: var(--subtle); margin: 0 0 .7rem .5rem; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.toc a {
+  display: flex; align-items: baseline; gap: .55rem; padding: .36rem .55rem; border-radius: 10px;
+  font-size: 13px; line-height: 1.5; color: var(--muted); text-decoration: none;
+  transition: color .25s, background .25s;
+}
+.toc a span { font-family: var(--font-mono); font-size: 11px; color: var(--subtle); transition: color .25s; }
+.toc a:hover { color: var(--ink); background: rgba(255, 250, 245, .75); }
+.toc a.active { color: var(--crimson); background: rgba(246, 165, 184, .2); font-weight: 600; }
+.toc a.active span { color: var(--crimson); }
+
+/* ---------- 章节骨架 ---------- */
+.sec { position: relative; padding-block: clamp(2.5rem, 6vw, 4.4rem); scroll-margin-top: 76px; }
+.sec + .sec { border-top: 1px solid var(--hairline); }
+.shell > .sec { border-top: 0; }
+section.sec { border-top: 1px solid var(--hairline); }
+.sec-head { max-width: var(--prose); margin: 0 auto clamp(1.5rem, 3vw, 2.2rem); }
+.sec-num {
+  display: inline-flex; align-items: center; gap: .7rem; margin-bottom: .85rem;
+  font-family: var(--font-mono); font-size: 12.5px; letter-spacing: .16em; color: var(--crimson);
+}
+.sec-num::after { content: ""; width: 44px; height: 1px; background: currentColor; opacity: .55; }
+.sec-head h2 {
+  font-family: var(--font-display); font-weight: 400;
+  font-size: clamp(1.85rem, 3.4vw, 2.6rem); line-height: 1.28; letter-spacing: .01em;
+  margin: 0 0 .55rem; color: var(--ink); text-wrap: balance;
+}
+.sec-sub { margin: 0; font-size: 1rem; line-height: 1.8; color: var(--muted); }
+
+/* 正文 */
+.prose { max-width: var(--prose); margin-inline: auto; }
+.prose p { margin: 0 0 1.3em; font-size: 1.075rem; line-height: 1.95; color: var(--ink); text-wrap: pretty; }
+.prose p:last-child { margin-bottom: 0; }
+.prose strong { font-weight: 650; }
+.prose em { font-style: normal; color: var(--crimson); }
+.prose a { font-weight: 500; }
+.prose code, .sec code.inline {
+  font-family: var(--font-mono); font-size: .85em; color: var(--crimson-ink);
+  background: rgba(194, 58, 85, .08); padding: .12em .4em; border-radius: 6px;
+  word-break: break-word;
+}
+.prose mark {
+  color: inherit; padding: 0 .12em;
+  background: linear-gradient(transparent 60%, rgba(232, 176, 75, .5) 0);
+}
+.prose ul { list-style: none; margin: 0 0 1.4em; padding: 0; display: grid; gap: .72rem; }
+.prose ul li { position: relative; padding-left: 1.5rem; font-size: 1.03rem; line-height: 1.85; color: var(--ink); }
+.prose ul li::before { content: ""; position: absolute; left: .22rem; top: .76em; width: 6px; height: 6px; border-radius: 50%; background: var(--crimson); opacity: .72; }
+.prose ul.amber li::before { top: .95em; width: 11px; height: 3px; border-radius: 2px; background: var(--amber); opacity: 1; }
+.prose ul.plain { gap: .5rem; }
+.prose ul.plain li::before { display: none; }
+.prose ul.plain li { padding-left: 0; }
+
+/* 通用宽容器 */
+.wide { max-width: var(--wide); margin-inline: auto; }
+
+/* ---------- 滚动入场（只动 opacity / transform） ---------- */
+:global(html.qjs) .ct-rv { opacity: 0; transform: translateY(22px); }
+  .ct-rv { transition: opacity .8s var(--ease-out), transform .8s var(--ease-out); transition-delay: var(--d, 0ms); }
+:global(html.qjs) .ct-rv.in { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .ct-rv { opacity: 1 !important; transform: none !important; transition: none !important; }
+  .phone, .phone-in, .shot, .swatch, .btn { animation: none !important; transition: none !important; }
+}
+
+/* ---------- 规格清单（它是什么） ---------- */
+.specs {
+  max-width: var(--prose); margin: 1.8rem auto 0; display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px;
+  background: var(--hairline); border: 1px solid var(--hairline);
+  border-radius: 24px; overflow: hidden;
+}
+.specs div { background: var(--paper); padding: 1.05rem 1.2rem; min-width: 0; }
+.specs dt { font-family: var(--font-mono); font-size: 11.5px; letter-spacing: .08em; color: var(--subtle); margin-bottom: .3rem; }
+.specs dd { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.55; color: var(--ink); overflow-wrap: break-word; }
+@media (max-width: 640px) { .specs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 380px) { .specs { grid-template-columns: 1fr; } }
+
+/* ---------- 登录探测流程 ---------- */
+.flow {
+  list-style: none; counter-reset: flow;
+  max-width: var(--wide); margin: 1.7rem auto 1.9rem; padding: 0;
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px;
+}
+.flow li {
+  position: relative; display: flex; flex-direction: column; gap: .28rem;
+  background: var(--paper); border: 1px solid var(--hairline); border-radius: 20px;
+  padding: 1.05rem 1.05rem 1.05rem;
+}
+.flow li::before {
+  counter-increment: flow; content: "STEP 0" counter(flow);
+  font-family: var(--font-mono); font-size: 11px; letter-spacing: .12em; color: var(--crimson);
+}
+.flow li:not(:last-child)::after {
+  content: ""; position: absolute; right: -12px; top: 50%; width: 8px; height: 8px;
+  border-top: 1.5px solid var(--crimson); border-right: 1.5px solid var(--crimson);
+  transform: translateY(-50%) rotate(45deg); opacity: .55;
+}
+.flow b { font-size: 15.5px; font-weight: 650; color: var(--ink); line-height: 1.5; }
+.flow code {
+  align-self: flex-start; font-family: var(--font-mono); font-size: 11px; line-height: 1.5;
+  color: var(--crimson-ink); background: rgba(194, 58, 85, .08);
+  padding: .18em .45em; border-radius: 5px; word-break: break-all;
+}
+.flow small { font-size: 13px; line-height: 1.65; color: var(--muted); }
+@media (max-width: 900px) {
+  .flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .flow li:nth-child(2)::after { display: none; }
+}
+@media (max-width: 520px) {
+  .flow { grid-template-columns: 1fr; gap: 22px; }
+  .flow li:not(:last-child)::after { right: auto; left: 50%; top: auto; bottom: -16px; transform: translateX(-50%) rotate(135deg); }
+  .flow li:nth-child(2)::after { display: block; }
+}
+
+/* ---------- 表格 ---------- */
+.tablewrap {
+  max-width: var(--wide); margin: 1.5rem auto 1.9rem; overflow-x: auto;
+  border: 1px solid var(--hairline); border-radius: 22px; background: var(--paper);
+  scrollbar-width: thin;
+}
+table.tbl { width: 100%; min-width: 520px; border-collapse: collapse; font-size: 15px; }
+.tbl th {
+  text-align: left; font-family: var(--font-mono); font-weight: 500;
+  font-size: 11.5px; letter-spacing: .12em; color: var(--subtle);
+  padding: .95rem 1.25rem .7rem; border-bottom: 1px solid var(--hairline);
+}
+.tbl td { padding: .82rem 1.25rem; border-bottom: 1px solid var(--hairline); line-height: 1.65; vertical-align: top; }
+.tbl tr:last-child td { border-bottom: 0; }
+.tbl td:first-child { color: var(--ink); width: 46%; }
+.tbl td:last-child { color: var(--muted); }
+.tbl code { font-family: var(--font-mono); font-size: 12px; color: var(--crimson-ink); word-break: break-all; }
+
+/* ---------- 图文双栏（截图 + 说明） ---------- */
+.duo {
+  max-width: var(--wide); margin: 1.7rem auto 1.5rem;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(1.2rem, 3vw, 2.6rem); align-items: center;
+}
+.duo figure { margin: 0; display: grid; justify-items: center; gap: 14px; }
+.duo .shot { width: min(226px, 62vw); }
+.duo figcaption { text-align: center; font-size: 13.5px; line-height: 1.7; color: var(--muted); max-width: 25em; }
+.duo-side h3 { font-family: var(--font-display); font-weight: 400; font-size: clamp(1.4rem, 2.2vw, 1.8rem); margin: 0 0 .7rem; line-height: 1.35; }
+.duo-side p { margin: 0 0 .8em; font-size: 1rem; line-height: 1.85; color: var(--muted); }
+.duo-side p:last-child { margin-bottom: 0; }
+@media (max-width: 760px) { .duo { grid-template-columns: 1fr; } .duo-side { order: 2; } }
+
+/* ---------- 手机截图框（可点击放大） ---------- */
+.shot {
+  display: block; width: 100%; padding: 5px; border: 0; cursor: zoom-in;
+  border-radius: clamp(22px, 2.4vw, 30px);
+  background: linear-gradient(160deg, #2b211b, #130e0b);
+  box-shadow: 0 26px 44px -26px rgba(74, 55, 40, .6), 0 8px 16px -10px rgba(74, 55, 40, .28);
+  transition: transform .55s var(--ease-spring), box-shadow .45s var(--ease-out);
+}
+.shot img { display: block; width: 100%; height: auto; border-radius: calc(clamp(22px, 2.4vw, 30px) - 5px); }
+.shot:hover { transform: translateY(-7px); box-shadow: 0 36px 54px -26px rgba(74, 55, 40, .65), 0 0 0 2px rgba(194, 58, 85, .32); }
+.shot:active { transform: scale(.985); }
+
+/* ---------- 配色卡（照抄微信的颜色） ---------- */
+.swatches {
+  max-width: var(--wide); margin: 1.7rem auto 1.1rem;
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(10px, 1.6vw, 18px);
+}
+.swatch {
+  background: var(--paper); border: 1px solid var(--hairline); border-radius: 22px;
+  padding: 10px 10px 14px; transition: transform .5s var(--ease-spring), box-shadow .4s;
+}
+.swatch:hover { transform: translateY(-6px) rotate(-.5deg); box-shadow: 0 22px 34px -24px rgba(74, 55, 40, .5); }
+.swatch-color { height: clamp(70px, 9vw, 106px); border-radius: 15px; border: 1px solid rgba(74, 55, 40, .12); display: flex; align-items: flex-end; padding: 10px; }
+.swatch-color span { font-family: var(--font-mono); font-size: 12px; letter-spacing: .03em; padding: .14rem .52rem; border-radius: 999px; background: rgba(255, 255, 255, .86); color: var(--ink); }
+.swatch p { margin: 11px 4px 0; font-size: 14px; font-weight: 600; line-height: 1.5; color: var(--ink); }
+.swatch small { display: block; font-weight: 400; font-size: 12.5px; color: var(--subtle); margin-top: 2px; line-height: 1.5; }
+@media (max-width: 640px) { .swatches { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ---------- 截图横向画廊 ---------- */
+.gallery { max-width: var(--shell); margin: 1.5rem auto 0; }
+.rail-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; margin-bottom: .5rem; }
+.rail-note { margin: 0; font-size: 13.5px; line-height: 1.7; color: var(--muted); max-width: 44em; }
+.rail-btns { display: flex; gap: 8px; flex: 0 0 auto; }
+.iconbtn {
+  width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--hairline);
+  background: var(--paper); color: var(--ink); display: grid; place-items: center; cursor: pointer;
+  transition: transform .25s var(--ease-spring), background .25s, border-color .25s;
+}
+.iconbtn:hover { background: var(--paper-strong); border-color: var(--hairline-strong); transform: translateY(-2px); }
+.iconbtn:active { transform: scale(.94); }
+.iconbtn svg { width: 18px; height: 18px; }
+.rail {
+  display: flex; gap: clamp(12px, 1.8vw, 22px);
+  overflow-x: auto; overscroll-behavior-x: contain;
+  padding: 16px 6px 26px; scroll-snap-type: x proximity;
+  scrollbar-width: thin; scrollbar-color: rgba(194, 58, 85, .35) transparent;
+  -webkit-overflow-scrolling: touch;
+}
+.rail::-webkit-scrollbar { height: 8px; }
+.rail::-webkit-scrollbar-thumb { background: rgba(194, 58, 85, .28); border-radius: 99px; }
+.rail::-webkit-scrollbar-track { background: transparent; }
+.rail figure { flex: 0 0 auto; width: clamp(156px, 17.5vw, 206px); margin: 0; scroll-snap-align: center; }
+.rail figcaption { margin-top: 12px; text-align: center; font-size: 13px; line-height: 1.6; color: var(--muted); }
+.rail figcaption b { display: block; font-size: 14px; font-weight: 600; color: var(--ink); margin-bottom: 2px; }
+
+/* ---------- 功能清单（编号条目） ---------- */
+.ledger { list-style: none; counter-reset: led; max-width: var(--wide); margin: 1.4rem auto 0; padding: 0; border-top: 1px solid var(--hairline); }
+.ledger li {
+  display: grid; grid-template-columns: 52px minmax(0, 196px) minmax(0, 1fr);
+  gap: .5rem clamp(.7rem, 2vw, 1.7rem); align-items: start;
+  padding: 1.15rem .2rem; border-bottom: 1px solid var(--hairline);
+}
+.ledger li::before { counter-increment: led; content: counter(led, decimal-leading-zero); font-family: var(--font-mono); font-size: 12.5px; letter-spacing: .1em; color: var(--crimson); padding-top: .34rem; }
+.ledger b { font-family: var(--font-display); font-weight: 400; font-size: 1.34rem; line-height: 1.4; color: var(--ink); transition: color .25s; }
+.ledger li:hover b { color: var(--crimson); }
+.ledger p { margin: 0; font-size: 15px; line-height: 1.82; color: var(--muted); }
+.ledger p code { font-family: var(--font-mono); font-size: 12.5px; color: var(--crimson-ink); background: rgba(194, 58, 85, .08); padding: .1em .36em; border-radius: 5px; }
+@media (max-width: 780px) {
+  .ledger li { grid-template-columns: 38px minmax(0, 1fr); }
+  .ledger p { grid-column: 2; }
+  .ledger b { font-size: 1.24rem; }
+}
+
+/* ---------- 两条后台路径 ---------- */
+.paths {
+  max-width: var(--wide); margin: 1.7rem auto 1.7rem;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(1rem, 2vw, 1.5rem);
+}
+.path { background: var(--paper); border: 1px solid var(--hairline); border-radius: 26px; padding: clamp(1.15rem, 2.4vw, 1.85rem); }
+.path--alt { background: linear-gradient(180deg, #fff8f0, #fdf1e4); }
+.path-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .7rem; margin-bottom: 1.15rem; }
+.path-tag { font-family: var(--font-mono); font-size: 11px; letter-spacing: .1em; padding: .28rem .62rem; border-radius: 999px; background: rgba(194, 58, 85, .1); color: var(--crimson-deep); }
+.path--alt .path-tag { background: rgba(232, 176, 75, .26); color: #7a5410; }
+.path h3 { font-family: var(--font-display); font-weight: 400; font-size: clamp(1.35rem, 2vw, 1.62rem); line-height: 1.3; margin: 0; }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; }
+.steps li { position: relative; padding-left: 1.7rem; font-size: 14.8px; line-height: 1.82; color: var(--muted); }
+.steps li b { color: var(--ink); font-weight: 600; }
+.steps li::before { content: ""; position: absolute; left: 0; top: .56em; width: 9px; height: 9px; border-radius: 50%; background: var(--crimson); box-shadow: 0 0 0 4px rgba(194, 58, 85, .12); }
+.steps li::after { content: ""; position: absolute; left: 4px; top: 1.6em; bottom: -1em; width: 1px; background: rgba(194, 58, 85, .22); }
+.steps li:last-child::after { display: none; }
+.path--alt .steps li::before { background: var(--amber); box-shadow: 0 0 0 4px rgba(232, 176, 75, .2); }
+.path--alt .steps li::after { background: rgba(180, 130, 40, .25); }
+@media (max-width: 820px) { .paths { grid-template-columns: 1fr; } }
+
+/* ---------- 实测数字 ---------- */
+.stats {
+  max-width: var(--wide); margin: 1.7rem auto .8rem;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px;
+  background: var(--hairline); border: 1px solid var(--hairline); border-radius: 26px; overflow: hidden;
+}
+.stat { background: var(--paper); padding: clamp(1rem, 2vw, 1.45rem) clamp(1rem, 2vw, 1.45rem); }
+.stat b { display: block; font-family: var(--font-mono); font-weight: 500; font-size: clamp(1.55rem, 3.1vw, 2.25rem); line-height: 1.12; letter-spacing: -.02em; color: var(--crimson); font-variant-numeric: tabular-nums; }
+.stat span { display: block; margin-top: .5rem; font-size: 13.5px; line-height: 1.68; color: var(--muted); }
+@media (max-width: 720px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.fig-note { max-width: var(--wide); margin: 0 auto; font-size: 13px; line-height: 1.7; color: var(--subtle); text-align: center; }
+
+/* ---------- 提示便签（加密测试版） ---------- */
+.note {
+  margin: 1.6rem 0 1.7rem; padding: clamp(1.1rem, 2.2vw, 1.6rem);
+  border-radius: 24px; background: #fdf1dc; border: 1px solid rgba(180, 130, 40, .3);
+}
+.note-label {
+  display: inline-flex; align-items: center; gap: .45rem; margin-bottom: .85rem;
+  font-family: var(--font-mono); font-size: 11.5px; letter-spacing: .08em;
+  color: #7a5410; background: rgba(232, 176, 75, .32); padding: .3rem .72rem; border-radius: 999px;
+}
+.note ul { margin: 0; }
+.note ul li { color: #5b4527; font-size: 1rem; }
+.note ul li::before { background: var(--amber); opacity: 1; }
+
+/* ---------- 版本时间线 ---------- */
+.timeline { max-width: var(--wide); margin: 1.5rem auto 0; display: grid; gap: clamp(1.8rem, 4vw, 2.6rem); }
+.tl-group { display: grid; grid-template-columns: 158px minmax(0, 1fr); gap: clamp(1rem, 3vw, 2.4rem); }
+.tl-date { position: sticky; top: 92px; align-self: start; font-family: var(--font-display); font-size: 1.72rem; line-height: 1.2; color: var(--crimson); padding-top: .15rem; }
+.tl-date small { display: block; margin-top: .45rem; font-family: var(--font-mono); font-size: 11.5px; letter-spacing: .12em; color: var(--subtle); }
+.tl-list { list-style: none; margin: 0; padding: 0; border-left: 1px solid rgba(194, 58, 85, .26); }
+.tl-list li { position: relative; display: grid; grid-template-columns: 66px 168px minmax(0, 1fr); gap: .2rem 1rem; align-items: baseline; padding: .66rem 0 .66rem 1.4rem; border-radius: 0 12px 12px 0; }
+.tl-list li::before { content: ""; position: absolute; left: -4.5px; top: 1.12rem; width: 8px; height: 8px; border-radius: 50%; background: var(--paper); border: 2px solid var(--crimson); box-sizing: border-box; }
+.tl-ver { font-family: var(--font-mono); font-size: 13px; color: var(--crimson); letter-spacing: .01em; }
+.tl-name { font-size: 15.5px; font-weight: 600; color: var(--ink); }
+.tl-desc { font-size: 14.5px; line-height: 1.7; color: var(--muted); }
+.tl-list li.is-now { background: linear-gradient(90deg, rgba(246, 165, 184, .24), rgba(246, 165, 184, 0) 78%); }
+.tl-list li.is-now::before { background: var(--crimson); }
+@media (max-width: 860px) {
+  .tl-group { grid-template-columns: 1fr; gap: 1.1rem; }
+  .tl-date { position: static; }
+  .tl-list li { grid-template-columns: 64px minmax(0, 1fr); }
+  .tl-desc { grid-column: 2; }
+}
+
+/* ---------- 引言金句 ---------- */
+.pull { max-width: 880px; margin: clamp(2.4rem, 5.5vw, 4rem) auto; padding: 0 1rem; text-align: center; }
+.pull::before {
+  content: "“"; display: block; margin-bottom: -.35em;
+  font-family: Georgia, "Times New Roman", serif; font-size: clamp(3.6rem, 6.5vw, 5.4rem); line-height: 1;
+  color: var(--rose);
+}
+.pull p { margin: 0 0 .9rem; font-family: var(--font-display); font-weight: 400; font-size: clamp(1.65rem, 3.4vw, 2.7rem); line-height: 1.42; color: var(--ink); text-wrap: balance; }
+.pull p em { font-style: normal; color: var(--crimson); }
+.pull cite { font-style: normal; font-family: var(--font-mono); font-size: 12.5px; letter-spacing: .08em; color: var(--subtle); }
+
+/* ---------- 下载 CTA ---------- */
+.download { padding-bottom: clamp(3rem, 7vw, 5.4rem); }
+.cta {
+  position: relative; overflow: hidden; max-width: var(--wide); margin: 0 auto;
+  display: grid; gap: clamp(1.6rem, 4vw, 3rem); grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr);
+  padding: clamp(1.7rem, 4.4vw, 3.4rem); border-radius: clamp(26px, 3.5vw, 40px);
+  background: linear-gradient(135deg, #b83753 0%, #a12d48 46%, #7c2138 100%);
+  color: #fdf6f0;
+  box-shadow: 0 44px 82px -42px rgba(124, 33, 56, .7), inset 0 1px 0 rgba(255, 255, 255, .16);
+}
+.cta::before {
+  content: ""; position: absolute; right: -10%; top: -34%; width: 480px; height: 480px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(246, 165, 184, .42), transparent 66%); pointer-events: none;
+}
+.cta::after {
+  content: ""; position: absolute; left: -4%; bottom: -46%; width: 420px; height: 420px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(232, 176, 75, .24), transparent 68%); pointer-events: none;
+}
+.cta > * { position: relative; z-index: 1; }
+.cta-kicker { display: inline-flex; align-items: center; gap: .5rem; margin: 0 0 1rem; font-family: var(--font-mono); font-size: 12px; letter-spacing: .12em; color: rgba(253, 246, 240, .82); }
+.cta-kicker i { width: 7px; height: 7px; border-radius: 50%; background: var(--bubble); }
+.cta h2 { font-family: var(--font-display); font-weight: 400; font-size: clamp(2.2rem, 4.4vw, 3.4rem); line-height: 1.15; margin: 0 0 .9rem; color: #fffaf4; }
+.cta-desc { margin: 0 0 1.2rem; font-size: 15.5px; line-height: 1.85; color: rgba(253, 246, 240, .9); max-width: 30em; }
+.cta-facts { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .45rem .5rem; }
+.cta-facts li { font-family: var(--font-mono); font-size: 11.5px; letter-spacing: .02em; padding: .3rem .68rem; border-radius: 999px; background: rgba(20, 5, 10, .22); color: rgba(253, 246, 240, .92); }
+.cta-actions { display: grid; gap: .7rem; align-content: start; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: .55rem;
+  min-height: 52px; padding: .8rem 1.35rem; border-radius: 999px; border: 0; cursor: pointer;
+  font-size: 15px; font-weight: 650; text-decoration: none; text-align: center;
+  transition: transform .3s var(--ease-spring), box-shadow .3s, background .3s, border-color .3s;
+}
+.btn svg { width: 16px; height: 16px; flex: 0 0 auto; }
+.btn:active { transform: scale(.97); }
+.btn--primary { background: #fff8f1; color: #8f243e; box-shadow: 0 16px 30px -16px rgba(20, 5, 10, .7); }
+.btn--primary:hover { color: #8f243e; transform: translateY(-2px); box-shadow: 0 22px 36px -16px rgba(20, 5, 10, .75); }
+.btn--ghost { background: rgba(255, 248, 241, .1); color: #fff7ef; border: 1px solid rgba(255, 248, 241, .42); }
+.btn--ghost:hover { color: #fff7ef; background: rgba(255, 248, 241, .19); transform: translateY(-2px); }
+.btn--quiet { min-height: 44px; background: transparent; color: rgba(253, 246, 240, .88); font-weight: 500; font-size: 13.5px; text-decoration: underline; text-underline-offset: .22em; }
+.btn--quiet:hover { color: #fff; }
+.btn:focus-visible { outline-color: #fff8f1; }
+.hash { margin-top: 1rem; }
+.hash-head { display: flex; justify-content: space-between; align-items: center; gap: .8rem; margin-bottom: .45rem; }
+.hash-label { font-family: var(--font-mono); font-size: 11px; letter-spacing: .12em; color: rgba(253, 246, 240, .66); }
+.copybtn { background: rgba(255, 248, 241, .12); color: #fff7ef; border: 1px solid rgba(255, 248, 241, .34); border-radius: 999px; padding: .26rem .75rem; font-size: 12px; cursor: pointer; transition: background .25s, transform .25s; }
+.copybtn:hover { background: rgba(255, 248, 241, .22); }
+.copybtn:active { transform: scale(.95); }
+.copybtn.is-done { background: var(--bubble); color: #103d1f; border-color: transparent; }
+.copybtn:focus-visible { outline-color: #fff8f1; }
+.hash code { display: block; padding: .62rem .78rem; border-radius: 12px; background: rgba(20, 5, 10, .26); font-family: var(--font-mono); font-size: 11.5px; line-height: 1.75; color: rgba(253, 246, 240, .9); word-break: break-all; }
+@media (max-width: 860px) { .cta { grid-template-columns: 1fr; } }
+
+/* ---------- 灯箱 ---------- */
+dialog.lb {
+  inset: 0; margin: 0; padding: 16px; border: 0; background: transparent;
+  width: 100vw; height: 100vh; max-width: none; max-height: none; color: #fdf6f0;
+}
+dialog.lb[open] { display: grid; place-items: center; }
+dialog.lb::backdrop { background: rgba(28, 17, 13, .8); backdrop-filter: blur(14px) saturate(120%); }
+.lb-box { position: relative; display: grid; gap: 14px; justify-items: center; max-width: 100%; }
+.lb-frame { padding: 6px; border-radius: 36px; background: #120d0a; box-shadow: 0 50px 90px -30px rgba(0, 0, 0, .75), 0 0 0 1px rgba(255, 255, 255, .08); }
+.lb-frame img { display: block; width: auto; height: auto; max-height: min(72vh, 760px); max-width: min(88vw, 360px); border-radius: 30px; }
+.lb-cap { margin: 0; max-width: 30em; text-align: center; font-size: 13.5px; line-height: 1.65; color: rgba(253, 246, 240, .88); }
+.lb-close {
+  position: absolute; top: -14px; right: -14px; width: 44px; height: 44px; border-radius: 50%;
+  border: 0; background: #fdf6f0; color: #4a3728; display: grid; place-items: center; cursor: pointer;
+  box-shadow: 0 12px 26px -10px rgba(0, 0, 0, .55); transition: transform .25s var(--ease-spring);
+}
+.lb-close:hover { transform: scale(1.06) rotate(6deg); }
+.lb-close:active { transform: scale(.94); }
+.lb-close svg { width: 18px; height: 18px; }
+@media (prefers-reduced-motion: no-preference) {
+  dialog.lb[open] .lb-frame { animation: pop .45s var(--ease-spring) both; }
+}
+@keyframes pop { from { opacity: 0; transform: scale(.93) translateY(12px); } to { opacity: 1; transform: none; } }
+
+/* ---------- 窄屏微调 ---------- */
+@media (max-width: 520px) {
+  .ct { font-size: 16px; }
+  .prose p { font-size: 1.04rem; line-height: 1.92; }
+  .brand small { display: none; }
+  .rail-head { flex-direction: column; align-items: flex-start; }
+  .rail-btns { align-self: flex-end; }
+  h1.title { letter-spacing: 0; }
+  .ct-chip--b { display: none; }
+  .duo-side h3 { margin-top: .2rem; }
+}
+
+</style>
+
+<style is:global>
+/* 只归这一页：锚点平滑滚动 + 文末分享/评论区 + 页脚压在氛围层上面 */
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.ct) { scroll-behavior: smooth; }
+}
+body.q-ct > footer { position: relative; z-index: 2; }
+.ct-tail {
+  position: relative;
+  z-index: 2;
+  max-width: var(--shell-max);
+  margin: 0 auto;
+  padding: clamp(1.5rem, 3vw, 2.5rem) var(--shell-gutter) 0;
+}
+.ct-tail__in { max-width: 700px; margin: 0 auto; }
+.ct-tail__share { display: flex; justify-content: center; padding-bottom: 1.25rem; }
+</style>
+
+<script>
+/*
+ * 长亭文章页交互：阅读进度、滚动入场、目录高亮、截图横滑 / 灯箱、复制哈希、首屏手机视差。
+ * ⚠️ ClientRouter 会换掉 body：module 脚本只执行一次，所以统一用 init + teardown，
+ *    在 astro:page-load 时重新绑定（从别的页面点进来也能用）。
+ */
+const CT_SEL = '.ct';
+
+let ctTeardown = () => {};
+
+function ctInit() {
+  ctTeardown();
+
+  const root = document.querySelector<HTMLElement>(CT_SEL);
+  if (!root) return;
+
+  const doc = document.documentElement;
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const cleanups: Array<() => void> = [];
+  const on = (target: EventTarget | null, type: string, handler: EventListener, opts?: AddEventListenerOptions) => {
+    if (!target) return;
+    target.addEventListener(type, handler, opts);
+    cleanups.push(() => target.removeEventListener(type, handler, opts));
+  };
+
+  /* —— 阅读进度 + 目录高亮 —— */
+  const progress = root.querySelector<HTMLElement>('#progress');
+  const secs = Array.from(root.querySelectorAll<HTMLElement>('section[id]'));
+  const tocLinks = Array.from(root.querySelectorAll<HTMLAnchorElement>('.toc a[href^="#"]'));
+  let current = '';
+  const setActive = (id: string) => {
+    if (id === current) return;
+    current = id;
+    tocLinks.forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + id));
+  };
+  let ticking = false;
+  const update = () => {
+    ticking = false;
+    const y = window.scrollY || window.pageYOffset || 0;
+    const max = Math.max(1, doc.scrollHeight - window.innerHeight);
+    if (progress) progress.style.transform = 'scaleX(' + Math.min(1, Math.max(0, y / max)).toFixed(4) + ')';
+    let cur = secs.length ? secs[0].id : '';
+    for (const s of secs) {
+      if (s.getBoundingClientRect().top - 150 <= 0) cur = s.id;
+    }
+    if (cur) setActive(cur);
+  };
+  const onScroll = () => {
+    if (!ticking) {
+      ticking = true;
+      window.requestAnimationFrame(update);
+    }
+  };
+  on(window, 'scroll', onScroll, { passive: true });
+  on(window, 'resize', onScroll);
+  update();
+
+  /* —— 滚动入场：只动 opacity / transform —— */
+  const reveals = Array.from(root.querySelectorAll<HTMLElement>('.ct-rv'));
+  let io: IntersectionObserver | null = null;
+  if ('IntersectionObserver' in window) {
+    io = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((e) => {
+          if (e.isIntersecting) {
+            e.target.classList.add('in');
+            io?.unobserve(e.target);
+          }
+        });
+      },
+      { rootMargin: '0px 0px -8% 0px', threshold: 0.08 },
+    );
+    reveals.forEach((el) => io?.observe(el));
+    cleanups.push(() => io?.disconnect());
+  } else {
+    reveals.forEach((el) => el.classList.add('in'));
+  }
+
+  /* —— 截图横滑 —— */
+  const rail = root.querySelector<HTMLElement>('#rail');
+  root.querySelectorAll<HTMLButtonElement>('[data-rail]').forEach((btn) => {
+    on(btn, 'click', () => {
+      if (!rail) return;
+      const dir = parseInt(btn.getAttribute('data-rail') || '1', 10) || 1;
+      const amount = Math.max(240, rail.clientWidth * 0.62) * dir;
+      rail.scrollBy({ left: amount, behavior: reduceMotion.matches ? 'auto' : 'smooth' });
+    });
+  });
+
+  /* —— 截图灯箱 —— */
+  const lb = root.querySelector<HTMLDialogElement>('#lb');
+  const lbImg = root.querySelector<HTMLImageElement>('#lb-img');
+  const lbCap = root.querySelector<HTMLElement>('#lb-cap');
+  const openLb = (btn: HTMLElement) => {
+    if (!lb || !lbImg) return;
+    const img = btn.querySelector('img');
+    if (!img) return;
+    lbImg.src = img.currentSrc || img.src;
+    lbImg.alt = img.alt || '';
+    if (lbCap) lbCap.textContent = img.getAttribute('data-cap') || img.alt || '';
+    if (typeof lb.showModal === 'function') {
+      if (!lb.open) lb.showModal();
+    } else {
+      lb.setAttribute('open', '');
+    }
+    doc.style.overflow = 'hidden';
+  };
+  root.querySelectorAll<HTMLElement>('[data-zoom]').forEach((btn) => {
+    on(btn, 'click', () => openLb(btn));
+  });
+  if (lb) {
+    on(lb, 'close', () => {
+      doc.style.overflow = '';
+    });
+    on(lb, 'click', (ev) => {
+      if (ev.target === lb) lb.close();
+    });
+    on(root.querySelector('#lb-close'), 'click', () => lb.close());
+    cleanups.push(() => {
+      if (lb.open) lb.close();
+      doc.style.overflow = '';
+    });
+  }
+
+  /* —— 复制 SHA-256 —— */
+  const copyBtn = root.querySelector<HTMLButtonElement>('#copy-hash');
+  const legacyCopy = (text: string, done: () => void) => {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand('copy');
+      done();
+    } catch (e) {
+      /* 忽略 */
+    }
+    document.body.removeChild(ta);
+  };
+  if (copyBtn) {
+    on(copyBtn, 'click', () => {
+      const text = copyBtn.getAttribute('data-hash') || '';
+      const done = () => {
+        copyBtn.textContent = '已复制';
+        copyBtn.classList.add('is-done');
+        window.setTimeout(() => {
+          copyBtn.textContent = '复制';
+          copyBtn.classList.remove('is-done');
+        }, 1600);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, () => legacyCopy(text, done));
+      } else {
+        legacyCopy(text, done);
+      }
+    });
+  }
+
+  /* —— 首屏手机：轻微视差（仅桌面精细指针 + 未开启减弱动效） —— */
+  const phones = root.querySelector<HTMLElement>('#phones');
+  if (phones && window.matchMedia('(hover: hover) and (pointer: fine)').matches && !reduceMotion.matches) {
+    const move = (ev: Event) => {
+      const pe = ev as PointerEvent;
+      const r = phones.getBoundingClientRect();
+      const x = (pe.clientX - r.left) / r.width - 0.5;
+      const y = (pe.clientY - r.top) / r.height - 0.5;
+      phones.style.setProperty('--px', (x * 2).toFixed(3));
+      phones.style.setProperty('--py', (y * 2).toFixed(3));
+    };
+    const leave = () => {
+      phones.style.setProperty('--px', '0');
+      phones.style.setProperty('--py', '0');
+    };
+    on(phones, 'pointermove', move);
+    on(phones, 'pointerleave', leave);
+  }
+
+  ctTeardown = () => {
+    cleanups.forEach((fn) => fn());
+    if (lb?.open) lb.close();
+    doc.style.overflow = '';
+  };
+}
+
+if (!(window as unknown as { __ctWired?: boolean }).__ctWired) {
+  (window as unknown as { __ctWired?: boolean }).__ctWired = true;
+  document.addEventListener('astro:page-load', ctInit);
+  document.addEventListener('astro:before-swap', () => ctTeardown());
+  if (document.readyState !== 'loading') ctInit();
+  else document.addEventListener('DOMContentLoaded', ctInit, { once: true });
+}
+</script>
