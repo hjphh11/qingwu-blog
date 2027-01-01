@@ -33,7 +33,7 @@ const ROAD_LABEL = { doing: '正在做', next: '排上了队' } as const;
                   </div>
                   <h2>{p.name}</h2>
                   <p>{p.summary}</p>
-                  {p.slug !== 'qingwu-api' && <ul class="facts">
+                  {p.slug !== 'qingwu-api' && p.slug !== 'changting-android' && <ul class="facts">
                     {p.facts.slice(0,2).map(f => <li>{f}</li>)}
                   </ul>}
                   <div class="project-actions">
