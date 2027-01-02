@@ -176,14 +176,19 @@ function setCaret(el: HTMLElement, target: number): void {
     const he = node as HTMLElement;
     if (he.tagName === 'IMG') {
       const len = tokenLen(he);
-      const parent = node.parentNode!;
-      const idx = Array.prototype.indexOf.call(parent.childNodes, node);
-      if (target > acc + len / 2) placeAt(parent, idx + 1);
-      else placeAt(parent, idx);
+      // 目标落在图片后面时不能就地停住（之前漏了这层判断：编辑多段文本时光标总停在表情后面）
+      if (target <= acc + len) {
+        const parent = node.parentNode!;
+        const idx = Array.prototype.indexOf.call(parent.childNodes, node);
+        if (target > acc + len / 2) placeAt(parent, idx + 1);
+        else placeAt(parent, idx);
+        return;
+      }
+      acc += len;
       return;
     }
     if (he.tagName === 'BR') {
-      if (acc + 1 >= target) {
+      if (target <= acc + 1) {
         const parent = node.parentNode!;
         const idx = Array.prototype.indexOf.call(parent.childNodes, node);
         placeAt(parent, target > acc ? idx + 1 : idx);
