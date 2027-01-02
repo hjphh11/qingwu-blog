@@ -1383,7 +1383,9 @@ export async function loadHistory(opts: { before?: number; limit?: number } = {}
      * （2027-01-02 夜里 Detached 桥接刷了一堆编辑/成员事件，首屏直接「长亭还空着」）。
      * 消息不够一页就往前翻几轮补足（msgCache 复用已构建的，只构建新补进来的）。
      */
-    for (let round = 0; round < 3 && all.length < limit && hasOlder(s); round += 1) {
+    // 只有真的稀到不成样子（连十来条都凑不齐）才补翻，正常情况别多等网络往返
+    const floor = Math.min(limit, 12);
+    for (let round = 0; round < 2 && all.length < floor && hasOlder(s); round += 1) {
       try {
         await s.client.scrollback(s.room, 80);
       } catch {
