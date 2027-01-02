@@ -1046,9 +1046,33 @@ async function buildMessage(s: Session, ev: MatrixEvent): Promise<ChatMessage | 
   const isSticker = evType === 'm.sticker';
   const eid = ev.getId();
   if (!eid) return null;
-  const content = (ev.getContent() || {}) as Record<string, any>;
-  const rel = content['m.relates_to'];
-  if (rel && rel.rel_type === 'm.replace') return null;
+  let content = (ev.getContent() || {}) as Record<string, any>;
+  let rel = content['m.relates_to'];
+  if (rel && rel.rel_type === 'm.replace') {
+    /**
+     * 编辑事件（m.replace）。正常情况目标事件还在时间线里，正文由 s.edited 贴回原消息，
+     * 这里返回 null 不重复画。
+     *
+     * 但有些桥接（Detached 新桥接 2027-01-02 起）只把「编辑」事件联邦过来，
+     * 目标事件在别的服务器上、从没到达我们这里 —— 17 条消息全是这种孤立编辑，
+     * 旧逻辑一律当编辑丢掉，时间线里就「只剩几条 / 空了」。目标取不到时，
+     * 把 m.new_content 当一条独立消息显示（正文取 new_content.body，别带恢复前缀 `* `）。
+     */
+    const target = String(rel.event_id || '');
+    let targetExists = Boolean(target && (s.evToId.has(target) || s.eventCache.has(target)));
+    if (!targetExists && target) {
+      const orig = await eventById(s, target).catch(() => null);
+      targetExists = Boolean(orig);
+    }
+    if (targetExists) return null;
+    const nc = (content['m.new_content'] || {}) as Record<string, any>;
+    if (!nc || typeof nc !== 'object') return null;
+    const outerMentions = content['m.mentions'];
+    content = { ...nc };
+    if (!content.msgtype) content.msgtype = 'm.text';
+    if (!content['m.mentions'] && outerMentions) content['m.mentions'] = outerMentions;
+    rel = undefined;
+  }
 
   const id = idForEvent(s, ev);
   const sender = ev.getSender() || '';
@@ -1139,26 +1163,14 @@ async function buildMessagesFromTimeline(s: Session): Promise<ChatMessage[]> {
     seen.add(id);
     picked.push({ id, ev });
   }
-  (window as any).__qwDbg = {
-    evTotal: events.length,
-    picked: picked.length,
-    pickedSenders: picked.map((p) => p.ev.getSender()),
-    ignored: Array.from(s.ignored),
-  };
   // 并行构建：图片/语音的认证媒体下载、被引用消息的 fetchRoomEvent 都走网络，
   // 串行 await 会让 10 条带图消息排成一长队（首屏实测能多等三四秒）
   const built = await Promise.all(
-    picked.map(({ ev }) =>
-      buildMessage(s, ev).catch((err) => {
-        console.warn('[chat-debug] buildMessage failed', ev.getType(), ev.getId(), String(err));
-        return null;
-      }),
-    ),
+    picked.map(({ ev }) => buildMessage(s, ev).catch(() => null)),
   );
   const out: ChatMessage[] = [];
   for (const m of built) if (m) out.push(m);
   out.sort((a, b) => a.id - b.id);
-  (window as any).__qwDbg.built = out.length;
   return out;
 }
 
@@ -1353,7 +1365,20 @@ export async function loadHistory(opts: { before?: number; limit?: number } = {}
       };
     }
     await refreshRoster(s);
-    const all = await buildMessagesFromTimeline(s);
+    let all = await buildMessagesFromTimeline(s);
+    /**
+     * 时间线里混着成员进/退、编辑、回应等事件 —— 首轮 30 个事件可能只含几条甚至 0 条消息
+     * （2027-01-02 夜里 Detached 桥接刷了一堆编辑/成员事件，首屏直接「长亭还空着」）。
+     * 消息不够一页就往前翻几轮补足（msgCache 复用已构建的，只构建新补进来的）。
+     */
+    for (let round = 0; round < 3 && all.length < limit && hasOlder(s); round += 1) {
+      try {
+        await s.client.scrollback(s.room, 80);
+      } catch {
+        break;
+      }
+      all = await buildMessagesFromTimeline(s);
+    }
     const page = all.slice(-limit);
     s.dirty.clear();
     // 置顶可能是很久以前的一条（要 fetchRoomEvent），别让它挡住首屏；
@@ -1369,8 +1394,7 @@ export async function loadHistory(opts: { before?: number; limit?: number } = {}
       pin: s.pin,
       pins: s.pinList,
     };
-  } catch (err) {
-    console.warn('[chat-debug] loadHistory failed', String(err));
+  } catch {
     return { ...EMPTY_PAGE, signedIn: true };
   }
 }
@@ -1422,10 +1446,7 @@ export async function poll(after: number): Promise<PollResult> {
     const et = ev.getType();
     if (et !== 'm.room.message' && et !== 'm.sticker') continue;
     if (!realEventId(ev)) continue;
-    if (et === 'm.room.message') {
-      const rel = (ev.getContent() || {})['m.relates_to'];
-      if (rel && rel.rel_type === 'm.replace') continue;
-    }
+    // 编辑事件也进候选：正常编辑 buildMessage 会返回 null，但「孤立编辑」要当独立消息显示
     candidates.add(idForEvent(s, ev));
   }
   for (const id of s.evById.keys()) if (id > after) candidates.add(id);
