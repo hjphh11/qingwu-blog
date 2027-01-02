@@ -374,14 +374,23 @@ async function bootSession(): Promise<Session | null> {
   // SDK 的包（约 1MB）和解会话请求并行拉，别串着等
   const sdkP: Promise<any> = import('matrix-js-sdk').catch(() => null);
   let res: Response;
+  const win = window as unknown as { __qwChatSessionP?: Promise<Response | null> };
+  const pre = win.__qwChatSessionP;
+  win.__qwChatSessionP = undefined;
   try {
-    res = await fetch(`${BASE}/chat/session`, {
+    // 页面内联脚本可能已经把这个请求发出去了（见 chat/index.astro）；只消费一次
+    const r = pre ? await pre : await fetch(`${BASE}/chat/session`, {
       method: 'POST',
       credentials: 'include',
       headers: { accept: 'application/json', 'content-type': 'application/json' },
       body: '{}',
       signal: AbortSignal.timeout(15000),
     });
+    if (!r) {
+      bootReason = '网络好像不太顺，稍后再试一次';
+      return null;
+    }
+    res = r;
   } catch {
     bootReason = '网络好像不太顺，稍后再试一次';
     return null;

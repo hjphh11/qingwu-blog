@@ -32,6 +32,22 @@ import ChatRoom from '../../components/ChatRoom.tsx';
   <div class="page-shell q-chat-page">
     <ChatRoom client:only="react" />
   </div>
+
+  {/* 首屏提前量：页面一解析就把「博客会话换 Matrix token」发出去，别等 React 岛挂载。
+      结果挂在 window.__qwChatSessionP，src/lib/chat.ts 的 bootSession 会直接接走，
+      src/lib/chatPrefetch.ts 看到 ok 就顺带预取 matrix-js-sdk。 */}
+  <script is:inline>
+    window.__qwChatSessionP = fetch('/api/chat/session', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { accept: 'application/json', 'content-type': 'application/json' },
+      body: '{}',
+    }).catch(function () { return null; });
+  </script>
+  <script>
+    import { prefetchChatSdk } from '../../lib/chatPrefetch';
+    prefetchChatSdk();
+  </script>
 </Layout>
 
 <style>
