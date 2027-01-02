@@ -2686,7 +2686,7 @@ export default function ChatRoom() {
           )}
 
           {(editing ||
-            (!editing && (replyTo || pendingMedia)) ||
+            (!editing && (replyTo || pendingMedia || pollOpen)) ||
             typingNames.length > 0 ||
             tip ||
             recSec !== null) && (
