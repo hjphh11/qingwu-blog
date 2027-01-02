@@ -23,10 +23,7 @@ import { handleAuth } from './auth/index';
 import { handleAdmin } from './admin/index';
 import { handleChat } from './chat/index';
 import { purgeOrphanMedia } from './chat/media';
-import { flushBridge } from './chat/bridge';
 import { purgeOldMessages } from './chat/retain';
-import { warmOnePeerName } from './chat/peerName';
-import { pullBridge, setBridgePresence, syncLocalPresence, syncRemotePresence } from './chat/sync';
 import { runBacklinkCheck } from './admin/friends';
 import { deleteFriendComment, getFriendsBoard, postFriendLike, postFriendReply, postFriendsBoard } from './friends-board';
 import { deletePostComment, getPostComments, postPostComment, postPostLike, postPostReply } from './post-comments';
@@ -53,15 +50,6 @@ const archiveReads = new Set([
   '/link-stats', '/link-posts', '/link-status', '/apply',
   '/friends-board', '/post-comments',
 ]);
-
-/**
- * 转发账号上一次设置过的 presence。
- *
- * 只用来省掉重复的 PUT：cron 每分钟都会跑，状态没变就没必要再打一次
- * （服务端虽然不会重复广播，但没必要每分钟都发一条请求）。进程重启后是 null，
- * 下一次 cron 会多设一次，无副作用。
- */
-let bridgePresence: 'online' | 'offline' | null = null;
 
 /** 处理 CORS 预检：/hit 与 /apply 都可能被浏览器直连，都要支持 */
 function preflight(request: Request, env: Env): Response {
@@ -352,66 +340,8 @@ export default {
         console.error('[cron] 补发通知信失败:', err instanceof Error ? err.message : err),
       ),
     );
-    // 茶室互联出站：发送成功时已经催过一次，这里兜住重试与积压（没配 MATRIX_* 时直接返回）
-    ctx.waitUntil(
-      flushBridge(env)
-        .then((s) => {
-          if (s.sent || s.failed) console.log(`[cron] 互联出站：成功 ${s.sent}，丢弃 ${s.dropped}，失败 ${s.failed}`);
-        })
-        .catch((err) => console.error('[cron] 互联出站失败:', err instanceof Error ? err.message : err)),
-    );
-    // 互联站点的名字：每分钟补一个（去对方首页捞 <title>，缓存 7 天）。
-    // 放在 cron 而不是 who 里，是因为 who 是 30 秒一次的热接口，现抓 8 个网页会把它拖死。
-    ctx.waitUntil(
-      warmOnePeerName(env)
-        .then((r) => {
-          if (r) console.log(`[cron] 互联站名：${r}`);
-        })
-        .catch((err) => console.error('[cron] 互联站名失败:', err instanceof Error ? err.message : err)),
-    );
-    // 茶室互联入站：拉一次 /sync，把大厅里别人的新消息收进来（首轮只记游标，不回灌历史）
-    ctx.waitUntil(
-      (async () => {
-        const s = await pullBridge(env);
-        if (s.first) console.log('[cron] 互联入站：已对齐游标（不回灌历史）');
-        else if (s.added || s.redacted || s.reacted)
-          console.log(
-            `[cron] 互联入站：新增 ${s.added} 条，撤回 ${s.redacted} 条，表情 ${s.reacted} 个，跳过 ${s.skipped}`,
-          );
-        /**
-         * 大厅成员的在线状态全量快照（10 分钟一次，内部有 TTL）：
-         * 增量 presence 靠上面的 `/sync` 顺手拿，这个负责补齐漏掉的状态。
-         * 必须放在 `setBridgePresence` 之前 —— 快照的 `/sync` 可能把同步账号
-         * 临时标成 online，下一行马上再 PUT 回 offline。
-         */
-        await syncRemotePresence(env).catch((err) =>
-          console.error('[cron] 大厅在线快照失败:', err instanceof Error ? err.message : err),
-        );
-        /**
-         * 同步账号（@qingwu-bot）始终保持离线：它只负责在后台拉消息，
-         * 不该以「清吾长亭」的名义出现在大厅成员列表里亮着。
-         *
-         * `pullBridge` 里的 `/sync` 已带 `set_presence=offline`；这里每分钟再 PUT 一次
-         * 兜底（Synapse 对未变化的 presence 不重复广播，代价可以忽略）。
-         * ⚠️ 不能只在「站内没人」时设 offline —— 只要有人开着长亭，轮询的 /sync
-         * 就可能把它刷成 online（这是 2026-12-19 换成同步账号后踩到的）。
-         */
-        const ok = await setBridgePresence(env, 'offline');
-        if (ok && bridgePresence !== 'offline') {
-          console.log('[cron] 同步账号保持离线');
-          bridgePresence = 'offline';
-        }
-        /**
-         * 每个登录用户自己的 Matrix 账号 + 共用访客号 `@guest` 的在线状态。
-         *
-         * 跟上面那个「同步账号」分开：同步账号是 @qingwu-bot（服务号）；
-         * 用户在对方站点亮不亮，看的是他们**自己的**账号有没有被设成 online。
-         * 以前只有 @guest 一份 presence，于是谁在线都显示成「长亭访客在线」。
-         */
-        await syncLocalPresence(env).catch((err) =>
-          console.error('[cron] 同步在线状态失败:', err instanceof Error ? err.message : err),
-        );
-      })().catch((err) => console.error('[cron] 互联入站失败:', err instanceof Error ? err.message : err)),
-    );
+    // 2027-01-02 起长亭底层换成 matrix-js-sdk 直连 Synapse：
+    // 旧的自研互联桥接（flushBridge 出站 / pullBridge 入站 / presence 快照 / 站名抓取）
+    // 全部退役，不再每小时往 chat_* 表里写数据；大厅消息由浏览器各自 /sync 拿。
   },
 } satisfies ExportedHandler<Env>;
