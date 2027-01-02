@@ -644,8 +644,20 @@ function numIdFor(s: Session, eventId: string, ts: number): number {
   return n;
 }
 
+/**
+ * 正式事件 id；本地回声（~! 开头）返回 null。
+ *
+ * 自己刚发出去的消息在 SDK 里会先有一个临时 id 的 local echo，拿到服务端
+ * 响应后才变成正式 id。所有扫描时间线的地方都必须跳过它 ——
+ * 否则同一条消息会算两次（伪消息 + 回声），而且撤回会去 redact 那个临时 id。
+ */
+function realEventId(ev: MatrixEvent): string | null {
+  const eid = ev.getId();
+  return eid && !eid.startsWith('~') ? eid : null;
+}
+
 function idForEvent(s: Session, ev: MatrixEvent): number {
-  const eid = ev.getId() || '';
+  const eid = realEventId(ev) || '';
   const id = numIdFor(s, eid, ev.getTs() || Date.now());
   s.evById.set(id, ev);
   return id;
@@ -941,6 +953,7 @@ async function buildMessagesFromTimeline(s: Session): Promise<ChatMessage[]> {
   const seen = new Set<number>();
   for (const ev of events) {
     if (ev.getType() !== 'm.room.message') continue;
+    if (!realEventId(ev)) continue;
     const id = idForEvent(s, ev);
     if (seen.has(id)) continue;
     const m = await buildMessage(s, ev);
@@ -1148,6 +1161,7 @@ export async function poll(after: number): Promise<PollResult> {
   const events: MatrixEvent[] = s.room.getLiveTimeline().getEvents() || [];
   for (const ev of events) {
     if (ev.getType() !== 'm.room.message') continue;
+    if (!realEventId(ev)) continue;
     const rel = (ev.getContent() || {})['m.relates_to'];
     if (rel && rel.rel_type === 'm.replace') continue;
     candidates.add(idForEvent(s, ev));
