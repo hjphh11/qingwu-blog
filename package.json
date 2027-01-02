@@ -36,6 +36,7 @@
     "hanzi-writer": "^3.7.3",
     "lenis": "^1.3.27",
     "lucide": "^1.37.0",
+    "matrix-js-sdk": "^45.4.0",
     "morphicons": "^1.7.1",
     "motion": "^13.1.1",
     "react": "^19.2.8",

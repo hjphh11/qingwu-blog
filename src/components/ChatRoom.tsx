@@ -48,6 +48,8 @@ import {
   typing,
   uploadMedia,
   edit as editApi,
+  exportCsvDataUrl,
+  resetChatSession,
   type BlockedUser,
   type ChatMedia,
   type ChatMember,
@@ -878,6 +880,9 @@ export default function ChatRoom() {
     } else {
       await logoutApi();
     }
+    // 底层换 Matrix 之后，浏览器里还挂着一个 matrix-js-sdk 客户端与 token，
+    // 退出必须一起停掉，否则下次 fetchWho 还会按旧身份拉数据
+    resetChatSession();
     try {
       window.sessionStorage.removeItem(SNAP_KEY);
     } catch {
@@ -1909,6 +1914,12 @@ export default function ChatRoom() {
       ? readMarkRef.current
       : 0;
 
+  /** 导出当前已加载的消息（旧的 /api/chat/export 随旧底层退役） */
+  const exportHref = useMemo(
+    () => (signedIn && messages.length ? exportCsvDataUrl(messages) : undefined),
+    [signedIn, messages],
+  );
+
   // —— 渲染 ——
   //
   // 左栏在三个分支里都渲染：加载骨架如果只有右边一列，加载完一变两列会横向跳一下。
@@ -2312,9 +2323,11 @@ export default function ChatRoom() {
                   <span className="q-chat__blank__mark" aria-hidden="true">
                     亭
                   </span>
-                  <p className="q-chat__blank__t">长亭还空着</p>
+                  <p className="q-chat__blank__t">{signedIn ? '长亭还空着' : '进来坐坐吧'}</p>
                   <p className="q-chat__blank__s">
-                    坐下来说第一句。路过的人会看见，也会回你一句。
+                    {signedIn
+                      ? '坐下来说第一句。路过的人会看见，也会回你一句。'
+                      : '长亭里有人正说着话。登录账号，或者填个名字当访客，就能看到大家在聊什么。'}
                   </p>
                   {!signedIn && (
                     <button
@@ -2808,6 +2821,7 @@ export default function ChatRoom() {
                 setAccount(account);
                 setSignedIn(true);
                 setTip({ kind: 'ok', text: '账号已登录，可以在长亭发言。' });
+                resetChatSession();
                 void init({ quiet: true });
               }}
             />
@@ -2910,7 +2924,7 @@ export default function ChatRoom() {
           blocked={blocks.some((b) => b.id === peek.id)}
           onToggleBlock={toggleBlock}
           account={account?.role === 'chat_guest' ? null : account}
-          exportHref={signedIn ? '/api/chat/export?format=csv' : undefined}
+          exportHref={exportHref}
           onLogout={doLogout}
           /**
            * 刚存完资料：会话立刻换成新的（左栏「我」跟着改名换头像），

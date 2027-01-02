@@ -40,6 +40,7 @@ import { editMessage } from './edit';
 import { reportMessage } from './report';
 import { setBlock } from './block';
 import { setPin } from './pin';
+import { getRosterApi, postSession } from './session';
 
 const NOT_ALLOWED = () => json({ ok: false, reason: 'method_not_allowed' }, 405);
 
@@ -53,6 +54,14 @@ export async function handleChat(
 
   if (path === '/chat/guest' && (method === 'POST' || method === 'DELETE')) {
     return guestSession(request, env);
+  }
+
+  // 2027-01-02 新数据层：博客会话 → Matrix token；名册
+  if (path === '/chat/session') {
+    return method === 'POST' ? postSession(request, env) : NOT_ALLOWED();
+  }
+  if (path === '/chat/roster') {
+    return method === 'GET' ? getRosterApi(request, env) : NOT_ALLOWED();
   }
 
   if (path === '/chat/history') {

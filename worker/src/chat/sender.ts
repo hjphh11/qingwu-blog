@@ -240,6 +240,30 @@ export async function matrixTokenFor(env: Env, accountId: number): Promise<strin
   return tokenOf(env, accountId, row);
 }
 
+/**
+ * 长亭新数据层（2027-01-02）用：博客会话换 Matrix token 时拿某账号的 token。
+ *
+ * 和 matrixTokenFor 的差别只有一个：**访客也算**。
+ * 旧桥接里访客一律走共用 @guest；现在每个访客有自己的 @guest_<id> 号，
+ * 会话接口按账号签发，才能收发、撤回都对得上本人。
+ */
+export async function chatTokenFor(
+  env: Env,
+  accountId: number,
+): Promise<{ userId: string; token: string } | null> {
+  if (!accountId) return null;
+  const row = await env.DB.prepare(
+    `SELECT role, matrix_status, matrix_user_id, matrix_token FROM accounts WHERE id = ?`,
+  )
+    .bind(accountId)
+    .first<AccRow>()
+    .catch(() => null);
+  if (!row || row.matrix_status !== 'active' || !row.matrix_user_id) return null;
+  const token = await tokenOf(env, accountId, row);
+  if (!token) return null;
+  return { userId: row.matrix_user_id, token };
+}
+
 /** 这条消息该用谁的身份发 */
 export async function senderFor(env: Env, accountId: number): Promise<Sender> {
   const fallback: Sender = { token: guestToken(env), withHeaders: true, userId: null };
