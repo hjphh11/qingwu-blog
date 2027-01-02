@@ -1139,6 +1139,12 @@ async function buildMessagesFromTimeline(s: Session): Promise<ChatMessage[]> {
     seen.add(id);
     picked.push({ id, ev });
   }
+  (window as any).__qwDbg = {
+    evTotal: events.length,
+    picked: picked.length,
+    pickedSenders: picked.map((p) => p.ev.getSender()),
+    ignored: Array.from(s.ignored),
+  };
   // 并行构建：图片/语音的认证媒体下载、被引用消息的 fetchRoomEvent 都走网络，
   // 串行 await 会让 10 条带图消息排成一长队（首屏实测能多等三四秒）
   const built = await Promise.all(
@@ -1152,6 +1158,7 @@ async function buildMessagesFromTimeline(s: Session): Promise<ChatMessage[]> {
   const out: ChatMessage[] = [];
   for (const m of built) if (m) out.push(m);
   out.sort((a, b) => a.id - b.id);
+  (window as any).__qwDbg.built = out.length;
   return out;
 }
 
