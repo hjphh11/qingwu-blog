@@ -377,8 +377,13 @@
 
   @media (max-width: 420px) {
     .q-emoji-pop {
-      width: calc(100vw - 1.5rem);
+      /* 360 宽也不许顶出视口：面板左缘在按钮左侧 ~0.35rem，右侧留出余量 */
+      width: calc(100vw - 2.25rem);
       padding: 0.55rem;
+    }
+
+    .q-chat__inputwrap .q-emoji-pop.align-left {
+      left: 0.35rem;
     }
 
     .q-emoji-pop__grid {
