@@ -13,6 +13,9 @@ import fs from 'node:fs';
  * 新加包时若原文件名带连字符/撇号/大写，**先改成 `[a-z0-9_]`**：token 正则只认这个字符集。
  */
 const PACKS = [
+  // 爱弥斯放第一位（面板默认打开就是它）—— 2027-01-02 换成 18 张新素材（01 开心 … 18 拜拜），
+  // 原图是白底卡片（带圆角外框 + 文案），已抠成 256×256 透明贴纸：去外框/去白底/去文案，只留角色与小装饰。
+  { id: 'emis', label: '爱弥斯', ext: '.png' },
   { id: 'noto', label: '平滑', ext: '.webp' },
   { id: 'alus', label: '阿鲁', ext: '.png' },
   { id: 'bilibili', label: '小电视', ext: '.png' },
@@ -21,7 +24,6 @@ const PACKS = [
   { id: 'coolapk', label: '酷安', ext: '.png' },
   { id: 'hi3', label: '崩坏3', ext: '.webp' },
   { id: 'douyin', label: '抖音', ext: '.png' },
-  { id: 'emis', label: '爱弥斯', ext: '.png' },
 ];
 
 const out = PACKS.map((p) => {
@@ -53,7 +55,7 @@ const body = out
 
 const file = `/**
  * 表情包清单 —— 前八套素材来自 https://github.com/walinejs/emojis（仓库 MIT，贴纸版权归各平台）；
- * \`emis\`（爱弥斯）本站原创 Q 版贴纸九张，图在 public/images/emoji/emis/。
+ * \`emis\`（爱弥斯）本站原创 Q 版贴纸十八张（2027-01-02 换新素材，透明底 256×256），图在 public/images/emoji/emis/。
  *
  * ${countCn}套风格互补，面板里切 tab：
 ${legend}

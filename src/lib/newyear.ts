@@ -100,7 +100,7 @@ export const NY_KEY = {
 
 /* ────────────────────────────────────────────────────────────────
    福签（九张，对应九枚爱弥斯表情贴纸）
-   token 只认 [a-z0-9_]，贴纸路径统一 /images/emoji/emis/emis_<key>.png
+   token 只认 [a-z0-9_]，贴纸路径统一 /images/emoji/emis/emis_<key>.png（2027-01-02 换成 18 张新贴纸后同步了 key）
    ──────────────────────────────────────────────────────────────── */
 export interface NySlip {
   id: string;
@@ -115,19 +115,19 @@ export const NY_SLIPS: NySlip[] = [
   {
     id: 'wave',
     title: '串门',
-    emoji: 'emis_wave',
+    emoji: 'emis_bye',
     text: '拜年去！别只窝在屏幕前，去见见想见的人，当面说一句新年好。',
   },
   {
     id: 'laugh',
     title: '开怀',
-    emoji: 'emis_laugh',
+    emoji: 'emis_happy',
     text: '新一年，先把眉头松开，再笑一个。爱笑的人运气不会太差——这句是我说的。',
   },
   {
     id: 'wink',
     title: '好运',
-    emoji: 'emis_wink',
+    emoji: 'emis_hehe',
     text: '烟火落下来的时候记得许愿。我已经替你眨过眼睛啦，好运归你。',
   },
   {
@@ -139,25 +139,25 @@ export const NY_SLIPS: NySlip[] = [
   {
     id: 'starry',
     title: '如愿',
-    emoji: 'emis_starry',
+    emoji: 'emis_yes',
     text: '把愿望写小一点、写具体一点：一顿热饭，一个好觉，一个想见的人。都会有的。',
   },
   {
     id: 'sing',
     title: '有余',
-    emoji: 'emis_sing',
+    emoji: 'emis_yummy',
     text: '年夜饭要吃饱，喜欢的歌要大声唱。愿你岁岁有余，年年有盼。',
   },
   {
     id: 'confused',
     title: '慢来',
-    emoji: 'emis_confused',
+    emoji: 'emis_slack',
     text: '想不通的事，就留到开春再想。放假嘛，不用时时刻刻都那么用力。',
   },
   {
     id: 'cry',
     title: '珍重',
-    emoji: 'emis_cry',
+    emoji: 'emis_sleepy',
     text: '总有人给你留着灯。记得早点睡，别把眼睛熬得像哭过一样——我懂那种感觉。',
   },
   {

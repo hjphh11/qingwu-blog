@@ -243,21 +243,34 @@
     border-bottom: 1px solid color-mix(in srgb, var(--color-rose) 30%, transparent);
   }
 
+  /* tab 条：单行横向滑动（2027-01-02 从换行改成横滑）；滚动条藏起来，
+     鼠标滚轮转横向由组件里的 wheel 监听负责（EmojiPicker.tsx）。 */
   .q-emoji-pop__tabs {
     display: flex;
     flex: 1;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: 0.25rem;
     min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .q-emoji-pop__tabs::-webkit-scrollbar {
+    display: none;
   }
 
   .q-emoji-pop__tab {
+    flex: none;
     padding: 0.3rem 0.62rem;
     border: 0;
     border-radius: var(--radius-pill);
     background: transparent;
     font-size: 0.8125rem;
     line-height: 1.2;
+    white-space: nowrap;
     color: var(--color-subtle);
     cursor: pointer;
     transition:

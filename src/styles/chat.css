@@ -2816,17 +2816,28 @@
 
   .q-chat__mentions__av {
     flex: none;
+    position: relative;
+    overflow: hidden;
     display: grid;
     place-items: center;
     width: 1.6rem;
     height: 1.6rem;
     border-radius: 9999px;
     background: var(--color-rose);
-    background-size: cover;
-    background-position: center;
     font-size: 0.7rem;
     font-weight: 700;
     color: var(--color-ink);
+  }
+
+  /* 头像图盖住底下的首字（图挂了 onError 隐藏 img，露出首字） */
+  .q-chat__mentions__av img,
+  .q-chatsearch__av img {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
   }
 
   /* 正在输入 */
@@ -4181,14 +4192,14 @@
 
   .q-chatsearch__av {
     flex: none;
+    position: relative;
+    overflow: hidden;
     display: grid;
     place-items: center;
     width: 1.75rem;
     height: 1.75rem;
     border-radius: 9999px;
     background-color: var(--color-rose);
-    background-size: cover;
-    background-position: center;
     font-size: 0.6875rem;
     font-weight: 700;
     color: var(--color-ink);

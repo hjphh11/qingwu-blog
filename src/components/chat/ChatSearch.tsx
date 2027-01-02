@@ -111,12 +111,20 @@ export default function ChatSearch({
               {hits.map((h) => (
                 <li key={h.id}>
                   <button type="button" onClick={() => onPick(h)}>
-                    <span
-                      className="q-chatsearch__av"
-                      style={h.avatar ? { backgroundImage: `url("${h.avatar}")` } : undefined}
-                      aria-hidden="true"
-                    >
+                    <span className="q-chatsearch__av" aria-hidden="true">
+                      {/* 同提及列表：首字垫底、img 盖上面（background-image 会被文字盖住） */}
                       {h.name.slice(0, 1)}
+                      {h.avatar && (
+                        <img
+                          src={h.avatar}
+                          alt=""
+                          loading="lazy"
+                          decoding="async"
+                          onError={(e) => {
+                            e.currentTarget.style.display = 'none';
+                          }}
+                        />
+                      )}
                     </span>
                     <span className="q-chatsearch__main">
                       <span className="q-chatsearch__meta">

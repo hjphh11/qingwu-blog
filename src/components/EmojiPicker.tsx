@@ -38,6 +38,7 @@ export default function EmojiPicker({
   const [broken, setBroken] = useState<Record<string, boolean>>({});
   const boxRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
+  const tabsRef = useRef<HTMLDivElement>(null);
 
   // 点外面 / 按 Esc 关掉。用 pointerdown 而不是 click：
   // click 在拖选文字结束时会误触，pointerdown 更贴近「点到别处了」的直觉。
@@ -64,6 +65,23 @@ export default function EmojiPicker({
     if (gridRef.current) gridRef.current.scrollTop = 0;
   }, [tab, open]);
 
+  // tab 条是单行横向滚动（见 rich.css）：桌面鼠标滚轮默认只滚纵向，
+  // 这里把纵向滚轮转成横向，不然鼠标用户只能去拖那根隐藏滚动条。
+  // React 的 onWheel 挂到根上是 passive 的，preventDefault 无效 —— 自己 addEventListener。
+  useEffect(() => {
+    if (!open) return;
+    const el = tabsRef.current;
+    if (!el) return;
+    const onWheel = (ev: WheelEvent) => {
+      if (el.scrollWidth <= el.clientWidth) return;
+      if (Math.abs(ev.deltaY) <= Math.abs(ev.deltaX)) return;
+      el.scrollLeft += ev.deltaY;
+      ev.preventDefault();
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [open]);
+
   const pack = useMemo(
     () => EMOJI_PACKS[Math.min(tab, EMOJI_PACKS.length - 1)] ?? EMOJI_PACKS[0]!,
     [tab],
@@ -80,14 +98,18 @@ export default function EmojiPicker({
       className={`q-emoji-pop is-${placement} align-${side}`}
     >
       <div className="q-emoji-pop__head">
-        <div className="q-emoji-pop__tabs" role="tablist" aria-label="表情包">
+        <div ref={tabsRef} className="q-emoji-pop__tabs" role="tablist" aria-label="表情包">
           {EMOJI_PACKS.map((p, idx) => (
             <button
               key={p.id}
               type="button"
               role="tab"
               aria-selected={idx === tab}
-              onClick={() => setTab(idx)}
+              onClick={(ev) => {
+                setTab(idx);
+                // 选中的 tab 滚到可见区（窄屏下后面的包要横向滑过去才看得到）
+                ev.currentTarget.scrollIntoView({ inline: 'center', block: 'nearest' });
+              }}
               className={`q-emoji-pop__tab${idx === tab ? ' is-on' : ''}`}
             >
               {p.label}

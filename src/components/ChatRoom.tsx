@@ -2646,12 +2646,21 @@ export default function ChatRoom() {
                         onClick={() => pickMention(p)}
                         onMouseEnter={() => setMentionIdx(i)}
                       >
-                        <span
-                          className="q-chat__mentions__av"
-                          style={p.avatar ? { backgroundImage: `url("${p.avatar}")` } : undefined}
-                          aria-hidden="true"
-                        >
+                        <span className="q-chat__mentions__av" aria-hidden="true">
+                          {/* 首字垫底、头像 img 盖在上面；图挂了就隐藏 img 露出首字。
+                              之前用 background-image + 文本，字永远画在背景图上面（就是那个「头像上叠个字」的 bug） */}
                           {p.name.slice(0, 1)}
+                          {p.avatar && (
+                            <img
+                              src={p.avatar}
+                              alt=""
+                              loading="lazy"
+                              decoding="async"
+                              onError={(e) => {
+                                e.currentTarget.style.display = 'none';
+                              }}
+                            />
+                          )}
                         </span>
                         <span className="q-chat__mentions__n">{p.name}</span>
                         {/* 右侧一行小字交代「他是谁」：在不在、从哪个站来、是不是站长 */}
