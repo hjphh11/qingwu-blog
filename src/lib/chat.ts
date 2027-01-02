@@ -153,6 +153,8 @@ export interface ChatGuest {
 export type PresenceStatus = 'online' | 'away' | 'offline';
 
 export interface LobbyUser {
+  /** 数字 id：本站账号 = accounts.id；远端成员 = mxid 的稳定哈希（idForMxid） */
+  id: number;
   mxid: string;
   name: string;
   avatar: string;
@@ -1534,8 +1536,24 @@ export async function send(
     if (target) content.relates_to = { 'm.in_reply_to': { event_id: target } };
   }
   if (opts.mentions && opts.mentions.length) {
-    const mxids = opts.mentions.map((id) => s.idToMxid.get(id)).filter((x): x is string => Boolean(x));
-    if (mxids.length) content['m.mentions'] = { user_ids: mxids };
+    // 本站在册账号走 idToMxid；远端成员（友站的人）没有 accounts 行，
+    // 用 mxid 哈希反查大厅成员，补进映射表（idForMxid 同一套算法）
+    const mxids: string[] = [];
+    for (const id of opts.mentions) {
+      let mxid = s.idToMxid.get(id) || '';
+      if (!mxid) {
+        for (const m of s.room.getMembers() || []) {
+          const uid = m && m.userId ? String(m.userId) : '';
+          if (uid && hashMxid(uid) === id) {
+            mxid = uid;
+            s.idToMxid.set(id, uid);
+            break;
+          }
+        }
+      }
+      if (mxid) mxids.push(mxid);
+    }
+    if (mxids.length) content['m.mentions'] = { user_ids: Array.from(new Set(mxids)) };
   }
 
   try {
@@ -1862,6 +1880,8 @@ export async function fetchWho(): Promise<WhoResult> {
     const mxid = String(m.userId || '');
     const acct = accounts.find((a) => a.mxid === mxid);
     return {
+      // 顺手把 id→mxid 记进 idToMxid：@ 提及远端成员时 send() 要用它拼 m.mentions
+      id: idForMxid(s, mxid),
       mxid,
       name: (acct && acct.name) || m.name || m.rawDisplayName || localpartOf(mxid),
       avatar: acct ? acct.avatar : avatarUrlOfMxid(mxid),

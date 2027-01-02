@@ -190,23 +190,200 @@
     object-fit: contain;
   }
 
-  /* 表情面板（EmojiPicker）：一次挂 150+ 张图，别让布局在加载时跳 */
-  .q-emoji-cell {
+  /* ——— 表情面板（EmojiPicker，2027-01-02 手写重做）———
+     结构：.q-emoji-pop > __head（__tabs + __x） + __grid + __foot
+     挂在触发按钮的定位父级里：
+       · 长亭：.q-chat__inputwrap（整条玻璃输入框）→ is-top + align-left = 浮在「表情」按钮上方
+       · 评论/友链：包住按钮的 relative 小盒 → 默认 is-bottom + align-left
+       · 评论回复条：按钮靠右 → is-top + align-right，避免向右溢出视口
+     注意：别在网格上用固定列数（旧版 9 列总宽 > 面板宽 → 底部多一根横向滚动条）。
+     用 auto-fill + minmax，列数随宽度自己变；纵向滚动条也手写细条。 */
+  .q-emoji-pop {
+    position: absolute;
+    z-index: 32;
+    display: flex;
+    flex-direction: column;
+    width: min(24rem, calc(100vw - 2rem));
+    padding: 0.7rem;
+    border: 1px solid color-mix(in srgb, var(--color-rose) 62%, transparent);
+    border-radius: 1rem;
+    background: #fffdfb;
+    box-shadow:
+      0 18px 48px -12px rgba(74, 40, 55, 0.26),
+      0 2px 6px rgba(74, 40, 55, 0.06);
+    text-align: left;
+  }
+
+  .q-emoji-pop.is-top {
+    bottom: calc(100% + 0.6rem);
+  }
+
+  .q-emoji-pop.is-bottom {
+    top: calc(100% + 0.5rem);
+  }
+
+  .q-emoji-pop.align-left {
+    left: 0;
+  }
+
+  .q-emoji-pop.align-right {
+    right: 0;
+  }
+
+  /* 长亭：表情按钮在输入框左侧内边距里（0.6rem），面板左缘对齐到按钮左缘 */
+  .q-chat__inputwrap .q-emoji-pop.align-left {
+    left: 0.45rem;
+  }
+
+  .q-emoji-pop__head {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.4rem;
+    padding-bottom: 0.55rem;
+    border-bottom: 1px solid color-mix(in srgb, var(--color-rose) 30%, transparent);
+  }
+
+  .q-emoji-pop__tabs {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+
+  .q-emoji-pop__tab {
+    padding: 0.3rem 0.62rem;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: transparent;
+    font-size: 0.8125rem;
+    line-height: 1.2;
+    color: var(--color-subtle);
+    cursor: pointer;
+    transition:
+      background-color var(--dur-micro) ease,
+      color var(--dur-micro) ease;
+  }
+
+  .q-emoji-pop__tab:hover {
+    background: color-mix(in srgb, var(--color-rose) 22%, transparent);
+    color: var(--color-crimson);
+  }
+
+  .q-emoji-pop__tab.is-on {
+    background: color-mix(in srgb, var(--color-crimson) 12%, transparent);
+    color: var(--color-accent-soft);
+    font-weight: 600;
+  }
+
+  .q-emoji-pop__x {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: transparent;
+    color: var(--color-subtle);
+    cursor: pointer;
+    transition:
+      background-color var(--dur-micro) ease,
+      color var(--dur-micro) ease;
+  }
+
+  .q-emoji-pop__x:hover {
+    background: color-mix(in srgb, var(--color-rose) 26%, transparent);
+    color: var(--color-crimson);
+  }
+
+  .q-emoji-pop__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(2.75rem, 1fr));
+    gap: 0.2rem;
+    max-height: min(19rem, 46vh);
+    margin-top: 0.5rem;
+    padding-right: 0.2rem;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--color-rose) 70%, transparent) transparent;
+  }
+
+  .q-emoji-pop__grid::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .q-emoji-pop__grid::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .q-emoji-pop__grid::-webkit-scrollbar-thumb {
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--color-rose) 70%, transparent);
+  }
+
+  .q-emoji-pop__cell {
     display: grid;
     place-items: center;
+    width: 100%;
+    aspect-ratio: 1;
+    padding: 0;
+    border: 0;
+    border-radius: 0.65rem;
+    background: transparent;
+    cursor: pointer;
+    transition:
+      background-color var(--dur-micro) ease,
+      transform var(--dur-micro) ease;
+  }
+
+  .q-emoji-pop__cell:hover {
+    background: color-mix(in srgb, var(--color-rose) 24%, transparent);
+  }
+
+  .q-emoji-pop__cell:active {
+    transform: scale(0.9);
+  }
+
+  .q-emoji-pop__cell img {
+    display: block;
     width: 2rem;
     height: 2rem;
-    border-radius: 0.5rem;
-    transition: background-color var(--dur-micro) ease;
-  }
-
-  .q-emoji-cell:hover {
-    background: color-mix(in srgb, var(--color-rose) 22%, transparent);
-  }
-
-  .q-emoji-cell img {
-    width: 1.5rem;
-    height: 1.5rem;
     object-fit: contain;
+    pointer-events: none;
+  }
+
+  .q-emoji-pop__fallback {
+    font-size: 0.75rem;
+    color: var(--color-subtle);
+  }
+
+  .q-emoji-pop__foot {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+    padding-top: 0.45rem;
+    border-top: 1px solid color-mix(in srgb, var(--color-rose) 24%, transparent);
+    font-size: 0.6875rem;
+    color: var(--color-subtle);
+  }
+
+  .q-emoji-pop__hint {
+    margin-left: auto;
+  }
+
+  @media (max-width: 420px) {
+    .q-emoji-pop {
+      width: calc(100vw - 1.5rem);
+      padding: 0.55rem;
+    }
+
+    .q-emoji-pop__grid {
+      grid-template-columns: repeat(auto-fill, minmax(2.5rem, 1fr));
+      max-height: min(16rem, 42vh);
+    }
   }
 }

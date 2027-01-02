@@ -1861,7 +1861,42 @@ export default function ChatRoom() {
    *
    * 先摆 6 个（弹层不挡输入区），要更全就点底部那颗「查看全部」。
    */
-  const mentionPool = people.length ? people : members;
+  /**
+   * @ 候选池：本站成员 + 大厅里的友站成员（联调后加）。
+   *
+   * 之前只拿 `people`（本站 accounts），友站来的 MrLee / 晓空 这些人在成员列表里看得见、
+   * 却 @ 不到。`lobby.all` 是房间全部 joined 成员（含本站，已带去重用的数字 id），
+   * 这里按 mxid 去重合并：本站在册的在前（带站长标/个人主页），远端在后按在线优先排。
+   */
+  const mentionPool = useMemo<ChatMember[]>(() => {
+    const out: ChatMember[] = [];
+    const seenMxid = new Set<string>();
+    const seenId = new Set<number>();
+    for (const p of people) {
+      out.push(p);
+      seenId.add(p.id);
+      if (p.mxid) seenMxid.add(p.mxid);
+    }
+    for (const m of members) {
+      if (seenId.has(m.id)) continue;
+      out.push(m);
+      seenId.add(m.id);
+      if (m.mxid) seenMxid.add(m.mxid);
+    }
+    const remote = lobby.all
+      .filter((u) => u.mxid && !seenMxid.has(u.mxid) && !seenId.has(u.id))
+      .map<ChatMember>((u) => ({
+        id: u.id,
+        name: u.name,
+        avatar: u.avatar,
+        site: u.site || '互联站点',
+        mxid: u.mxid,
+        admin: false,
+        online: u.presence === 'online',
+      }))
+      .sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name, 'zh-Hans-CN'));
+    return [...out, ...remote];
+  }, [people, members, lobby.all]);
   const mentionList = mention
     ? mentionPool
         .filter((m) => !mention.q || m.name.toLowerCase().includes(mention.q.toLowerCase()))
@@ -2714,6 +2749,7 @@ export default function ChatRoom() {
                     <EmojiPicker
                       open
                       placement="top"
+                      align="left"
                       onPick={pickEmoji}
                       onClose={() => setEmojiOpen(false)}
                     />
