@@ -1144,7 +1144,7 @@ async function buildMessagesFromTimeline(s: Session): Promise<ChatMessage[]> {
   const built = await Promise.all(
     picked.map(({ ev }) =>
       buildMessage(s, ev).catch((err) => {
-        console.warn('[chat-debug] buildMessage failed', ev.getType(), ev.getId(), err && (err.stack || err.message || String(err)));
+        console.warn('[chat-debug] buildMessage failed', ev.getType(), ev.getId(), String(err));
         return null;
       }),
     ),
@@ -1363,7 +1363,7 @@ export async function loadHistory(opts: { before?: number; limit?: number } = {}
       pins: s.pinList,
     };
   } catch (err) {
-    console.warn('[chat-debug] loadHistory failed', err && (err.stack || err.message || String(err)));
+    console.warn('[chat-debug] loadHistory failed', String(err));
     return { ...EMPTY_PAGE, signedIn: true };
   }
 }
