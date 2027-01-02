@@ -491,6 +491,8 @@ export default function ChatRoom() {
   const [pin, setPinState] = useState<PinInfo | null>(null);
   /** 全部置顶（大厅的 m.room.pinned_events 是多站共用的，友站置顶也在里面） */
   const [pins, setPins] = useState<PinInfo[]>([]);
+  /** 置顶区展开状态：默认收起成一条摘要（见 2027-01-02 参考听雨茶室的交互） */
+  const [pinsOpen, setPinsOpen] = useState(false);
   /** 正在编辑的那条（null = 不是编辑态）。输入区复用，取消就回到发新消息 */
   const [editing, setEditing] = useState<number | null>(null);
   const [editDraft, setEditDraft] = useState('');
@@ -948,6 +950,7 @@ export default function ChatRoom() {
         setPeers(list.peers ?? []);
         setPinState(page.pin);
         setPins(page.pins ?? (page.pin ? [page.pin] : []));
+        if (!(page.pins ?? []).length && !page.pin) setPinsOpen(false);
         lastIdRef.current = page.messages.reduce((max, m) => Math.max(max, m.id), 0);
         readMarkRef.current = page.lastRead;
         // 冷启动（没有快照）时，首批消息不该有入场动画
@@ -1801,6 +1804,7 @@ export default function ChatRoom() {
       const next = res.pins ?? (res.pin ? [res.pin] : []);
       setPins(next);
       setPinState(res.pin ?? next[0] ?? null);
+      if (!next.length) setPinsOpen(false);
       setTip({ kind: 'ok', text: id === null ? '已取消全部置顶' : wantOn ? '置顶上去了' : '取消置顶了' });
     } else {
       setTip({ kind: 'warn', text: res.message ?? '没置顶成' });
@@ -1909,6 +1913,18 @@ export default function ChatRoom() {
    * 不主动 loadMore 去找：置顶可能是很久以前的一句，为它把几十条历史全拉进来
    * 会把滚动位置冲掉。找不到就直说「往上翻一翻」。
    */
+  /** 置顶卡片上的时间：当天只显示 HH:mm，更早的带月/日 */
+  const fmtPinTime = (iso: string) => {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    const now = new Date();
+    const sameDay =
+      d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+    return sameDay ? hm : `${d.getMonth() + 1}/${d.getDate()} ${hm}`;
+  };
+
   const jumpToPin = (id: number) => {
     const el = document.querySelector(`[data-mid="${id}"]`);
     if (!el) {
@@ -2325,36 +2341,101 @@ export default function ChatRoom() {
             </div>
           </header>
 
-          {/* 置顶：常驻在消息流上方（大厅多条置顶都列出来，含友站置顶），点一条跳过去 */}
+          {/* 置顶（参考听雨茶室的交互）：默认收起成一条摘要，点开看全部置顶卡片（含友站置顶） */}
           {pins.length > 0 && (
-            <div className="q-chat__pins" aria-label="置顶消息">
-              {pins.map((p) => (
-                <div className="q-chat__pin" key={`${p.id}-${p.at}`}>
-                  <span className="q-chat__pin__ic" aria-hidden="true">
-                    <MorphIcon icon={Pin} size={12} color="currentColor" />
+            <div className={`q-chat__pins${pinsOpen ? ' is-open' : ''}`} aria-label="置顶消息">
+              <button
+                type="button"
+                className="q-chat__pinbar"
+                onClick={() => setPinsOpen((v) => !v)}
+                aria-expanded={pinsOpen}
+                aria-controls="q-chat-pinpanel"
+              >
+                <span className="q-chat__pinbar__ic" aria-hidden="true">
+                  <MorphIcon icon={Pin} size={13} color="currentColor" />
+                </span>
+                <span className="q-chat__pinbar__label">置顶消息</span>
+                {pins[0] && (
+                  <span className="q-chat__pinbar__sum">
+                    <b>{pins[0].name}：</b>
+                    {pins[0].excerpt || '（这条没写正文）'}
                   </span>
-                  <button
-                    type="button"
-                    className="q-chat__pin__t"
-                    onClick={() => jumpToPin(p.id)}
-                    aria-label={`${p.name} 置顶：${p.excerpt || '这条没写正文'}（跳到这条）`}
-                  >
-                    <b>{p.name}</b>
-                    <span>{p.excerpt || '（这条没写正文）'}</span>
-                  </button>
-                  {account?.role === 'admin' && (
+                )}
+                <span className="q-chat__pinbar__n">{pins.length} 条</span>
+                <span className={`q-chat__pinbar__caret${pinsOpen ? ' is-open' : ''}`} aria-hidden="true">
+                  <MorphIcon icon={ChevronDown} size={13} color="currentColor" />
+                </span>
+              </button>
+
+              {pinsOpen && (
+                <div className="q-chat__pinpanel" id="q-chat-pinpanel">
+                  <div className="q-chat__pinpanel__head">
+                    <span className="q-chat__pinpanel__title">
+                      <MorphIcon icon={Pin} size={13} color="currentColor" />
+                      置顶消息
+                    </span>
                     <button
                       type="button"
-                      className="q-chat__pin__x"
-                      onClick={() => void doPin(p.id, false)}
-                      aria-label={`取消 ${p.name} 的置顶`}
-                      title="取消这条置顶"
+                      className="q-chat__pinpanel__x"
+                      onClick={() => setPinsOpen(false)}
+                      aria-label="收起置顶消息"
+                      title="收起"
                     >
-                      <MorphIcon icon={X} size={11} color="currentColor" />
+                      <MorphIcon icon={X} size={13} color="currentColor" />
                     </button>
-                  )}
+                  </div>
+                  <div className="q-chat__pinlist">
+                    {pins.map((p) => (
+                      <article className="q-chat__pincard" key={`${p.id}-${p.at}`}>
+                        <header className="q-chat__pincard__head">
+                          <span className="q-chat__pincard__av" aria-hidden="true">
+                            {p.name.slice(0, 1)}
+                            {p.avatar && (
+                              <img
+                                src={p.avatar}
+                                alt=""
+                                loading="lazy"
+                                decoding="async"
+                                onError={(e) => {
+                                  e.currentTarget.style.display = 'none';
+                                }}
+                              />
+                            )}
+                          </span>
+                          <span className="q-chat__pincard__who">
+                            <b>{p.name}</b>
+                            <time dateTime={p.at}>{fmtPinTime(p.at)}</time>
+                          </span>
+                          <button
+                            type="button"
+                            className="q-chat__pincard__jump"
+                            onClick={() => jumpToPin(p.id)}
+                          >
+                            跳到消息
+                          </button>
+                        </header>
+                        <div
+                          className="q-rich q-chat__pincard__body"
+                          dangerouslySetInnerHTML={{ __html: renderRich(p.body || p.excerpt) }}
+                        />
+                        {account?.role === 'admin' && (
+                          <footer className="q-chat__pincard__foot">
+                            <button
+                              type="button"
+                              onClick={() => void doPin(p.id, false)}
+                              aria-label={`取消 ${p.name} 的置顶`}
+                              title="取消这条置顶"
+                            >
+                              <MorphIcon icon={X} size={11} color="currentColor" />
+                              取消这条置顶
+                            </button>
+                          </footer>
+                        )}
+                      </article>
+                    ))}
+                  </div>
                 </div>
-              ))}
+              )}
             </div>
           )}
 

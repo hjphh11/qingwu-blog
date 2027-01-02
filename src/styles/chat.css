@@ -3021,71 +3021,277 @@
     text-align: center;
   }
 
-  /* 置顶区：常驻在消息流上方（多条置顶竖排） */
+  /* ——— 置顶区（2027-01-02 参考听雨茶室改成可收起）———
+     收起：一条摘要（图钉 + 置顶消息 + 第一条作者/摘要 + N 条 + 箭头）
+     展开：标题条 + 卡片列表（头像/作者/时间 + 富文本正文 + 跳到消息）。 */
   .q-chat__pins {
     display: flex;
     flex-direction: column;
-    gap: 0.3rem;
     flex: none;
     margin: 0 1.15rem;
   }
 
-  .q-chat__pin {
+  .q-chat__pinbar {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.45rem;
+    width: 100%;
     min-width: 0;
-    margin: 0;
-    padding: 0.45rem 0.7rem;
-    border: 1px solid color-mix(in srgb, var(--color-crimson) 18%, transparent);
+    min-height: 2.125rem;
+    padding: 0.4rem 0.7rem;
+    border: 1px solid color-mix(in srgb, var(--color-crimson) 16%, transparent);
     border-radius: 0.9rem;
-    background: color-mix(in srgb, var(--color-rose) 26%, transparent);
+    background: color-mix(in srgb, var(--color-rose) 22%, transparent);
+    text-align: left;
+    font-size: 0.75rem;
+    color: var(--color-muted);
+    cursor: pointer;
+    transition:
+      background-color var(--dur-micro) ease,
+      border-color var(--dur-micro) ease;
   }
 
-  .q-chat__pin__ic {
+  .q-chat__pinbar:hover {
+    background: color-mix(in srgb, var(--color-rose) 32%, transparent);
+    border-color: color-mix(in srgb, var(--color-crimson) 26%, transparent);
+  }
+
+  .q-chat__pinbar__ic {
     flex: none;
+    display: grid;
+    place-items: center;
     color: var(--color-crimson);
   }
 
-  .q-chat__pin__t {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    /* 24px：它是一条完整的按钮（点了跳过去），得够 WCAG 2.5.8 的 24×24 */
-    min-height: 1.5rem;
-    gap: 0.4rem;
-    font-size: 0.75rem;
-    color: var(--color-muted);
-    text-align: left;
-    overflow: hidden;
-  }
-
-  .q-chat__pin__t b {
+  .q-chat__pinbar__label {
     flex: none;
     font-weight: 600;
-    color: var(--color-ink);
+    color: var(--color-crimson);
+    font-size: 0.75rem;
   }
 
-  .q-chat__pin__t span {
+  .q-chat__pinbar__sum {
+    flex: 1;
+    min-width: 0;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
   }
 
-  .q-chat__pin__x {
+  .q-chat__pinbar__sum b {
+    font-weight: 600;
+    color: var(--color-ink);
+  }
+
+  .q-chat__pinbar__n {
     flex: none;
-    display: grid;
-    place-items: center;
-    width: 1.5rem;
-    height: 1.5rem;
-    border-radius: 9999px;
+    padding: 0.06rem 0.42rem;
+    border: 1px solid color-mix(in srgb, var(--color-rose) 42%, transparent);
+    border-radius: var(--radius-pill);
+    background: rgba(255, 255, 255, 0.72);
+    font-size: 0.6875rem;
     color: var(--color-subtle);
   }
 
-  .q-chat__pin__x:hover {
-    background: rgba(255, 255, 255, 0.7);
+  .q-chat__pinbar__caret {
+    flex: none;
+    display: grid;
+    place-items: center;
+    color: var(--color-subtle);
+    transition: transform var(--dur-micro) ease;
+  }
+
+  .q-chat__pinbar__caret.is-open {
+    transform: rotate(180deg);
+  }
+
+  .q-chat__pinpanel {
+    margin-top: 0.4rem;
+    padding: 0.5rem 0.7rem 0.7rem;
+    border: 1px solid color-mix(in srgb, var(--color-rose) 45%, transparent);
+    border-radius: 1rem;
+    background: rgba(255, 253, 251, 0.9);
+    box-shadow: 0 10px 26px -14px rgba(74, 55, 40, 0.22);
+  }
+
+  .q-chat__pinpanel__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding-bottom: 0.4rem;
+  }
+
+  .q-chat__pinpanel__title {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--color-ink);
+  }
+
+  .q-chat__pinpanel__title > span:first-child {
+    display: inline-flex;
     color: var(--color-crimson);
+  }
+
+  .q-chat__pinpanel__x {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 1.6rem;
+    height: 1.6rem;
+    border-radius: var(--radius-pill);
+    color: var(--color-subtle);
+    cursor: pointer;
+    transition:
+      background-color var(--dur-micro) ease,
+      color var(--dur-micro) ease;
+  }
+
+  .q-chat__pinpanel__x:hover {
+    background: color-mix(in srgb, var(--color-rose) 28%, transparent);
+    color: var(--color-crimson);
+  }
+
+  .q-chat__pinlist {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    max-height: min(19rem, 40vh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--color-rose) 70%, transparent) transparent;
+  }
+
+  .q-chat__pincard {
+    padding: 0.55rem 0.7rem 0.6rem;
+    border: 1px solid color-mix(in srgb, var(--color-rose) 34%, transparent);
+    border-radius: 0.8rem;
+    background: #fff;
+  }
+
+  .q-chat__pincard__head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .q-chat__pincard__av {
+    position: relative;
+    overflow: hidden;
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 1.7rem;
+    height: 1.7rem;
+    border-radius: var(--radius-pill);
+    background: var(--color-rose);
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: var(--color-ink);
+  }
+
+  .q-chat__pincard__av img {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .q-chat__pincard__who {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: baseline;
+    gap: 0.45rem;
+  }
+
+  .q-chat__pincard__who b {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--color-ink);
+  }
+
+  .q-chat__pincard__who time {
+    flex: none;
+    font-size: 0.6875rem;
+    color: var(--color-subtle);
+  }
+
+  .q-chat__pincard__jump {
+    flex: none;
+    min-height: 1.5rem;
+    padding: 0.12rem 0.5rem;
+    border-radius: var(--radius-pill);
+    font-size: 0.6875rem;
+    color: var(--color-crimson);
+    cursor: pointer;
+    transition: background-color var(--dur-micro) ease;
+  }
+
+  .q-chat__pincard__jump:hover {
+    background: color-mix(in srgb, var(--color-rose) 28%, transparent);
+  }
+
+  .q-chat__pincard__body {
+    margin-top: 0.45rem;
+    font-size: 0.8125rem;
+    color: var(--color-ink);
+    overflow-wrap: anywhere;
+  }
+
+  .q-chat__pincard__body p {
+    margin: 0.25em 0;
+  }
+
+  .q-chat__pincard__body img.q-emoji {
+    width: 1.35em;
+    height: 1.35em;
+    vertical-align: -0.24em;
+  }
+
+  .q-chat__pincard__foot {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 0.35rem;
+  }
+
+  .q-chat__pincard__foot button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.12rem 0.45rem;
+    border-radius: var(--radius-pill);
+    font-size: 0.6875rem;
+    color: var(--color-subtle);
+    cursor: pointer;
+    transition:
+      background-color var(--dur-micro) ease,
+      color var(--dur-micro) ease;
+  }
+
+  .q-chat__pincard__foot button:hover {
+    background: color-mix(in srgb, var(--color-rose) 24%, transparent);
+    color: var(--color-crimson);
+  }
+
+  @media (max-width: 768px) {
+    .q-chat__pins {
+      margin: 0 0.75rem;
+    }
+
+    .q-chat__pinlist {
+      max-height: 34vh;
+    }
   }
 
   /* 回到底部：浮在输入区上方，不能压在输入框 / 发送键上。

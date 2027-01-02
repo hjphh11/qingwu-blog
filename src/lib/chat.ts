@@ -111,6 +111,10 @@ export interface PinInfo {
   name: string;
   excerpt: string;
   at: string;
+  /** 置顶卡片里展开显示用的完整正文（文本消息；媒体消息是 [图片] 等标记） */
+  body?: string;
+  avatar?: string;
+  site?: string;
 }
 
 export type SendResult =
@@ -1202,14 +1206,28 @@ async function resolvePins(s: Session): Promise<PinInfo[]> {
       if (ev.isRedacted && ev.isRedacted()) return null;
       const id = idForEvent(s, ev);
       const author = authorOf(s, ev.getSender() || '');
-      const raw = String((ev.getContent() || {}).body || '');
-      const body = parseLegacyHeader(raw).body || raw;
+      const content = (ev.getContent() || {}) as Record<string, any>;
+      const raw = String(content.body || '');
+      let body = parseLegacyHeader(raw).body || raw;
+      const rel = content['m.relates_to'];
+      if (rel && rel['m.in_reply_to']) body = stripReplyFallback(body);
+      const msgtype = String(content.msgtype || 'm.text');
+      if (!body.trim()) {
+        // 纯媒体消息：正文是文件名，为空时给个占位标签
+        if (msgtype === 'm.image') body = '[图片]';
+        else if (msgtype === 'm.video') body = '[视频]';
+        else if (msgtype === 'm.audio') body = '[语音]';
+        else if (msgtype === 'm.file') body = '[文件]';
+      }
       const excerpt = excerptOf(body);
       if (!excerpt) return null;
       return {
         id,
         name: author.name,
         excerpt,
+        body,
+        avatar: author.avatar,
+        site: author.site,
         at: new Date(ev.getTs() || Date.now()).toISOString(),
       } as PinInfo;
     }),
