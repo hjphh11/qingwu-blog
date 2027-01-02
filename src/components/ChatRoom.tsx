@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MorphIcon } from 'morphicons/react';
 import {
@@ -324,6 +324,8 @@ export default function ChatRoom() {
   const loadingMoreRef = useRef(false);
   /** 滚动回调里触发「翻更早」的入口（onScroll 定义在 loadMore 之前） */
   const loadMoreRef = useRef<() => void>(() => {});
+  /** 翻更早时记下的滚动位置，等 DOM 提交后恢复（用 layoutEffect 同步做，别用 rAF 赌时序） */
+  const moreRestoreRef = useRef<{ h: number; top: number } | null>(null);
   const [online, setOnline] = useState(0);
   const [signedIn, setSignedIn] = useState(false);
   const [config, setConfig] = useState<AuthConfig | null>(null);
@@ -1400,18 +1402,18 @@ export default function ChatRoom() {
     setLoadingMore(true);
     const el = scrollRef.current;
     const prevHeight = el?.scrollHeight ?? 0;
+    const prevTop = el?.scrollTop ?? 0;
     try {
       const page = await loadHistory({ before: oldest.id, limit: 30 });
-      setMessages((prev) => mergeMessages(prev, page.messages, []));
       setHasMore(page.hasMore);
-      // 往上翻的时候要「停在原处」：补完高度差，否则内容会跳一下。
-      // 并发锁也在这一刻才放 —— DOM 刚变高、还没设回 scrollTop 的间隙里若触发 scroll，
-      // 会看到「离顶部很近」又去拉一页（自动加载后变成连翻两页）。
-      requestAnimationFrame(() => {
-        if (el) el.scrollTop = el.scrollHeight - prevHeight;
+      if (!page.messages.length) {
         loadingMoreRef.current = false;
         setLoadingMore(false);
-      });
+        return;
+      }
+      moreRestoreRef.current = { h: prevHeight, top: prevTop };
+      setMessages((prev) => mergeMessages(prev, page.messages, []));
+      // 位置恢复 / 释放并发锁交给下面的 useLayoutEffect（messages 变了就会跑）
     } catch {
       setTip({ kind: 'warn', text: '更早的消息没拉到，稍后再试' });
       loadingMoreRef.current = false;
@@ -1421,6 +1423,23 @@ export default function ChatRoom() {
   loadMoreRef.current = () => {
     void loadMore();
   };
+
+  /**
+   * 翻更早后的滚动位置恢复。
+   *
+   * 必须放在 useLayoutEffect 里：等 React 把新消息提交进 DOM 之后再量新高度，
+   * 把视口钉在原来的那条消息上（否则往上加载一页会跳到最顶部，自动加载也会卡死在顶部）。
+   * 并发锁也在这一刻才释放 —— DOM 还没变高之前若触发 scroll，会再拉一页。
+   */
+  useLayoutEffect(() => {
+    const pending = moreRestoreRef.current;
+    if (!pending) return;
+    moreRestoreRef.current = null;
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight - pending.h + pending.top;
+    loadingMoreRef.current = false;
+    setLoadingMore(false);
+  }, [messages]);
 
   /** 发送成功后清理新消息草稿和附件。 */
   const afterSent = (message: ChatMessage) => {
