@@ -62,6 +62,23 @@ function imgTag(src: string, alt = '图片'): string {
   return `<img class="q-rich__img" src="${src}" alt="${alt}" loading="lazy" decoding="async" referrerpolicy="no-referrer" />`;
 }
 
+/**
+ * 行内表情图：对方站把表情写成 Markdown 图片放进正文
+ * （Detached 就是 `传图没补 ![表情：敲敲](https://…/qface/qq_qiaoqiao.png)`，
+ * 同时 formatted_body 里是 `<img data-mx-emoticon>`）。
+ * 这种图不是「附件/封面」，而是句中的一个小表情 —— 按表情大小行内显示，
+ * 不能再按 `.q-rich__img` 画成一整块盖到下一行去。
+ */
+function emoteTag(src: string, alt: string): string {
+  return `<img class="q-rich__emote" src="${src}" alt="${alt}" title="${alt}" loading="lazy" decoding="async" referrerpolicy="no-referrer" />`;
+}
+
+/** 这个 Markdown 图片是不是行内表情（按 alt 判断：`表情：xxx` / `:xxx:` / `[:xxx:]`） */
+function isEmoteAlt(alt: string): boolean {
+  const a = alt.trim();
+  return /^表情[:：]?/.test(a) || /^:\[?[a-z0-9_\-]+\]?:$/i.test(a);
+}
+
 /** 行内：代码 → 斜体 → 粗体 → 删除线 → 链接 → 裸链 → 表情 */
 function inline(raw: string): string {
   return raw
@@ -126,7 +143,8 @@ function inlineText(raw: string): string {
    */
   t = t.replace(
     /!\[([^\]\n]{0,200})\]\((https?:\/\/[^\s)]+)\)/g,
-    (m, alt: string, url: string) => (SAFE_URL.test(url) ? imgTag(url, alt) : m),
+    (m, alt: string, url: string) =>
+      SAFE_URL.test(url) ? (isEmoteAlt(alt) ? emoteTag(url, alt) : imgTag(url, alt)) : m,
   );
 
   // [文字](url) —— 只认 http(s)；非法的一律原样留着

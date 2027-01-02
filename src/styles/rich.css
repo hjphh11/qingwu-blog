@@ -147,6 +147,20 @@
     display: none;
   }
 
+  /* 行内表情图（友站把表情写成 `![表情：敲敲](https://…)` 放在正文里）：
+     跟字号走、只占一个字符高，不换行、不成块（对照听雨茶室是行内小图） */
+  .q-rich img.q-rich__emote {
+    display: inline-block;
+    width: auto;
+    height: 1.55em;
+    max-height: none;
+    vertical-align: -0.34em;
+    margin: 0 0.1em;
+    border-radius: 0;
+    background: none;
+    object-fit: contain;
+  }
+
   /* 以图片开头的引用 = 对方站的卡片消息（音乐分享）。引用外观（竖线 + 缩进 + 灰字）
      是给「引一段话」用的，套在卡片上会把封面切一道、文字也压暗一档，所以让开。
      语义仍是 blockquote，只是视觉上不再像引用。 */

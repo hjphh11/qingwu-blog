@@ -3375,7 +3375,7 @@ function MessageRow({
               /* data-zoomable：交给全站灯箱接管点击，点开停在本站，
                  能 Esc 关、能翻组里的下一张 */
               <div
-                className={`q-chat__media is-${m.media.kind}`}
+                className={`q-chat__media is-${m.media.kind}${m.media.sticker ? ' is-sticker' : ''}`}
                 /* 只有图需要交给人像灯箱；语音和视频自己带控件，挂上去反而抢点击 */
                 data-zoomable={m.media.kind === 'image' ? '' : undefined}
               >

@@ -1714,6 +1714,19 @@
     cursor: zoom-in;
   }
 
+  /* 贴纸（m.sticker，别的站发的）：不铺满一整行，按贴纸大小显示 */
+  .q-chat__media.is-sticker {
+    max-width: 10rem;
+    border-radius: 0.9rem;
+  }
+
+  .q-chat__media.is-sticker img {
+    width: auto;
+    max-width: 10rem;
+    max-height: 10rem;
+    object-fit: contain;
+  }
+
   .q-chat__media video {
     display: block;
     width: 100%;

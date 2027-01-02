@@ -37,6 +37,8 @@ export interface Quote {
 export interface ChatMedia {
   id: number;
   kind: 'image' | 'video' | 'file' | 'audio';
+  /** 来自 m.sticker（贴纸事件，没有 msgtype；界面按小尺寸贴纸渲染） */
+  sticker?: boolean;
   width: number | null;
   height: number | null;
   duration: number | null;
@@ -806,9 +808,9 @@ function handleEvent(s: Session, ev: MatrixEvent, live: boolean): void {
   const ts = ev.getTs() || Date.now();
   const content = (ev.getContent() || {}) as Record<string, any>;
 
-  if (type === 'm.room.message') {
+  if (type === 'm.room.message' || type === 'm.sticker') {
     const rel = content['m.relates_to'];
-    if (rel && rel.rel_type === 'm.replace') {
+    if (type === 'm.room.message' && rel && rel.rel_type === 'm.replace') {
       const target = rel.event_id;
       const nc = content['m.new_content'];
       if (typeof target === 'string' && nc && typeof nc.body === 'string') {
@@ -935,8 +937,11 @@ async function quoteOf(s: Session, eventId: string): Promise<Quote | null> {
   if (!ev) return null;
   const sender = ev.getSender() || '';
   const auth = authorOf(s, sender);
-  const content = ev.getContent() || {};
-  const body = parseLegacyHeader(String(content.body || '')).body;
+  const content = (ev.getContent() || {}) as Record<string, any>;
+  let body = parseLegacyHeader(String(content.body || '')).body;
+  // 引用被回复的是图片/贴纸：显示「[图片]」而不是文件名 image.png
+  const qt = ev.getType() === 'm.sticker' ? 'm.image' : String(content.msgtype || 'm.text');
+  if (qt !== 'm.text' && (!body.trim() || looksLikeFilename(body))) body = mediaPlaceholder(qt);
   s.quoteCache.set(eventId, { name: auth.name, body: excerptOf(body) });
   return { id: idForEvent(s, ev), name: auth.name, excerpt: excerptOf(body) };
 }
@@ -985,11 +990,30 @@ async function blobUrlForMxc(s: Session, mxc: string, thumb = false): Promise<st
   return got;
 }
 
+/** 消息类型的媒体占位（纯媒体消息在引用/置顶/通知里用的简写） */
+function mediaPlaceholder(msgtype: string): string {
+  if (msgtype === 'm.image') return '[图片]';
+  if (msgtype === 'm.video') return '[视频]';
+  if (msgtype === 'm.audio') return '[语音]';
+  if (msgtype === 'm.file') return '[文件]';
+  return '';
+}
+
+/** 媒体消息的 body 通常是文件名（Matrix 规范），不是给人看的正文；判断它像不像文件名 */
+function looksLikeFilename(body: string): boolean {
+  const b = body.trim();
+  if (!b) return false;
+  if (b.length > 160 || b.includes('\n')) return false;
+  return /\.(?:png|jpe?g|gif|webp|avif|bmp|svg|ico|mp4|webm|mov|mkv|avi|mp3|ogg|opus|wav|m4a|flac|pdf|zip|rar|7z|txt|md|json|docx?|xlsx?|pptx?)$/i.test(b) &&
+    !/\s/.test(b);
+}
+
 async function mediaOf(
   s: Session,
   id: number,
   msgtype: string,
   content: Record<string, any>,
+  sticker = false,
 ): Promise<ChatMedia | null> {
   const url = String(content.url || '');
   if (!url.startsWith('mxc://')) return null;
@@ -1002,17 +1026,24 @@ async function mediaOf(
   return {
     id,
     kind,
+    sticker: sticker || undefined,
     width: Number(info.w) || null,
     height: Number(info.h) || null,
     duration: Number.isFinite(dur) && dur > 0 ? Math.round(dur / 1000) : null,
     url: blob,
-    filename: typeof content.body === 'string' && content.body ? content.body : info.name || null,
+    filename:
+      (typeof content.filename === 'string' && content.filename) ||
+      (typeof info.name === 'string' && info.name) ||
+      (typeof content.body === 'string' && content.body) ||
+      null,
     bytes: Number(info.size) || null,
   };
 }
 
 async function buildMessage(s: Session, ev: MatrixEvent): Promise<ChatMessage | null> {
-  if (ev.getType() !== 'm.room.message') return null;
+  const evType = ev.getType();
+  if (evType !== 'm.room.message' && evType !== 'm.sticker') return null;
+  const isSticker = evType === 'm.sticker';
   const eid = ev.getId();
   if (!eid) return null;
   const content = (ev.getContent() || {}) as Record<string, any>;
@@ -1042,9 +1073,21 @@ async function buildMessage(s: Session, ev: MatrixEvent): Promise<ChatMessage | 
   }
   if (edit) body = edit.body;
 
-  const msgtype = String(content.msgtype || 'm.text');
+  const rawMsgtype = String(content.msgtype || (isSticker ? 'm.image' : 'm.text'));
+  const msgtype = rawMsgtype;
   const hasMedia = msgtype === 'm.image' || msgtype === 'm.video' || msgtype === 'm.audio' || msgtype === 'm.file';
-  const media = hasMedia ? await mediaOf(s, id, msgtype, content) : null;
+  const media = hasMedia ? await mediaOf(s, id, msgtype, content, isSticker) : null;
+  if (hasMedia) {
+    /**
+     * 媒体消息的 body 在 Matrix 里是「文件名」（image.png、Snipaste_…jpg），不是正文。
+     * 图/视频/文件本身就显示出来了，再把文件名当气泡重复画一遍很难看 ——
+     * 清掉；只有用户确实写了说明文字（不像文件名）才保留成气泡。
+     * 贴纸（m.sticker）一律不带正文。
+     */
+    const declared = String(content.filename || content.info?.name || '').trim();
+    const b = body.trim();
+    if (isSticker || !b || (declared && b === declared) || looksLikeFilename(b)) body = '';
+  }
 
   const replyTo = rel && rel['m.in_reply_to'] ? String(rel['m.in_reply_to'].event_id || '') : '';
   const quote = replyTo ? await quoteOf(s, replyTo) : null;
@@ -1088,7 +1131,8 @@ async function buildMessagesFromTimeline(s: Session): Promise<ChatMessage[]> {
   const picked: { id: number; ev: MatrixEvent }[] = [];
   const seen = new Set<number>();
   for (const ev of events) {
-    if (ev.getType() !== 'm.room.message') continue;
+    const t = ev.getType();
+    if (t !== 'm.room.message' && t !== 'm.sticker') continue;
     if (!realEventId(ev)) continue;
     const id = idForEvent(s, ev);
     if (seen.has(id)) continue;
@@ -1202,7 +1246,9 @@ async function resolvePins(s: Session): Promise<PinInfo[]> {
   const built = await Promise.all(
     eids.map(async (eid) => {
       const ev = await eventById(s, eid).catch(() => null);
-      if (!ev || ev.getType() !== 'm.room.message') return null;
+      if (!ev) return null;
+      const ptype = ev.getType();
+      if (ptype !== 'm.room.message' && ptype !== 'm.sticker') return null;
       if (ev.isRedacted && ev.isRedacted()) return null;
       const id = idForEvent(s, ev);
       const author = authorOf(s, ev.getSender() || '');
@@ -1211,14 +1257,9 @@ async function resolvePins(s: Session): Promise<PinInfo[]> {
       let body = parseLegacyHeader(raw).body || raw;
       const rel = content['m.relates_to'];
       if (rel && rel['m.in_reply_to']) body = stripReplyFallback(body);
-      const msgtype = String(content.msgtype || 'm.text');
-      if (!body.trim()) {
-        // 纯媒体消息：正文是文件名，为空时给个占位标签
-        if (msgtype === 'm.image') body = '[图片]';
-        else if (msgtype === 'm.video') body = '[视频]';
-        else if (msgtype === 'm.audio') body = '[语音]';
-        else if (msgtype === 'm.file') body = '[文件]';
-      }
+      const msgtype = ptype === 'm.sticker' ? 'm.image' : String(content.msgtype || 'm.text');
+      // 媒体/贴纸的 body 是文件名，置顶卡片里给个占位标签
+      if (msgtype !== 'm.text' && (!body.trim() || looksLikeFilename(body))) body = mediaPlaceholder(msgtype);
       const excerpt = excerptOf(body);
       if (!excerpt) return null;
       return {
@@ -1365,10 +1406,13 @@ export async function poll(after: number): Promise<PollResult> {
   const candidates = new Set<number>(dirty);
   const events: MatrixEvent[] = s.room.getLiveTimeline().getEvents() || [];
   for (const ev of events) {
-    if (ev.getType() !== 'm.room.message') continue;
+    const et = ev.getType();
+    if (et !== 'm.room.message' && et !== 'm.sticker') continue;
     if (!realEventId(ev)) continue;
-    const rel = (ev.getContent() || {})['m.relates_to'];
-    if (rel && rel.rel_type === 'm.replace') continue;
+    if (et === 'm.room.message') {
+      const rel = (ev.getContent() || {})['m.relates_to'];
+      if (rel && rel.rel_type === 'm.replace') continue;
+    }
     candidates.add(idForEvent(s, ev));
   }
   for (const id of s.evById.keys()) if (id > after) candidates.add(id);
@@ -1506,6 +1550,12 @@ function pseudoMessage(
   const id = numIdFor(s, eventId, ts);
   const author = authorOf(s, s.userId);
   const rel = content['m.relates_to'];
+  // 和 buildMessage 同一规则：媒体消息 body 是文件名时不画正文气泡（只有用户写的说明才留）
+  let pbody = String(content.body || '');
+  if (media) {
+    const b = pbody.trim();
+    if (!b || (media.filename && b === media.filename) || looksLikeFilename(b)) pbody = '';
+  }
   return {
     id,
     authorId: author.id,
@@ -1513,7 +1563,7 @@ function pseudoMessage(
     avatar: author.avatar,
     site: author.site,
     admin: author.admin,
-    body: String(content.body || ''),
+    body: pbody,
     at: new Date(ts).toISOString(),
     status: 'visible',
     mine: true,
