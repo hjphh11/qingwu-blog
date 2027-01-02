@@ -1142,7 +1142,12 @@ async function buildMessagesFromTimeline(s: Session): Promise<ChatMessage[]> {
   // 并行构建：图片/语音的认证媒体下载、被引用消息的 fetchRoomEvent 都走网络，
   // 串行 await 会让 10 条带图消息排成一长队（首屏实测能多等三四秒）
   const built = await Promise.all(
-    picked.map(({ ev }) => buildMessage(s, ev).catch(() => null)),
+    picked.map(({ ev }) =>
+      buildMessage(s, ev).catch((err) => {
+        console.warn('[chat-debug] buildMessage failed', ev.getType(), ev.getId(), err && (err.stack || err.message || String(err)));
+        return null;
+      }),
+    ),
   );
   const out: ChatMessage[] = [];
   for (const m of built) if (m) out.push(m);
@@ -1357,7 +1362,8 @@ export async function loadHistory(opts: { before?: number; limit?: number } = {}
       pin: s.pin,
       pins: s.pinList,
     };
-  } catch {
+  } catch (err) {
+    console.warn('[chat-debug] loadHistory failed', err && (err.stack || err.message || String(err)));
     return { ...EMPTY_PAGE, signedIn: true };
   }
 }
