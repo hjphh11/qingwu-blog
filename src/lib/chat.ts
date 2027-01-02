@@ -298,6 +298,9 @@ interface Session {
   pin: PinInfo | null;
   /** 已解析的置顶消息列表（与 s.pins 的 event id 顺序一致，无效事件已跳过） */
   pinList: PinInfo[];
+  /** 孤立编辑（m.replace 的目标不在时间线里）以独立消息显示的：记下目标事件 id，
+      等以后翻到原消息时跳过原消息，避免同一句话出现两次 */
+  orphanEdits: Set<string>;
   pins: string[];
   onlineCount: number;
   pendingMedia: Map<number, PendingMedia>;
@@ -507,6 +510,7 @@ async function bootSession(): Promise<Session | null> {
     lastMineEventId: '',
     pin: null,
     pinList: [],
+    orphanEdits: new Set(),
     pins: [],
     onlineCount: 0,
     pendingMedia: new Map(),
@@ -1040,6 +1044,15 @@ async function mediaOf(
   };
 }
 
+/** 某个事件 id 是否就是时间线里已加载的真实事件（不是「孤立编辑」临时登记的目标） */
+function targetKnown(s: Session, target: string): boolean {
+  if (!target) return false;
+  const nid = s.evToId.get(target);
+  if (!nid) return false;
+  const ev = s.evById.get(nid);
+  return Boolean(ev && ev.getId() === target);
+}
+
 async function buildMessage(s: Session, ev: MatrixEvent): Promise<ChatMessage | null> {
   const evType = ev.getType();
   if (evType !== 'm.room.message' && evType !== 'm.sticker') return null;
@@ -1059,14 +1072,11 @@ async function buildMessage(s: Session, ev: MatrixEvent): Promise<ChatMessage | 
      * 把 m.new_content 当一条独立消息显示（正文取 new_content.body，别带恢复前缀 `* `）。
      */
     const target = String(rel.event_id || '');
-    let targetExists = Boolean(target && (s.evToId.has(target) || s.eventCache.has(target)));
-    if (!targetExists && target) {
-      const orig = await eventById(s, target).catch(() => null);
-      targetExists = Boolean(orig);
-    }
-    if (targetExists) return null;
+    if (targetKnown(s, target)) return null;
+    // 目标不在已加载时间线：不额外发 fetchRoomEvent（一批 30 条能打出几十个 404，拖慢首屏）
     const nc = (content['m.new_content'] || {}) as Record<string, any>;
     if (!nc || typeof nc !== 'object') return null;
+    if (target) s.orphanEdits.add(target);
     const outerMentions = content['m.mentions'];
     content = { ...nc };
     if (!content.msgtype) content.msgtype = 'm.text';
@@ -1075,6 +1085,8 @@ async function buildMessage(s: Session, ev: MatrixEvent): Promise<ChatMessage | 
   }
 
   const id = idForEvent(s, ev);
+  // 以后翻到原消息时：如果它早就以「孤立编辑」的独立消息显示过，跳过原消息免得重复
+  if (s.orphanEdits.has(eid)) return null;
   const sender = ev.getSender() || '';
   if (s.ignored.has(sender)) return null;
   // 翻页/增量都走这里：已经建好的消息直接复用（编辑/回应/撤回会 markDirtyEvent 清掉缓存）
@@ -1446,7 +1458,11 @@ export async function poll(after: number): Promise<PollResult> {
     const et = ev.getType();
     if (et !== 'm.room.message' && et !== 'm.sticker') continue;
     if (!realEventId(ev)) continue;
-    // 编辑事件也进候选：正常编辑 buildMessage 会返回 null，但「孤立编辑」要当独立消息显示
+    if (et === 'm.room.message') {
+      const r = (ev.getContent() || {})['m.relates_to'];
+      // 正常编辑（目标在时间线里）跳过；「孤立编辑」进候选，要当独立消息显示
+      if (r && r.rel_type === 'm.replace' && targetKnown(s, String(r.event_id || ''))) continue;
+    }
     candidates.add(idForEvent(s, ev));
   }
   for (const id of s.evById.keys()) if (id > after) candidates.add(id);
