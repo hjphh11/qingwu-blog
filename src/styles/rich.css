@@ -349,8 +349,8 @@
 
   .q-emoji-pop__cell img {
     display: block;
-    width: 2rem;
-    height: 2rem;
+    width: 2.25rem;
+    height: 2.25rem;
     object-fit: contain;
     pointer-events: none;
   }
@@ -384,6 +384,11 @@
     .q-emoji-pop__grid {
       grid-template-columns: repeat(auto-fill, minmax(2.5rem, 1fr));
       max-height: min(16rem, 42vh);
+    }
+
+    .q-emoji-pop__cell img {
+      width: 2rem;
+      height: 2rem;
     }
   }
 }
