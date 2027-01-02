@@ -4790,6 +4790,280 @@
     background: color-mix(in srgb, var(--color-rose) 60%, transparent);
   }
 
+
+  /* ───────────────────────────── 投票（MSC3381） ─────────────────────────────
+     卡片挂在 bubblewrap 里，宽度别超过气泡列；mine/别人同一套白卡，跟站里其他卡片一致。 */
+  .q-chat__poll {
+    width: min(21rem, 100%);
+    padding: 0.7rem 0.8rem 0.6rem;
+    border: 1px solid color-mix(in srgb, var(--color-crimson) 18%, transparent);
+    border-radius: 1rem 1rem 1rem 0.4rem;
+    background: rgba(255, 253, 250, 0.94);
+    box-shadow: 0 6px 18px -8px rgba(74, 55, 40, 0.1);
+    color: var(--color-ink);
+  }
+
+  .q-chat__row.is-mine .q-chat__poll {
+    border-radius: 1rem 1rem 0.4rem 1rem;
+  }
+
+  .q-chat__poll__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.35rem;
+  }
+
+  .q-chat__poll__tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.06rem 0.5rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--color-crimson) 12%, transparent);
+    color: var(--color-crimson);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+  }
+
+  .q-chat__poll__state {
+    flex: none;
+    font-size: 0.6875rem;
+    color: var(--color-subtle);
+  }
+
+  .q-chat__poll__q {
+    margin: 0 0 0.55rem;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.45;
+    color: var(--color-ink);
+    overflow-wrap: anywhere;
+  }
+
+  .q-chat__poll__opts {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .q-chat__poll__opt {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    min-height: 2.15rem;
+    padding: 0.42rem 0.6rem;
+    border: 1px solid color-mix(in srgb, var(--color-rose) 55%, transparent);
+    border-radius: 0.65rem;
+    background: #fff;
+    overflow: hidden;
+    text-align: left;
+    font-size: 0.8125rem;
+    line-height: 1.35;
+    color: var(--color-ink);
+    cursor: pointer;
+    transition:
+      border-color var(--dur-micro) ease,
+      background-color var(--dur-micro) ease;
+  }
+
+  .q-chat__poll__opt:hover:not(:disabled) {
+    border-color: var(--color-crimson);
+  }
+
+  .q-chat__poll__opt.is-mine {
+    border-color: var(--color-crimson);
+    background: color-mix(in srgb, var(--color-rose) 20%, #fff);
+  }
+
+  .q-chat__poll__opt:disabled {
+    cursor: default;
+  }
+
+  .q-chat__poll__opt:focus-visible {
+    outline: 2px solid var(--color-crimson);
+    outline-offset: 1px;
+  }
+
+  .q-chat__poll__bar {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 0;
+    background: color-mix(in srgb, var(--color-rose) 34%, transparent);
+    transition: width var(--dur-state) ease;
+    pointer-events: none;
+  }
+
+  .q-chat__poll__txt {
+    position: relative;
+    z-index: 1;
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .q-chat__poll__n {
+    position: relative;
+    z-index: 1;
+    flex: none;
+    font-size: 0.72rem;
+    color: var(--color-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .q-chat__poll__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-top: 0.45rem;
+    font-size: 0.7rem;
+    color: var(--color-subtle);
+  }
+
+  .q-chat__poll__end {
+    flex: none;
+    padding: 0.12rem 0.45rem;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--color-crimson);
+    font-size: 0.7rem;
+    cursor: pointer;
+    transition: background-color var(--dur-micro) ease;
+  }
+
+  .q-chat__poll__end:hover {
+    background: color-mix(in srgb, var(--color-rose) 28%, transparent);
+  }
+
+  /* 发起投票面板（输入区上方） */
+  .q-chat__pollbox {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    margin: 0 0 0.55rem;
+    padding: 0.7rem 0.75rem;
+    border: 1px solid color-mix(in srgb, var(--color-crimson) 18%, transparent);
+    border-radius: 1rem;
+    background: rgba(255, 253, 250, 0.96);
+    box-shadow: 0 8px 22px -14px rgba(74, 55, 40, 0.25);
+  }
+
+  .q-chat__pollbox__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.8125rem;
+    color: var(--color-ink);
+  }
+
+  .q-chat__pollbox__close,
+  .q-chat__pollbox__del {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 1.6rem;
+    height: 1.6rem;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--color-subtle);
+    cursor: pointer;
+    transition:
+      background-color var(--dur-micro) ease,
+      color var(--dur-micro) ease;
+  }
+
+  .q-chat__pollbox__close:hover,
+  .q-chat__pollbox__del:hover {
+    background: color-mix(in srgb, var(--color-rose) 28%, transparent);
+    color: var(--color-crimson);
+  }
+
+  .q-chat__pollbox input[type='text'] {
+    width: 100%;
+    min-height: 2.1rem;
+    padding: 0.32rem 0.6rem;
+    border: 1px solid color-mix(in srgb, var(--color-ink) 12%, transparent);
+    border-radius: 0.65rem;
+    background: #fff;
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    color: var(--color-ink);
+  }
+
+  .q-chat__pollbox input[type='text']:focus {
+    outline: none;
+    border-color: var(--color-crimson);
+  }
+
+  .q-chat__pollbox__opts {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .q-chat__pollbox__optrow {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .q-chat__pollbox__add {
+    align-self: flex-start;
+    padding: 0.12rem 0.3rem;
+    border: 0;
+    background: transparent;
+    font-size: 0.75rem;
+    color: var(--color-crimson);
+    cursor: pointer;
+  }
+
+  .q-chat__pollbox__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-top: 0.15rem;
+  }
+
+  .q-chat__pollbox__multi {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.75rem;
+    color: var(--color-muted);
+    cursor: pointer;
+  }
+
+  .q-chat__pollbox__go {
+    min-height: 1.9rem;
+    padding: 0.25rem 0.85rem;
+    border: 0;
+    border-radius: 999px;
+    background: var(--color-crimson);
+    color: #fff;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity var(--dur-micro) ease;
+  }
+
+  .q-chat__pollbox__go:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+
+  .q-chat__tool.is-on {
+    border-color: color-mix(in srgb, var(--color-crimson) 32%, transparent);
+    background: color-mix(in srgb, var(--color-crimson) 12%, transparent);
+    color: var(--color-crimson);
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .q-skel-av,
     .q-skel-line,

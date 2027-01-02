@@ -65,6 +65,26 @@ export interface LinkPreview {
   site: string;
 }
 
+export interface PollOption {
+  id: string;
+  text: string;
+  votes: number;
+  mine: boolean;
+}
+
+/** Matrix 投票（MSC3381：m.poll.start / poll.response / poll.end，兼容稳定/不稳定前缀） */
+export interface PollInfo {
+  question: string;
+  options: PollOption[];
+  /** 参与人数（一人一份） */
+  total: number;
+  maxSelections: number;
+  ended: boolean;
+  myVotes: string[];
+  /** 自己发起或站长：可以结束投票 */
+  canEnd: boolean;
+}
+
 export interface ChatMessage {
   id: number;
   authorId: number;
@@ -83,6 +103,8 @@ export interface ChatMessage {
   editedAt: string | null;
   media: ChatMedia | null;
   link: LinkPreview | null;
+  /** 这条是投票（MSC3381 poll.start）时带投票内容与实时统计 */
+  poll?: PollInfo | null;
 }
 
 export interface ChatPage {
@@ -302,6 +324,12 @@ interface Session {
   /** 孤立编辑（m.replace 的目标不在时间线里）以独立消息显示的：记下目标事件 id，
       等以后翻到原消息时跳过原消息，避免同一句话出现两次 */
   orphanEdits: Set<string>;
+  /** 投票：poll event id → (投票人 mxid → 选了哪些 option id) */
+  pollResponses: Map<string, Map<string, string[]>>;
+  /** 已结束的投票 poll event id */
+  pollsEnded: Set<string>;
+  /** 解析过的投票定义（poll event id → 题干/选项），发起的瞬间 ev 还没入库时投票要用 */
+  pollDefs: Map<string, ParsedPoll>;
   pins: string[];
   onlineCount: number;
   pendingMedia: Map<number, PendingMedia>;
@@ -512,6 +540,9 @@ async function bootSession(): Promise<Session | null> {
     pin: null,
     pinList: [],
     orphanEdits: new Set(),
+    pollResponses: new Map(),
+    pollsEnded: new Set(),
+    pollDefs: new Map(),
     pins: [],
     onlineCount: 0,
     pendingMedia: new Map(),
@@ -813,6 +844,34 @@ function handleEvent(s: Session, ev: MatrixEvent, live: boolean): void {
   const ts = ev.getTs() || Date.now();
   const content = (ev.getContent() || {}) as Record<string, any>;
 
+  if (isPollStartType(type)) {
+    const id = idForEvent(s, ev);
+    if (live) s.dirty.add(id);
+    return;
+  }
+  if (POLL_RESPONSE_TYPES.has(type)) {
+    const rel = content['m.relates_to'];
+    const pollId = String((rel && rel.event_id) || '');
+    if (!pollId) return;
+    const inner =
+      content['org.matrix.msc3381.poll.response'] || content['m.poll.response'] || content;
+    const answers = Array.isArray(inner && inner.answers)
+      ? inner.answers.filter((x: unknown): x is string => typeof x === 'string')
+      : [];
+    setPollResponse(s, pollId, ev.getSender() || '', answers);
+    pollDirty(s, pollId);
+    return;
+  }
+  if (POLL_END_TYPES.has(type)) {
+    const rel = content['m.relates_to'];
+    const pollId = String((rel && rel.event_id) || '');
+    if (pollId) {
+      s.pollsEnded.add(pollId);
+      pollDirty(s, pollId);
+    }
+    return;
+  }
+
   if (type === 'm.room.message' || type === 'm.sticker') {
     const rel = content['m.relates_to'];
     if (type === 'm.room.message' && rel && rel.rel_type === 'm.replace') {
@@ -945,7 +1004,12 @@ async function quoteOf(s: Session, eventId: string): Promise<Quote | null> {
   const content = (ev.getContent() || {}) as Record<string, any>;
   let body = parseLegacyHeader(String(content.body || '')).body;
   // 引用被回复的是图片/贴纸：显示「[图片]」而不是文件名 image.png
-  const qt = ev.getType() === 'm.sticker' ? 'm.image' : String(content.msgtype || 'm.text');
+  const evt = ev.getType();
+  if (isPollStartType(evt)) {
+    s.quoteCache.set(eventId, { name: auth.name, body: '[投票]' });
+    return { id: idForEvent(s, ev), name: auth.name, excerpt: '[投票]' };
+  }
+  const qt = evt === 'm.sticker' ? 'm.image' : String(content.msgtype || 'm.text');
   if (qt !== 'm.text' && (!body.trim() || looksLikeFilename(body))) body = mediaPlaceholder(qt);
   s.quoteCache.set(eventId, { name: auth.name, body: excerptOf(body) });
   return { id: idForEvent(s, ev), name: auth.name, excerpt: excerptOf(body) };
@@ -993,6 +1057,99 @@ async function blobUrlForMxc(s: Session, mxc: string, thumb = false): Promise<st
   const got = await p;
   s.blobPending.delete(key);
   return got;
+}
+
+/* ───────────────────────────── Matrix 投票（MSC3381） ───────────────────────────── */
+
+const POLL_START_TYPES = new Set(['org.matrix.msc3381.poll.start', 'm.poll.start']);
+const POLL_RESPONSE_TYPES = new Set(['org.matrix.msc3381.poll.response', 'm.poll.response']);
+const POLL_END_TYPES = new Set(['org.matrix.msc3381.poll.end', 'm.poll.end']);
+
+interface ParsedPoll {
+  question: string;
+  options: { id: string; text: string }[];
+  maxSelections: number;
+}
+
+function isPollStartType(t: string): boolean {
+  return POLL_START_TYPES.has(t);
+}
+
+/** 从 poll.start 事件 content 里取出题干/选项/最多选几项 */
+function parsePollStart(content: Record<string, any>): ParsedPoll | null {
+  if (!content || typeof content !== 'object') return null;
+  const p =
+    content['org.matrix.msc3381.poll.start'] ||
+    content['m.poll.start'] ||
+    content;
+  if (!p || typeof p !== 'object') return null;
+  const qObj = p.question;
+  const question =
+    typeof qObj === 'string' ? qObj : qObj && typeof qObj.body === 'string' ? qObj.body : '';
+  const rawAnswers = Array.isArray(p.answers) ? p.answers : [];
+  const options: { id: string; text: string }[] = [];
+  rawAnswers.forEach((a: any, i: number) => {
+    const id = String((a && a.id) || `opt${i + 1}`);
+    const inner =
+      (a && a['org.matrix.msc3381.poll.answer']) ||
+      (a && a['m.poll.answer']) ||
+      a;
+    const text = typeof inner === 'string' ? inner : String((inner && inner.body) || '');
+    if (id && text.trim()) options.push({ id, text: text.trim() });
+  });
+  if (!question.trim() || options.length < 1) return null;
+  const rawMax = Number(p.max_selections);
+  const maxSelections = Number.isFinite(rawMax) && rawMax > 1 ? Math.min(options.length, Math.floor(rawMax)) : 1;
+  return { question: question.trim(), options, maxSelections };
+}
+
+function setPollResponse(s: Session, pollId: string, userId: string, answers: string[]): void {
+  if (!pollId || !userId) return;
+  let map = s.pollResponses.get(pollId);
+  if (!map) {
+    map = new Map();
+    s.pollResponses.set(pollId, map);
+  }
+  const clean = Array.from(new Set(answers.filter((x) => typeof x === 'string' && x)));
+  if (!clean.length) map.delete(userId);
+  else map.set(userId, clean);
+}
+
+function pollDirty(s: Session, pollId: string): void {
+  const id = s.evToId.get(pollId);
+  if (!id) return;
+  s.msgCache.delete(id);
+  if (s.ready) s.dirty.add(id);
+}
+
+/** 统计一份投票的实时结果 */
+function buildPollInfo(s: Session, pollId: string, parsed: ParsedPoll, canEnd: boolean): PollInfo {
+  const responses = s.pollResponses.get(pollId) || new Map<string, string[]>();
+  const valid = new Set(parsed.options.map((o) => o.id));
+  const counts = new Map<string, number>();
+  let total = 0;
+  let mine: string[] = [];
+  for (const [uid, answers] of responses) {
+    const uniq = Array.from(new Set(answers.filter((a) => valid.has(a)))).slice(0, parsed.maxSelections);
+    if (!uniq.length) continue;
+    total += 1;
+    for (const a of uniq) counts.set(a, (counts.get(a) || 0) + 1);
+    if (uid === s.userId) mine = uniq;
+  }
+  return {
+    question: parsed.question,
+    total,
+    maxSelections: parsed.maxSelections,
+    ended: s.pollsEnded.has(pollId),
+    myVotes: mine,
+    canEnd,
+    options: parsed.options.map((o) => ({
+      id: o.id,
+      text: o.text,
+      votes: counts.get(o.id) || 0,
+      mine: mine.includes(o.id),
+    })),
+  };
 }
 
 /** 整条消息只有一个表情 token 时取出 key（`:emis_yes` / `:[emis_yes]`），未知 token 返回空 */
@@ -1064,7 +1221,8 @@ function targetKnown(s: Session, target: string): boolean {
 
 async function buildMessage(s: Session, ev: MatrixEvent): Promise<ChatMessage | null> {
   const evType = ev.getType();
-  if (evType !== 'm.room.message' && evType !== 'm.sticker') return null;
+  const isPoll = isPollStartType(evType);
+  if (evType !== 'm.room.message' && evType !== 'm.sticker' && !isPoll) return null;
   const isSticker = evType === 'm.sticker';
   const eid = ev.getId();
   if (!eid) return null;
@@ -1118,6 +1276,15 @@ async function buildMessage(s: Session, ev: MatrixEvent): Promise<ChatMessage | 
   }
   if (edit) body = edit.body;
 
+  let poll: PollInfo | null = null;
+  if (isPoll) {
+    const parsed = parsePollStart(content);
+    if (!parsed) return null;
+    s.pollDefs.set(eid, parsed);
+    poll = buildPollInfo(s, eid, parsed, sender === s.userId || Boolean(s.me.admin));
+    body = '';
+  }
+
   const rawMsgtype = String(content.msgtype || (isSticker ? 'm.image' : 'm.text'));
   const msgtype = rawMsgtype;
   const hasMedia = msgtype === 'm.image' || msgtype === 'm.video' || msgtype === 'm.audio' || msgtype === 'm.file';
@@ -1168,6 +1335,7 @@ async function buildMessage(s: Session, ev: MatrixEvent): Promise<ChatMessage | 
     editedAt: edit ? new Date(edit.ts).toISOString() : null,
     media,
     link: null,
+    poll,
   };
   s.msgCache.set(id, msg);
   return msg;
@@ -1179,7 +1347,7 @@ async function buildMessagesFromTimeline(s: Session): Promise<ChatMessage[]> {
   const seen = new Set<number>();
   for (const ev of events) {
     const t = ev.getType();
-    if (t !== 'm.room.message' && t !== 'm.sticker') continue;
+    if (t !== 'm.room.message' && t !== 'm.sticker' && !isPollStartType(t)) continue;
     if (!realEventId(ev)) continue;
     const id = idForEvent(s, ev);
     if (seen.has(id)) continue;
@@ -1469,7 +1637,7 @@ export async function poll(after: number): Promise<PollResult> {
   const events: MatrixEvent[] = s.room.getLiveTimeline().getEvents() || [];
   for (const ev of events) {
     const et = ev.getType();
-    if (et !== 'm.room.message' && et !== 'm.sticker') continue;
+    if (et !== 'm.room.message' && et !== 'm.sticker' && !isPollStartType(et)) continue;
     if (!realEventId(ev)) continue;
     if (et === 'm.room.message') {
       const r = (ev.getContent() || {})['m.relates_to'];
@@ -1783,6 +1951,110 @@ export async function send(
   } catch (e) {
     const m = mapSendError(e);
     return { ok: false, reason: m.reason, message: m.message };
+  }
+}
+
+/* ───────────────────────────── 公开：投票（MSC3381） ───────────────────────────── */
+
+/**
+ * 发起投票。用 MSC3381 的不稳定前缀（Element 等客户端目前认这个；读的时候稳定/不稳定都认）。
+ * 返回的伪消息直接进消息流，不用等下一轮同步。
+ */
+export async function createPoll(
+  question: string,
+  options: string[],
+  multi = false,
+): Promise<{ ok: true; message: ChatMessage } | { ok: false; message: string }> {
+  const s = await ensureSession();
+  if (!s) return { ok: false, message: '先登录或访客加入' };
+  const q = question.trim().slice(0, 200);
+  const opts = options.map((x) => x.trim()).filter(Boolean).slice(0, 10);
+  if (!q) return { ok: false, message: '写个投票问题吧' };
+  if (opts.length < 2) return { ok: false, message: '至少要有两个选项' };
+  const payload = {
+    question: { msgtype: 'm.text', body: q },
+    kind: 'org.matrix.msc3381.poll.disclosed',
+    max_selections: multi ? Math.min(opts.length, 10) : 1,
+    answers: opts.map((text, i) => ({
+      id: `opt${i + 1}`,
+      'org.matrix.msc3381.poll.answer': { msgtype: 'm.text', body: text },
+    })),
+  };
+  try {
+    const res = await s.client.sendEvent(s.roomId, 'org.matrix.msc3381.poll.start', {
+      'org.matrix.msc3381.poll.start': payload,
+    });
+    const eventId = String(res?.event_id || '');
+    if (!eventId) return { ok: false, message: '投票没发出去，稍后再试' };
+    const ts = Date.now();
+    const parsed: ParsedPoll = {
+      question: q,
+      options: opts.map((text, i) => ({ id: `opt${i + 1}`, text })),
+      maxSelections: payload.max_selections,
+    };
+    s.pollDefs.set(eventId, parsed);
+    const msg = pseudoMessage(s, eventId, { msgtype: 'm.text', body: '' }, ts, null);
+    msg.poll = buildPollInfo(s, eventId, parsed, true);
+    s.dirty.add(msg.id);
+    return { ok: true, message: msg };
+  } catch (e: any) {
+    const m = mapSendError(e);
+    return { ok: false, message: m.message };
+  }
+}
+
+/** 投票 / 改票 / 取消投票（传空数组）；返回最新统计 */
+export async function votePoll(
+  id: number,
+  optionIds: string[],
+): Promise<{ ok: true; poll: PollInfo } | { ok: false; message: string }> {
+  const s = await ensureSession();
+  if (!s) return { ok: false, message: '先登录或访客加入' };
+  const eid = s.idToEv.get(id);
+  if (!eid) return { ok: false, message: '找不到这个投票了' };
+  const ev = s.evById.get(id);
+  const parsed = s.pollDefs.get(eid) || (ev ? parsePollStart(ev.getContent() || {}) : null);
+  if (!parsed) return { ok: false, message: '这个投票读不出来了' };
+  if (s.pollsEnded.has(eid)) return { ok: false, message: '投票已经结束了' };
+  const valid = new Set(parsed.options.map((o) => o.id));
+  const answers = Array.from(new Set(optionIds.filter((x) => valid.has(x)))).slice(0, parsed.maxSelections);
+  try {
+    await s.client.sendEvent(s.roomId, 'org.matrix.msc3381.poll.response', {
+      'org.matrix.msc3381.poll.response': { answers },
+      'm.relates_to': { rel_type: 'm.reference', event_id: eid },
+    });
+    setPollResponse(s, eid, s.userId, answers);
+    s.msgCache.delete(id);
+    s.dirty.add(id);
+    const canEnd = ev ? ev.getSender() === s.userId || Boolean(s.me.admin) : true;
+    return { ok: true, poll: buildPollInfo(s, eid, parsed, canEnd) };
+  } catch (e: any) {
+    const m = mapSendError(e);
+    return { ok: false, message: m.message };
+  }
+}
+
+/** 结束投票（发起人或站长；Matrix 侧不校验权限，前端按钮也只给他们看） */
+export async function endPoll(id: number): Promise<{ ok: true; poll: PollInfo } | { ok: false; message: string }> {
+  const s = await ensureSession();
+  if (!s) return { ok: false, message: '先登录或访客加入' };
+  const eid = s.idToEv.get(id);
+  if (!eid) return { ok: false, message: '找不到这个投票了' };
+  const ev = s.evById.get(id);
+  const parsed = s.pollDefs.get(eid) || (ev ? parsePollStart(ev.getContent() || {}) : null);
+  if (!parsed) return { ok: false, message: '这个投票读不出来了' };
+  try {
+    await s.client.sendEvent(s.roomId, 'org.matrix.msc3381.poll.end', {
+      'org.matrix.msc3381.poll.end': {},
+      'm.relates_to': { rel_type: 'm.reference', event_id: eid },
+    });
+    s.pollsEnded.add(eid);
+    s.msgCache.delete(id);
+    s.dirty.add(id);
+    return { ok: true, poll: buildPollInfo(s, eid, parsed, true) };
+  } catch (e: any) {
+    const m = mapSendError(e);
+    return { ok: false, message: m.message };
   }
 }
 

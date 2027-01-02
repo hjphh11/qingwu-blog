@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { MorphIcon } from 'morphicons/react';
 import {
   ChevronDown,
+  ClipboardList,
   Download,
   Ellipsis,
   FileText,
@@ -35,6 +36,8 @@ import { authFlagText, consumeAuthFlag, fetchMe, logout as logoutApi, type AuthC
 import {
   changeGuestSession,
   chatSessionReason,
+  createPoll,
+  endPoll,
   type ChatGuest,
   fetchWho,
   loadHistory,
@@ -63,6 +66,7 @@ import {
   type PresenceStatus,
   type WhoRemote,
   setPushSubscription,
+  votePoll,
 } from '../lib/chat';
 
 /**
@@ -800,6 +804,13 @@ export default function ChatRoom() {
   }, [tip]);
   const [emojiOpen, setEmojiOpen] = useState(false);
 
+  /** 发起投票面板（问题 + 选项 + 是否多选） */
+  const [pollOpen, setPollOpen] = useState(false);
+  const [pollQuestion, setPollQuestion] = useState('');
+  const [pollOptions, setPollOptions] = useState<string[]>(['', '']);
+  const [pollMulti, setPollMulti] = useState(false);
+  const [pollSending, setPollSending] = useState(false);
+
   /** 已经传好、还没发出去的那张图 / 那段视频 */
   const [pendingMedia, setPendingMedia] = useState<ChatMedia | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -1474,6 +1485,74 @@ export default function ChatRoom() {
     composerRef.current?.focus();
     // 发言数变了 —— 侧栏的「累计发言 / 再聊几句」要跟着走，别等 30 秒
     void refreshWho();
+  };
+
+  /** 发一个投票（MSC3381 poll.start） */
+  const submitPoll = async () => {
+    const q = pollQuestion.trim();
+    const opts = pollOptions.map((x) => x.trim()).filter(Boolean);
+    if (!q) {
+      setTip({ kind: 'warn', text: '先写投票问题' });
+      return;
+    }
+    if (opts.length < 2) {
+      setTip({ kind: 'warn', text: '至少要有两个选项' });
+      return;
+    }
+    if (pollSending) return;
+    setPollSending(true);
+    setTip(null);
+    const res = await createPoll(q, opts, pollMulti);
+    setPollSending(false);
+    if (!res.ok) {
+      setTip({ kind: 'warn', text: res.message });
+      return;
+    }
+    setPollOpen(false);
+    setPollQuestion('');
+    setPollOptions(['', '']);
+    setPollMulti(false);
+    const message = res.message;
+    setMessages((prev) => mergeMessages(prev, [message], []));
+    lastIdRef.current = Math.max(lastIdRef.current, message.id);
+    requestAnimationFrame(() => scrollToBottom(true));
+  };
+
+  /** 点选项投票 / 改票 / 取消（单选点已选的会取消；多选受 maxSelections 限制） */
+  const voteOnPoll = async (m: ChatMessage, optionId: string) => {
+    const p = m.poll;
+    if (!p || p.ended) return;
+    const cur = new Set(p.myVotes);
+    let next: string[];
+    if (p.maxSelections <= 1) {
+      next = cur.has(optionId) ? [] : [optionId];
+    } else if (cur.has(optionId)) {
+      cur.delete(optionId);
+      next = Array.from(cur);
+    } else {
+      if (cur.size >= p.maxSelections) {
+        setTip({ kind: 'warn', text: `最多选 ${p.maxSelections} 项，先取消一个` });
+        return;
+      }
+      cur.add(optionId);
+      next = Array.from(cur);
+    }
+    const res = await votePoll(m.id, next);
+    if (res.ok) {
+      setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, poll: res.poll } : x)));
+    } else {
+      setTip({ kind: 'warn', text: res.message });
+    }
+  };
+
+  const endPollNow = async (m: ChatMessage) => {
+    const res = await endPoll(m.id);
+    if (res.ok) {
+      setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, poll: res.poll } : x)));
+      setTip({ kind: 'ok', text: '投票已结束' });
+    } else {
+      setTip({ kind: 'warn', text: res.message });
+    }
   };
 
   const attachFile = async (file: File) => {
@@ -2585,6 +2664,8 @@ export default function ChatRoom() {
                       readNames={reads?.id === m.id ? reads.names : undefined}
                       onMediaLoad={followIfAtBottom}
                       onJumpQuote={jumpToQuote}
+                      onPollVote={(optionId) => void voteOnPoll(m, optionId)}
+                      onPollEnd={() => void endPollNow(m)}
                     />
                   </div>
                 );
@@ -2673,6 +2754,82 @@ export default function ChatRoom() {
                   >
                     <MorphIcon icon={X} size={11} color="currentColor" />
                   </button>
+                </div>
+              )}
+              {pollOpen && editing === null && (
+                <div className="q-chat__pollbox" role="group" aria-label="发起投票">
+                  <div className="q-chat__pollbox__head">
+                    <b>发起投票</b>
+                    <button
+                      type="button"
+                      className="q-chat__pollbox__close"
+                      onClick={() => setPollOpen(false)}
+                      aria-label="关闭投票编辑"
+                    >
+                      <MorphIcon icon={X} size={11} color="currentColor" />
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    className="q-chat__pollbox__q"
+                    placeholder="投票问题（最多 200 字）"
+                    maxLength={200}
+                    value={pollQuestion}
+                    onChange={(e) => setPollQuestion(e.target.value)}
+                  />
+                  <div className="q-chat__pollbox__opts">
+                    {pollOptions.map((opt, i) => (
+                      <div className="q-chat__pollbox__optrow" key={i}>
+                        <input
+                          type="text"
+                          placeholder={`选项 ${i + 1}`}
+                          maxLength={100}
+                          value={opt}
+                          aria-label={`选项 ${i + 1}`}
+                          onChange={(e) =>
+                            setPollOptions((prev) => prev.map((v, idx) => (idx === i ? e.target.value : v)))
+                          }
+                        />
+                        {pollOptions.length > 2 && (
+                          <button
+                            type="button"
+                            className="q-chat__pollbox__del"
+                            onClick={() => setPollOptions((prev) => prev.filter((_, idx) => idx !== i))}
+                            aria-label={`删除选项 ${i + 1}`}
+                          >
+                            <MorphIcon icon={X} size={11} color="currentColor" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                    {pollOptions.length < 10 && (
+                      <button
+                        type="button"
+                        className="q-chat__pollbox__add"
+                        onClick={() => setPollOptions((prev) => [...prev, ''])}
+                      >
+                        + 加一个选项
+                      </button>
+                    )}
+                  </div>
+                  <div className="q-chat__pollbox__foot">
+                    <label className="q-chat__pollbox__multi">
+                      <input
+                        type="checkbox"
+                        checked={pollMulti}
+                        onChange={(e) => setPollMulti(e.target.checked)}
+                      />
+                      允许多选
+                    </label>
+                    <button
+                      type="button"
+                      className="q-chat__pollbox__go"
+                      onClick={() => void submitPoll()}
+                      disabled={pollSending}
+                    >
+                      {pollSending ? '发送中…' : '发送投票'}
+                    </button>
+                  </div>
                 </div>
               )}
               {typingNames.length > 0 && (
@@ -2776,6 +2933,19 @@ export default function ChatRoom() {
                 )}
 
                 <div className="q-chat__tools">
+                  <button
+                    type="button"
+                    className={`q-chat__tool${pollOpen ? ' is-on' : ''}`}
+                    aria-label="发起投票"
+                    aria-expanded={pollOpen}
+                    onClick={() => {
+                      setPollOpen((v) => !v);
+                      setEmojiOpen(false);
+                    }}
+                    disabled={sending || uploading || editing !== null}
+                  >
+                    <MorphIcon icon={ClipboardList} size={17} color="currentColor" />
+                  </button>
                   <button
                     type="button"
                     className="q-chat__tool"
@@ -3171,6 +3341,8 @@ function MessageRow({
   readNames,
   onMediaLoad,
   onJumpQuote,
+  onPollVote,
+  onPollEnd,
 }: {
   m: ChatMessage;
   grouped: boolean;
@@ -3201,6 +3373,9 @@ function MessageRow({
   onMediaLoad?: () => void;
   /** 点引用块跳到被引用的那条（找不到时由父组件负责提示） */
   onJumpQuote?: (id: number) => void;
+  /** 投票：点某个选项 / 结束投票 */
+  onPollVote?: (optionId: string) => void;
+  onPollEnd?: () => void;
 }) {
   // ⚠️ hook 必须在下面那个「撤回消息直接 return」之前 —— 否则两种状态的 hook
   //    数量不同，React 会报 "Rendered fewer hooks than expected"。
@@ -3356,6 +3531,67 @@ function MessageRow({
         )}
 
         <div className="q-chat__bubblewrap">
+          {m.poll && (
+            <div className={`q-chat__poll${m.poll.ended ? ' is-ended' : ''}`}>
+              <div className="q-chat__poll__head">
+                <span className="q-chat__poll__tag">投票</span>
+                {m.poll.ended ? (
+                  <span className="q-chat__poll__state">已结束</span>
+                ) : m.poll.maxSelections > 1 ? (
+                  <span className="q-chat__poll__state">多选 · 最多 {m.poll.maxSelections} 项</span>
+                ) : (
+                  <span className="q-chat__poll__state">单选</span>
+                )}
+              </div>
+              <p className="q-chat__poll__q">{m.poll.question}</p>
+              <div className="q-chat__poll__opts" role="group" aria-label="投票选项">
+                {m.poll.options.map((o) => {
+                  const pct = m.poll!.total ? Math.round((o.votes / m.poll!.total) * 100) : 0;
+                  return (
+                    <button
+                      key={o.id}
+                      type="button"
+                      className={`q-chat__poll__opt${o.mine ? ' is-mine' : ''}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onPollVote?.(o.id);
+                      }}
+                      disabled={m.poll!.ended}
+                      aria-pressed={o.mine}
+                      title={
+                        m.poll!.ended
+                          ? `${o.text}：${o.votes} 票`
+                          : o.mine
+                            ? '再点一下取消'
+                            : '投这一项'
+                      }
+                    >
+                      <span className="q-chat__poll__bar" style={{ width: `${pct}%` }} aria-hidden="true" />
+                      <span className="q-chat__poll__txt">{o.text}</span>
+                      <span className="q-chat__poll__n">
+                        {o.votes} 票{m.poll!.ended && m.poll!.total ? ` · ${pct}%` : ''}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="q-chat__poll__foot">
+                <span>{m.poll.total} 人参与</span>
+                {!m.poll.ended && m.poll.canEnd && (
+                  <button
+                    type="button"
+                    className="q-chat__poll__end"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onPollEnd?.();
+                    }}
+                  >
+                    结束投票
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
           {m.media &&
             (m.media.kind === 'file' ? (
               /* 文件不挂 data-zoomable：那是给能放大的图用的，
