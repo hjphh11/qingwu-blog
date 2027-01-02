@@ -807,6 +807,37 @@ function stripReplyFallback(body: string): string {
   return i > 0 ? lines.slice(i).join('\n') : body;
 }
 
+/**
+ * 旧协议头：`[ID:昵称];[URL:头像]`。
+ *
+ * 别的站还在用旧的共享转发账号桥接，正文开头会带这串东西，可能写成一行
+ * `[ID:x];[URL:y]`，也可能一行一个（截图里就是两行）。直接显示成气泡就是一串乱码。
+ * 这里把开头连续出现的 `[ID:…]` / `[URL:…]` 标记（连同分号/换行）剥掉，
+ * 昵称和头像拿来补到作者信息上，剩下的才是正文。
+ */
+function parseLegacyHeader(raw: string): { has: boolean; name: string; avatar: string; body: string } {
+  let rest = raw;
+  let name = '';
+  let avatar = '';
+  let has = false;
+  for (let i = 0; i < 4; i += 1) {
+    const m = /^[ \t]*\[(ID|URL):([^\]]*)\][ \t]*;?[ \t]*(?:\r?\n)?/.exec(rest);
+    if (!m) break;
+    has = true;
+    const key = m[1];
+    const val = (m[2] || '').trim();
+    if (key === 'ID' && !name) name = val;
+    if (key === 'URL' && !avatar && /^https?:\/\//i.test(val)) avatar = val;
+    rest = rest.slice(m[0].length);
+  }
+  return {
+    has,
+    name,
+    avatar,
+    body: has ? rest.replace(/^[ \t]*\r?\n/, '') : raw,
+  };
+}
+
 async function quoteOf(s: Session, eventId: string): Promise<Quote | null> {
   const cached = s.quoteCache.get(eventId);
   if (cached) {
@@ -820,7 +851,7 @@ async function quoteOf(s: Session, eventId: string): Promise<Quote | null> {
   const sender = ev.getSender() || '';
   const auth = authorOf(s, sender);
   const content = ev.getContent() || {};
-  const body = String(content.body || '');
+  const body = parseLegacyHeader(String(content.body || '')).body;
   s.quoteCache.set(eventId, { name: auth.name, body: excerptOf(body) });
   return { id: idForEvent(s, ev), name: auth.name, excerpt: excerptOf(body) };
 }
@@ -906,6 +937,13 @@ async function buildMessage(s: Session, ev: MatrixEvent): Promise<ChatMessage | 
   const edit = s.edited.get(eid);
   let body = typeof content.body === 'string' ? content.body : '';
   if (rel && rel['m.in_reply_to']) body = stripReplyFallback(body);
+  // 旧站桥接的正文协议头：剥掉，昵称/头像拿来补到作者上
+  const legacy = parseLegacyHeader(body);
+  if (legacy.has) {
+    if (legacy.name) author.name = legacy.name;
+    if (legacy.avatar) author.avatar = legacy.avatar;
+    body = legacy.body;
+  }
   if (edit) body = edit.body;
 
   const msgtype = String(content.msgtype || 'm.text');
@@ -1631,12 +1669,14 @@ export async function search(q: string): Promise<SearchHit[]> {
         const id = numIdFor(s, eventId, ts);
         const sender = String(ev.sender || '');
         const author = authorOf(s, sender);
+        const legacyHit = parseLegacyHeader(c.body);
+        if (legacyHit.name) author.name = legacyHit.name;
         add({
           id,
           authorId: author.id,
           name: author.name,
           avatar: author.avatar,
-          body: c.body,
+          body: legacyHit.body,
           at: new Date(ts).toISOString(),
           recalled: false,
           mine: sender === s.userId,

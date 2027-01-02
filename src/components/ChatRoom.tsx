@@ -112,6 +112,9 @@ const GROUP_GAP_MS = 5 * 60 * 1000;
 /** 离底部多近算「在底部」 */
 const BOTTOM_SLACK = 80;
 
+/** 离顶部多近就自动翻更早的消息（无限滚动） */
+const MORE_TRIGGER = 200;
+
 /**
  * 模态弹层（举报 / 搜索）的焦点契约。
  *
@@ -317,6 +320,10 @@ export default function ChatRoom() {
   const [failed, setFailed] = useState(false);
   const [hasMore, setHasMore] = useState(boot?.hasMore ?? false);
   const [loadingMore, setLoadingMore] = useState(false);
+  /** loadMore 的并发锁（state 异步更新，滚动事件连发时会读到旧的 loadingMore） */
+  const loadingMoreRef = useRef(false);
+  /** 滚动回调里触发「翻更早」的入口（onScroll 定义在 loadMore 之前） */
+  const loadMoreRef = useRef<() => void>(() => {});
   const [online, setOnline] = useState(0);
   const [signedIn, setSignedIn] = useState(false);
   const [config, setConfig] = useState<AuthConfig | null>(null);
@@ -1322,6 +1329,11 @@ export default function ChatRoom() {
     atBottomRef.current = near;
     setAtBottom(near);
     if (near) setPendingNew(0);
+    // 往上翻到离顶部不远就自动接更早的消息 —— 「一直加载」，不用每次去点按钮。
+    // 上面的按钮仍然留着，给键盘操作或只想点一下的人。
+    if (el.scrollTop < MORE_TRIGGER && hasMore && !loadingMoreRef.current) {
+      loadMoreRef.current();
+    }
   };
 
   /**
@@ -1383,7 +1395,8 @@ export default function ChatRoom() {
 
   const loadMore = async () => {
     const oldest = messages[0];
-    if (!oldest || loadingMore) return;
+    if (!oldest || loadingMoreRef.current) return;
+    loadingMoreRef.current = true;
     setLoadingMore(true);
     const el = scrollRef.current;
     const prevHeight = el?.scrollHeight ?? 0;
@@ -1391,15 +1404,22 @@ export default function ChatRoom() {
       const page = await loadHistory({ before: oldest.id, limit: 30 });
       setMessages((prev) => mergeMessages(prev, page.messages, []));
       setHasMore(page.hasMore);
-      // 往上翻的时候要「停在原处」：补完高度差，否则内容会跳一下
+      // 往上翻的时候要「停在原处」：补完高度差，否则内容会跳一下。
+      // 并发锁也在这一刻才放 —— DOM 刚变高、还没设回 scrollTop 的间隙里若触发 scroll，
+      // 会看到「离顶部很近」又去拉一页（自动加载后变成连翻两页）。
       requestAnimationFrame(() => {
         if (el) el.scrollTop = el.scrollHeight - prevHeight;
+        loadingMoreRef.current = false;
+        setLoadingMore(false);
       });
     } catch {
       setTip({ kind: 'warn', text: '更早的消息没拉到，稍后再试' });
-    } finally {
+      loadingMoreRef.current = false;
       setLoadingMore(false);
     }
+  };
+  loadMoreRef.current = () => {
+    void loadMore();
   };
 
   /** 发送成功后清理新消息草稿和附件。 */
