@@ -121,6 +121,10 @@ const hitEndpoint = `${WORKER_BASE}/hit`;
       )
     }
 
+    {/* 长亭：登录后浏览器要直连 matrix.qingwu.ink（/sync 与认证媒体），
+        提前把 DNS+TCP+TLS 握好，首轮 /versions、/sync 少等一个握手 RTT */}
+    {pathname.startsWith('/chat') && <link rel="preconnect" href="https://matrix.qingwu.ink" crossorigin />}
+
     {/* 滚动揭示启用标记:让 .reveal 只在 JS 可用时才隐藏,避免无 JS 时内容缺失 */}
     <script is:inline>
       document.documentElement.classList.add('qjs');

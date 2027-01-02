@@ -371,6 +371,8 @@ async function waitSynced(s: Session): Promise<void> {
 
 async function bootSession(): Promise<Session | null> {
   if (typeof window === 'undefined') return null;
+  // SDK 的包（约 1MB）和解会话请求并行拉，别串着等
+  const sdkP: Promise<any> = import('matrix-js-sdk').catch(() => null);
   let res: Response;
   try {
     res = await fetch(`${BASE}/chat/session`, {
@@ -395,10 +397,8 @@ async function bootSession(): Promise<Session | null> {
     return null;
   }
 
-  let sdk: any;
-  try {
-    sdk = await import('matrix-js-sdk');
-  } catch {
+  let sdk: any = await sdkP;
+  if (!sdk || typeof sdk.createClient !== 'function') {
     bootReason = '聊天组件没加载出来，刷新一下试试';
     return null;
   }
@@ -473,8 +473,10 @@ async function bootSession(): Promise<Session | null> {
     if (state === 'ERROR') bootReason = '大厅同步断了，等会儿再试';
   });
 
+  // 名册接口只要 token 就能拉，和首轮 /sync 并行（别等同步完再串一次往返）
+  const rosterP = fetchRosterApi(s, true);
   try {
-    client.startClient({ initialSyncLimit: 40, lazyLoadMembers: true });
+    client.startClient({ initialSyncLimit: 30, lazyLoadMembers: true });
     await waitSynced(s);
   } catch {
     /* 下面统一看 room 拿没拿到 */
@@ -501,13 +503,17 @@ async function bootSession(): Promise<Session | null> {
   }
   s.room = room;
 
-  try {
-    await room.loadMembersIfNeeded();
-  } catch {
-    /* 拿不全成员也能用 */
-  }
+  // 151 人的成员表 /members 有一秒多，放后台拉，不挡首屏；
+  // fetchWho 最多等它 1.2s，所以侧栏「在线成员」不会因此卡住整个「正在推开长亭的门」
+  void room.loadMembersIfNeeded().catch(() => undefined);
 
-  await refreshRoster(s, true);
+  try {
+    const ignored = await client.getIgnoredUsers();
+    s.ignored = new Set(Array.isArray(ignored) ? ignored : []);
+  } catch {
+    /* 忽略列表拿不到就先用空的 */
+  }
+  await rosterP;
   seedFromRoom(s);
   s.ready = true;
   s.dirty.clear();
@@ -869,28 +875,33 @@ function reactionsOf(s: Session, eventId: string): Reaction[] {
   return out;
 }
 
-async function blobUrlForMxc(s: Session, mxc: string): Promise<string | null> {
-  const cached = s.blobCache.get(mxc);
+async function blobUrlForMxc(s: Session, mxc: string, thumb = false): Promise<string | null> {
+  const key = thumb ? `${mxc}|thumb` : mxc;
+  const cached = s.blobCache.get(key);
   if (cached) return cached;
-  const pending = s.blobPending.get(mxc);
+  const pending = s.blobPending.get(key);
   if (pending) return pending;
   const p = (async () => {
     try {
-      const url = s.client.mxcUrlToHttp(mxc, undefined, undefined, undefined, false, false, true);
+      // 聊天里显示的图片用 960 的缩略图就够，原图整张下下来慢得多；
+      // 视频 / 语音 / 文件必须完整下载
+      const url = thumb
+        ? s.client.mxcUrlToHttp(mxc, 960, 960, 'scale', false, false, true)
+        : s.client.mxcUrlToHttp(mxc, undefined, undefined, undefined, false, false, true);
       if (!url) return null;
       const res = await fetch(url, { headers: { Authorization: `Bearer ${s.token}` } });
       if (!res.ok) return null;
       const blob = await res.blob();
       const obj = URL.createObjectURL(blob);
-      s.blobCache.set(mxc, obj);
+      s.blobCache.set(key, obj);
       return obj;
     } catch {
       return null;
     }
   })();
-  s.blobPending.set(mxc, p);
+  s.blobPending.set(key, p);
   const got = await p;
-  s.blobPending.delete(mxc);
+  s.blobPending.delete(key);
   return got;
 }
 
@@ -905,7 +916,7 @@ async function mediaOf(
   const info = (content.info || {}) as Record<string, any>;
   const kind: ChatMedia['kind'] =
     msgtype === 'm.image' ? 'image' : msgtype === 'm.video' ? 'video' : msgtype === 'm.audio' ? 'audio' : 'file';
-  const blob = await blobUrlForMxc(s, url);
+  const blob = await blobUrlForMxc(s, url, kind === 'image');
   if (!blob) return null;
   const dur = Number(info.duration);
   return {
@@ -987,26 +998,30 @@ async function buildMessage(s: Session, ev: MatrixEvent): Promise<ChatMessage | 
 
 async function buildMessagesFromTimeline(s: Session): Promise<ChatMessage[]> {
   const events: MatrixEvent[] = s.room.getLiveTimeline().getEvents() || [];
-  const out: ChatMessage[] = [];
+  const picked: { id: number; ev: MatrixEvent }[] = [];
   const seen = new Set<number>();
   for (const ev of events) {
     if (ev.getType() !== 'm.room.message') continue;
     if (!realEventId(ev)) continue;
     const id = idForEvent(s, ev);
     if (seen.has(id)) continue;
-    const m = await buildMessage(s, ev);
-    if (m) {
-      seen.add(id);
-      out.push(m);
-    }
+    seen.add(id);
+    picked.push({ id, ev });
   }
+  // 并行构建：图片/语音的认证媒体下载、被引用消息的 fetchRoomEvent 都走网络，
+  // 串行 await 会让 10 条带图消息排成一长队（首屏实测能多等三四秒）
+  const built = await Promise.all(
+    picked.map(({ ev }) => buildMessage(s, ev).catch(() => null)),
+  );
+  const out: ChatMessage[] = [];
+  for (const m of built) if (m) out.push(m);
   out.sort((a, b) => a.id - b.id);
   return out;
 }
 
 /* ───────────────────────────── 内部：名册 / 成员 / 屏蔽 ───────────────────────────── */
 
-async function refreshRoster(s: Session, force = false): Promise<void> {
+async function fetchRosterApi(s: Session, force = false): Promise<void> {
   const now = Date.now();
   if (!force && now - s.accountsAt < 60_000 && s.accounts.length) return;
   try {
@@ -1027,6 +1042,10 @@ async function refreshRoster(s: Session, force = false): Promise<void> {
   } catch {
     /* 名册挂了不影响消息 */
   }
+}
+
+async function refreshRoster(s: Session, force = false): Promise<void> {
+  await fetchRosterApi(s, force);
   try {
     const ignored = await s.client.getIgnoredUsers();
     s.ignored = new Set(Array.isArray(ignored) ? ignored : []);
@@ -1153,7 +1172,9 @@ export async function loadHistory(opts: { before?: number; limit?: number } = {}
     const all = await buildMessagesFromTimeline(s);
     const page = all.slice(-limit);
     s.dirty.clear();
-    s.pin = await resolvePin(s);
+    // 置顶可能是很久以前的一条（要 fetchRoomEvent），别让它挡住首屏；
+    // 先返回已有值，下一轮 poll（≤2.5s）就会带上解析好的置顶
+    void resolvePin(s);
     return {
       messages: page,
       hasMore: hasOlder(s) || all.length >= limit,
@@ -1728,7 +1749,12 @@ export async function fetchWho(): Promise<WhoResult> {
   if (!s) return empty;
   await refreshRoster(s);
   try {
-    await s.room.loadMembersIfNeeded();
+    // 成员表可能还在后台拉：最多等 1.2 秒就先画（先显示已有/部分名单，下次刷新补齐），
+    // 不为了 151 个人的头像把整页拖在骨架屏里
+    await Promise.race([
+      s.room.loadMembersIfNeeded(),
+      new Promise((resolve) => window.setTimeout(resolve, 1200)),
+    ]);
   } catch {
     /* 忽略 */
   }
