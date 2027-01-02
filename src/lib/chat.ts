@@ -17,6 +17,7 @@
  */
 
 import { WORKER_BASE as BASE } from './workerBase';
+import { EMOJI_MAP } from './emojis';
 import type { MatrixEvent } from 'matrix-js-sdk';
 
 /* ───────────────────────────── 导出类型（与旧数据层保持一致） ───────────────────────────── */
@@ -994,6 +995,14 @@ async function blobUrlForMxc(s: Session, mxc: string, thumb = false): Promise<st
   return got;
 }
 
+/** 整条消息只有一个表情 token 时取出 key（`:emis_yes` / `:[emis_yes]`），未知 token 返回空 */
+function singleEmojiKey(text: string): string {
+  const hit = /^:\[?([a-z0-9_]{1,32})\]?$/.exec(text.trim());
+  if (!hit) return '';
+  const key = hit[1]!.toLowerCase();
+  return EMOJI_MAP[key] ? key : '';
+}
+
 /** 消息类型的媒体占位（纯媒体消息在引用/置顶/通知里用的简写） */
 function mediaPlaceholder(msgtype: string): string {
   if (msgtype === 'm.image') return '[图片]';
@@ -1112,7 +1121,9 @@ async function buildMessage(s: Session, ev: MatrixEvent): Promise<ChatMessage | 
   const rawMsgtype = String(content.msgtype || (isSticker ? 'm.image' : 'm.text'));
   const msgtype = rawMsgtype;
   const hasMedia = msgtype === 'm.image' || msgtype === 'm.video' || msgtype === 'm.audio' || msgtype === 'm.file';
-  const media = hasMedia ? await mediaOf(s, id, msgtype, content, isSticker) : null;
+  // 自己站内点表情发出的图（m.image + org.qingwu.emoji）按贴纸样式渲染，也不画文件名气泡
+  const emojiHint = typeof content['org.qingwu.emoji'] === 'string' && content['org.qingwu.emoji'];
+  const media = hasMedia ? await mediaOf(s, id, msgtype, content, isSticker || Boolean(emojiHint)) : null;
   if (hasMedia) {
     /**
      * 媒体消息的 body 在 Matrix 里是「文件名」（image.png、Snipaste_…jpg），不是正文。
@@ -1122,7 +1133,7 @@ async function buildMessage(s: Session, ev: MatrixEvent): Promise<ChatMessage | 
      */
     const declared = String(content.filename || content.info?.name || '').trim();
     const b = body.trim();
-    if (isSticker || !b || (declared && b === declared) || looksLikeFilename(b)) body = '';
+    if (isSticker || emojiHint || !b || (declared && b === declared) || looksLikeFilename(b)) body = '';
   }
 
   const replyTo = rel && rel['m.in_reply_to'] ? String(rel['m.in_reply_to'].event_id || '') : '';
@@ -1636,7 +1647,7 @@ export async function send(
   const s = await ensureSession();
   if (!s) return { ok: false, reason: 'login', message: '先登录或访客加入，再说话。' };
 
-  let content: Record<string, any>;
+  let content: Record<string, any> = { msgtype: 'm.text', body };
   let mediaPreview: ChatMedia | null = null;
   let pending: PendingMedia | undefined;
 
@@ -1676,7 +1687,60 @@ export async function send(
     };
   } else {
     if (!body.trim()) return { ok: false, reason: 'error', message: '说点什么吧' };
-    content = { msgtype: 'm.text', body };
+    const emojiKey = singleEmojiKey(body);
+    let sentAsImage = false;
+    if (emojiKey) {
+      /**
+       * 整条消息只有一个站内表情：真发一张图出去（m.image），别把 `:emis_yes` 文本发给别的站
+       * —— 别人不认识这个 token，气泡里就是一行 `:emis_yes`；自己站内也要显示成贴纸，
+       * 不是 1.35em 的行内小图。上传失败再退回文本 token，不挡发送。
+       */
+      try {
+        const src = EMOJI_MAP[emojiKey]!.src;
+        const r = await fetch(src);
+        if (r.ok) {
+          const blob = await r.blob();
+          const mime = blob.type || 'image/png';
+          const fname = src.split('/').pop() || `${emojiKey}.png`;
+          const up = await s.client.uploadContent(blob, { name: fname, type: mime });
+          const mxc = String((up && (up.content_uri || up.contentUrl)) || '');
+          if (mxc) {
+            let w = 256;
+            let h = 256;
+            try {
+              const bmp = await createImageBitmap(blob);
+              w = bmp.width || 256;
+              h = bmp.height || 256;
+              if (typeof bmp.close === 'function') bmp.close();
+            } catch {
+              /* 取不到尺寸就按 256 方图 */
+            }
+            content = {
+              msgtype: 'm.image',
+              body: fname,
+              url: mxc,
+              info: { w, h, mimetype: mime, size: blob.size },
+              'org.qingwu.emoji': emojiKey,
+            };
+            mediaPreview = {
+              id: 0,
+              kind: 'image',
+              sticker: true,
+              width: w,
+              height: h,
+              duration: null,
+              url: URL.createObjectURL(blob),
+              filename: fname,
+              bytes: blob.size,
+            };
+            sentAsImage = true;
+          }
+        }
+      } catch {
+        /* 退回文本 token */
+      }
+    }
+    if (!sentAsImage) content = { msgtype: 'm.text', body };
   }
 
   if (opts.replyTo) {

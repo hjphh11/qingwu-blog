@@ -114,6 +114,14 @@ const GROUP_GAP_MS = 5 * 60 * 1000;
 /** 离底部多近算「在底部」 */
 const BOTTOM_SLACK = 80;
 
+/** 整条消息只有一个表情 token 时返回 key（老历史里自己发的 :emis_xxx 文本消息也要当贴纸显示） */
+function emojiOnlyKey(body: string): string {
+  const hit = /^:\[?([a-z0-9_]{1,32})\]?$/.exec((body || '').trim());
+  if (!hit) return '';
+  const key = hit[1]!.toLowerCase();
+  return EMOJI_MAP[key] ? key : '';
+}
+
 /** 离顶部多近就自动翻更早的消息（无限滚动） */
 const MORE_TRIGGER = 200;
 
@@ -3413,7 +3421,7 @@ function MessageRow({
           {/* 纯图消息的 body 是空串，不画空气泡 */}
           {m.body && (
             <div
-              className={`q-rich q-chat__bubble${m.status === 'pending' ? ' is-pending' : ''}`}
+              className={`q-rich q-chat__bubble${m.status === 'pending' ? ' is-pending' : ''}${emojiOnlyKey(m.body) ? ' is-emoji-only' : ''}`}
               /* 正文里的图（对方站的 Markdown 封面）也要能点开：
                  灯箱只认 `.prose img` 和 `[data-zoomable] img`，气泡不在其中 */
               data-zoomable=""
