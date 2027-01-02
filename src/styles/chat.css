@@ -2476,6 +2476,21 @@
     line-height: 1.6;
     color: var(--color-ink);
     caret-color: var(--color-crimson);
+    /* contenteditable（2027-01-02 由 textarea 换成富文本输入）：换行/长串换行/自己长高 */
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    overflow-y: auto;
+    cursor: text;
+  }
+
+  /* 输入区里的表情图（ChatComposer）：比正文大一号，一眼看出是贴纸而不是乱码 */
+  .q-chat__inputemoji {
+    display: inline-block;
+    width: 1.6em;
+    height: 1.6em;
+    margin: 0 0.08em;
+    vertical-align: -0.34em;
+    object-fit: contain;
   }
 
   /* iOS 上 <16px 的输入框会放大整页 —— 手机端提到 16。
@@ -2535,8 +2550,11 @@
     }
   }
 
-  .q-chat__input::placeholder {
+  /* contenteditable 没有 ::placeholder，用 ::before 画空态占位文字 */
+  .q-chat__input[data-empty="1"]::before {
+    content: attr(data-placeholder);
     color: var(--color-subtle);
+    pointer-events: none;
   }
 
   /* 底栏里的快捷键提示：宽度不够时整条隐藏，不要让它把工具条挤成省略号 */
@@ -3003,13 +3021,21 @@
     text-align: center;
   }
 
-  /* 置顶条：常驻在消息流上方 */
+  /* 置顶区：常驻在消息流上方（多条置顶竖排） */
+  .q-chat__pins {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    flex: none;
+    margin: 0 1.15rem;
+  }
+
   .q-chat__pin {
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    flex: none;
-    margin: 0 1.15rem 0;
+    min-width: 0;
+    margin: 0;
     padding: 0.45rem 0.7rem;
     border: 1px solid color-mix(in srgb, var(--color-crimson) 18%, transparent);
     border-radius: 0.9rem;

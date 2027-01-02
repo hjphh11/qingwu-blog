@@ -19,6 +19,7 @@ import {
   X,
 } from '../lib/icons';
 import EmojiPicker from './EmojiPicker';
+import ChatComposer, { type ChatComposerHandle } from './chat/ChatComposer';
 import AuthDialog from './auth/AuthDialog';
 import SetupDialog from './auth/SetupDialog';
 import ChatAside from './chat/ChatAside';
@@ -488,6 +489,8 @@ export default function ChatRoom() {
 
   /** 当前置顶（null = 没有）。poll 每次都带，所以站长一改，两秒内所有人可见 */
   const [pin, setPinState] = useState<PinInfo | null>(null);
+  /** 全部置顶（大厅的 m.room.pinned_events 是多站共用的，友站置顶也在里面） */
+  const [pins, setPins] = useState<PinInfo[]>([]);
   /** 正在编辑的那条（null = 不是编辑态）。输入区复用，取消就回到发新消息 */
   const [editing, setEditing] = useState<number | null>(null);
   const [editDraft, setEditDraft] = useState('');
@@ -827,7 +830,9 @@ export default function ChatRoom() {
   const hiddenNewRef = useRef(0);
 
   const scrollRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const composerRef = useRef<ChatComposerHandle>(null);
+  /** 最近一次光标在序列化文本里的下标（@ 选人时要按它替换） */
+  const caretRef = useRef(0);
 
   const scrollToBottom = useCallback((smooth = false) => {
     const el = scrollRef.current;
@@ -942,6 +947,7 @@ export default function ChatRoom() {
         setLobby(list.remote);
         setPeers(list.peers ?? []);
         setPinState(page.pin);
+        setPins(page.pins ?? (page.pin ? [page.pin] : []));
         lastIdRef.current = page.messages.reduce((max, m) => Math.max(max, m.id), 0);
         readMarkRef.current = page.lastRead;
         // 冷启动（没有快照）时，首批消息不该有入场动画
@@ -1166,6 +1172,12 @@ export default function ChatRoom() {
         }
         setReads(r.reads);
         setPinState((prev) => (prev?.id === r.pin?.id ? prev : r.pin));
+        {
+          const nextPins = r.pins ?? (r.pin ? [r.pin] : []);
+          setPins((prev) =>
+            prev.length === nextPins.length && prev.every((p2, i) => p2.id === nextPins[i]?.id) ? prev : nextPins,
+          );
+        }
 
         if (r.messages.length || r.recalled.length) {
           const incoming = r.messages;
@@ -1302,20 +1314,6 @@ export default function ChatRoom() {
       /* 同上 */
     }
   }, [draft]);
-
-  /**
-   * 输入框随内容长高。
-   *
-   * 不依赖 `field-sizing: content`（Chrome 123+ 才有，Safari 还没跟），
-   * 手动「先设 auto 再读 scrollHeight」是最稳的写法：不先归 auto，
-   * 删字时高度不会回缩。
-   */
-  useEffect(() => {
-    const el = inputRef.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
-  }, [inputText, signedIn]);
 
   useEffect(() => {
     const el = bentoRef.current;
@@ -1462,7 +1460,7 @@ export default function ChatRoom() {
     lastIdRef.current = Math.max(lastIdRef.current, message.id);
     setEmojiOpen(false);
     requestAnimationFrame(() => scrollToBottom(true));
-    inputRef.current?.focus();
+    composerRef.current?.focus();
     // 发言数变了 —— 侧栏的「累计发言 / 再聊几句」要跟着走，别等 30 秒
     void refreshWho();
   };
@@ -1765,11 +1763,10 @@ export default function ChatRoom() {
     setMentionAllOpen(false);
     setEmojiOpen(false);
     requestAnimationFrame(() => {
-      const el = inputRef.current;
-      if (!el) return;
-      el.focus();
-      el.setSelectionRange(el.value.length, el.value.length);
-      el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      composerRef.current?.focusEnd();
+      document
+        .querySelector('.q-chat__inputwrap')
+        ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     });
   };
 
@@ -1790,12 +1787,21 @@ export default function ChatRoom() {
     setTip({ kind: res.ok ? 'ok' : 'warn', text: res.message ?? (res.ok ? '交到站长那儿了' : '没报上去') });
   };
 
-  /** 置顶 / 取消置顶（服务端只认站长，这里只负责调用与回显） */
-  const doPin = async (m: ChatMessage | null) => {
-    const res = m ? await setPinApi(pin?.id === m.id ? null : m.id) : await setPinApi(null);
+  /**
+   * 置顶 / 取消置顶（服务端只认站长，这里只负责调用与回显）。
+   * `on` 明确给 true/false 时按它来；不给就按当前是否置顶取反。
+   * 置顶列表是多站共用的：取消只删这一条，不清掉别人置顶的。
+   */
+  const doPin = async (target: ChatMessage | number | null, on?: boolean) => {
+    const id = target === null ? null : typeof target === 'number' ? target : target.id;
+    const pinnedNow = id !== null && pins.some((p) => p.id === id);
+    const wantOn = id === null ? false : (on ?? !pinnedNow);
+    const res = await setPinApi(id, wantOn);
     if (res.ok) {
-      setPinState(res.pin ?? null);
-      setTip({ kind: 'ok', text: res.pin ? '置顶上去了' : '取消置顶了' });
+      const next = res.pins ?? (res.pin ? [res.pin] : []);
+      setPins(next);
+      setPinState(res.pin ?? next[0] ?? null);
+      setTip({ kind: 'ok', text: id === null ? '已取消全部置顶' : wantOn ? '置顶上去了' : '取消置顶了' });
     } else {
       setTip({ kind: 'warn', text: res.message ?? '没置顶成' });
     }
@@ -1823,9 +1829,8 @@ export default function ChatRoom() {
   };
 
   const pickEmoji = (key: string) => {
-    const setText = editing === null ? setDraft : setEditDraft;
-    setText((d) => `${d}:${key}`.slice(0, 500));
-    inputRef.current?.focus();
+    // 输入区是 contenteditable：插进去的 :key 立刻渲染成表情图，不再是代码文字
+    composerRef.current?.insertText(`:${key}`);
   };
 
   /**
@@ -1836,20 +1841,14 @@ export default function ChatRoom() {
    */
   const pickMention = (m: ChatMember) => {
     if (!mention) return;
-    const el = inputRef.current;
-    const pos = el?.selectionStart ?? draft.length;
+    const pos = Math.max(caretRef.current, mention.at);
     const insert = `@${m.name} `;
-    const next = (draft.slice(0, mention.at) + insert + draft.slice(pos)).slice(0, 500);
-    setDraft(next);
+    composerRef.current?.replaceRange(mention.at, pos, insert);
     setMentionIds((ids) => [...new Set([...ids, m.id])]);
     setMention(null);
     setMentionAllOpen(false);
     setMentionIdx(0);
-    requestAnimationFrame(() => {
-      el?.focus();
-      const p = Math.min(mention.at + insert.length, next.length);
-      el?.setSelectionRange(p, p);
-    });
+    composerRef.current?.focus();
   };
 
   /**
@@ -2326,34 +2325,36 @@ export default function ChatRoom() {
             </div>
           </header>
 
-          {/* 置顶：常驻在消息流上方，点它跳过去 */}
-          {pin && (
-            <div className="q-chat__pin">
-              <span className="q-chat__pin__ic" aria-hidden="true">
-                <MorphIcon icon={Pin} size={12} color="currentColor" />
-              </span>
-              <button
-                type="button"
-                className="q-chat__pin__t"
-                onClick={() => jumpToPin(pin.id)}
-                /* 两个 span 之间只有 CSS 的 gap，读屏会把「谁」和「说什么」连成一串；
-                   给它一句完整的话，顺便说明点它会做什么 */
-                aria-label={`${pin.name} 置顶：${pin.excerpt || '这条没写正文'}（跳到这条）`}
-              >
-                <b>{pin.name}</b>
-                <span>{pin.excerpt || '（这条没写正文）'}</span>
-              </button>
-              {account?.role === 'admin' && (
-                <button
-                  type="button"
-                  className="q-chat__pin__x"
-                  onClick={() => void doPin(null)}
-                  aria-label="取消置顶"
-                  title="取消置顶"
-                >
-                  <MorphIcon icon={X} size={11} color="currentColor" />
-                </button>
-              )}
+          {/* 置顶：常驻在消息流上方（大厅多条置顶都列出来，含友站置顶），点一条跳过去 */}
+          {pins.length > 0 && (
+            <div className="q-chat__pins" aria-label="置顶消息">
+              {pins.map((p) => (
+                <div className="q-chat__pin" key={`${p.id}-${p.at}`}>
+                  <span className="q-chat__pin__ic" aria-hidden="true">
+                    <MorphIcon icon={Pin} size={12} color="currentColor" />
+                  </span>
+                  <button
+                    type="button"
+                    className="q-chat__pin__t"
+                    onClick={() => jumpToPin(p.id)}
+                    aria-label={`${p.name} 置顶：${p.excerpt || '这条没写正文'}（跳到这条）`}
+                  >
+                    <b>{p.name}</b>
+                    <span>{p.excerpt || '（这条没写正文）'}</span>
+                  </button>
+                  {account?.role === 'admin' && (
+                    <button
+                      type="button"
+                      className="q-chat__pin__x"
+                      onClick={() => void doPin(p.id, false)}
+                      aria-label={`取消 ${p.name} 的置顶`}
+                      title="取消这条置顶"
+                    >
+                      <MorphIcon icon={X} size={11} color="currentColor" />
+                    </button>
+                  )}
+                </div>
+              ))}
             </div>
           )}
 
@@ -2484,7 +2485,7 @@ export default function ChatRoom() {
                       /* 和服务端同一个 5 分钟窗口：条件不一致会出现「按钮在、点了报错」 */
                       canEdit={m.mine && m.status === 'visible' && Date.now() - ts < 5 * 60 * 1000}
                       canPin={account?.role === 'admin' && m.status === 'visible'}
-                      pinned={pin?.id === m.id}
+                      pinned={pins.some((p2) => p2.id === m.id) || pin?.id === m.id}
                       onRecall={() => void doRecall(m.id)}
                       onEdit={() => startEdit(m)}
                       onPin={() => void doPin(m)}
@@ -2765,25 +2766,23 @@ export default function ChatRoom() {
                   )}
                 </div>
 
-                <textarea
-                  ref={inputRef}
-                  className="q-chat__input"
+                <ChatComposer
+                  ref={composerRef}
                   value={inputText}
                   readOnly={sending}
-                  onChange={(e) => {
-                    const v = e.target.value.slice(0, 500);
+                  onChange={(v, caret) => {
+                    caretRef.current = caret;
                     if (editing !== null) {
                       setEditDraft(v);
                       return;
                     }
                     setDraft(v);
                     // 光标前是不是一个「刚打了一半的 @」
-                    const pos = e.target.selectionStart ?? v.length;
-                    const hit = /@([^\s@]{0,20})$/.exec(v.slice(0, pos));
+                    const hit = /@([^\s@]{0,20})$/.exec(v.slice(0, caret));
                     if (hit) {
                       // 关键词变了就回到第一个，别让人按键时选中项还停在老的
                       if (mention?.q !== (hit[1] ?? '')) setMentionIdx(0);
-                      setMention({ at: pos - hit[0].length, q: hit[1] ?? '' });
+                      setMention({ at: caret - hit[0].length, q: hit[1] ?? '' });
                     } else {
                       setMention(null);
                       setMentionAllOpen(false);
@@ -2826,26 +2825,17 @@ export default function ChatRoom() {
                       void doSend();
                     }
                   }}
-                  onPaste={(e) => {
+                  onPasteFiles={(files) => {
                     // 截图直接 Ctrl+V —— 聊天里这是最常用的发图方式
-                    const items = e.clipboardData?.items;
-                    if (!items) return;
-                    for (const it of items) {
-                      if (it.kind !== 'file') continue;
-                      const f = it.getAsFile();
-                      if (f) {
-                        e.preventDefault();
-                        void attachFile(f);
-                        return;
-                      }
-                    }
+                    const f = files[0];
+                    if (!f) return false;
+                    void attachFile(f);
+                    return true;
                   }}
-                  rows={1}
-                  /* 占位符要能在 390px 宽下一行放完，否则输入框一进页面就变高
-                     （placeholder 换行会抬高 scrollHeight，自动增高逻辑把它当真内容） */
+                  /* 占位符要能在 390px 宽下一行放完，否则输入框一进页面就变高 */
                   placeholder={editing ? '改这句话…' : '写点什么吧…支持 Markdown'}
                   title="Enter 发送，Shift + Enter 换行，@ 提及"
-                  aria-label="说点什么，@ 可以提及在场的人"
+                  label="说点什么，@ 可以提及在场的人"
                 />
 
                 {/*

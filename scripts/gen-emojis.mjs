@@ -26,6 +26,31 @@ const PACKS = [
   { id: 'douyin', label: '抖音', ext: '.png' },
 ];
 
+/**
+ * 表情的中文涵义（面板悬停提示用）。
+ * emis 这 18 张来自素材包的文件名（01 开心 … 18 拜拜）；别的包没逐个起名，缺省退回 token。
+ */
+const LABELS = {
+  emis_happy: '开心',
+  emis_shy: '害羞',
+  emis_angry: '生气',
+  emis_sad: '委屈',
+  emis_shocked: '震惊',
+  emis_sleepy: '困了',
+  emis_cheer: '加油',
+  emis_thanks: '谢谢',
+  emis_goodnight: '晚安',
+  emis_slack: '摸鱼',
+  emis_giveup: '摆烂',
+  emis_cuddle: '贴贴',
+  emis_like: '点赞',
+  emis_yes: '嗯嗯',
+  emis_no: '不要',
+  emis_hehe: '嘿嘿',
+  emis_yummy: '好吃',
+  emis_bye: '拜拜',
+};
+
 const out = PACKS.map((p) => {
   const dir = `public/images/emoji/${p.id}`;
   const items = fs
@@ -93,6 +118,13 @@ export const EMOJI_MAP: Record<string, { src: string; pack: string }> = (() => {
 
 /** token 形状：:[key] —— 只允许小写字母、数字、下划线（链接里的 :// 不会误伤） */
 export const EMOJI_TOKEN = /:\\[([a-z0-9_]{1,32})\\]/g;
+
+/** 表情的中文涵义（悬停提示用）；没收录的退回 key 本身 */
+export const EMOJI_LABELS: Record<string, string> = {
+${Object.entries(LABELS)
+  .map(([k, v]) => `  ${k}: '${v}',`)
+  .join('\n')}
+};
 `;
 
 fs.writeFileSync('src/lib/emojis.ts', file);

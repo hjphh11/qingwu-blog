@@ -90,6 +90,8 @@ export interface ChatPage {
   online: number;
   signedIn: boolean;
   pin: PinInfo | null;
+  /** 全部置顶（大厅 m.room.pinned_events，多站共用，可能有多条） */
+  pins: PinInfo[];
 }
 
 export interface PollResult {
@@ -101,6 +103,7 @@ export interface PollResult {
   typing: string[];
   reads: { id: number; n: number; names: string[] } | null;
   pin: PinInfo | null;
+  pins: PinInfo[];
 }
 
 export interface PinInfo {
@@ -287,6 +290,8 @@ interface Session {
   sentReadFor: string;
   lastMineEventId: string;
   pin: PinInfo | null;
+  /** 已解析的置顶消息列表（与 s.pins 的 event id 顺序一致，无效事件已跳过） */
+  pinList: PinInfo[];
   pins: string[];
   onlineCount: number;
   pendingMedia: Map<number, PendingMedia>;
@@ -493,6 +498,7 @@ async function bootSession(): Promise<Session | null> {
     sentReadFor: '',
     lastMineEventId: '',
     pin: null,
+    pinList: [],
     pins: [],
     onlineCount: 0,
     pendingMedia: new Map(),
@@ -836,8 +842,10 @@ function seedFromRoom(s: Session): void {
 function syncPins(s: Session): void {
   try {
     const ev = s.room.currentState.getStateEvents('m.room.pinned_events', '');
-    const list = ev?.getContent?.()?.pinned_events;
-    s.pins = Array.isArray(list) ? list.filter((x: unknown) => typeof x === 'string') : [];
+    const content = ev?.getContent?.() || {};
+    // Matrix 规范字段是 pinned；pinned_events 是旧自研/误写，兼容读一下
+    const list = content.pinned ?? content.pinned_events;
+    s.pins = Array.isArray(list) ? list.filter((x: unknown): x is string => typeof x === 'string') : [];
   } catch {
     s.pins = [];
   }
@@ -1173,28 +1181,38 @@ function blocksOf(s: Session): BlockedUser[] {
   return out;
 }
 
-async function resolvePin(s: Session): Promise<PinInfo | null> {
+async function resolvePins(s: Session): Promise<PinInfo[]> {
   syncPins(s);
-  if (!s.pins.length) {
+  const eids = s.pins.slice(0, 8);
+  if (!eids.length) {
+    s.pinList = [];
     s.pin = null;
-    return null;
+    return [];
   }
-  const eid = s.pins[0]!;
-  const ev = await eventById(s, eid);
-  if (!ev) {
-    s.pin = null;
-    return null;
-  }
-  const id = idForEvent(s, ev);
-  const author = authorOf(s, ev.getSender() || '');
-  const body = String((ev.getContent() || {}).body || '');
-  s.pin = {
-    id,
-    name: author.name,
-    excerpt: excerptOf(body),
-    at: new Date(ev.getTs() || Date.now()).toISOString(),
-  };
-  return s.pin;
+  // 置顶是多站共用的状态事件（友站置顶的不一定在本地时间线里）：逐条 fetchRoomEvent，并行拉
+  const built = await Promise.all(
+    eids.map(async (eid) => {
+      const ev = await eventById(s, eid).catch(() => null);
+      if (!ev || ev.getType() !== 'm.room.message') return null;
+      if (ev.isRedacted && ev.isRedacted()) return null;
+      const id = idForEvent(s, ev);
+      const author = authorOf(s, ev.getSender() || '');
+      const raw = String((ev.getContent() || {}).body || '');
+      const body = parseLegacyHeader(raw).body || raw;
+      const excerpt = excerptOf(body);
+      if (!excerpt) return null;
+      return {
+        id,
+        name: author.name,
+        excerpt,
+        at: new Date(ev.getTs() || Date.now()).toISOString(),
+      } as PinInfo;
+    }),
+  );
+  const out = built.filter((x): x is PinInfo => Boolean(x));
+  s.pinList = out;
+  s.pin = out[0] ?? null;
+  return out;
 }
 
 /* ───────────────────────────── 公开：历史 / 增量 ───────────────────────────── */
@@ -1207,6 +1225,7 @@ const EMPTY_PAGE: ChatPage = {
   online: 0,
   signedIn: false,
   pin: null,
+  pins: [],
 };
 
 /**
@@ -1254,6 +1273,7 @@ export async function loadHistory(opts: { before?: number; limit?: number } = {}
         online: s.onlineCount,
         signedIn: true,
         pin: s.pin,
+        pins: s.pinList,
       };
     }
     await refreshRoster(s);
@@ -1262,7 +1282,7 @@ export async function loadHistory(opts: { before?: number; limit?: number } = {}
     s.dirty.clear();
     // 置顶可能是很久以前的一条（要 fetchRoomEvent），别让它挡住首屏；
     // 先返回已有值，下一轮 poll（≤2.5s）就会带上解析好的置顶
-    void resolvePin(s);
+    void resolvePins(s);
     return {
       messages: page,
       hasMore: hasOlder(s) || all.length >= limit,
@@ -1271,6 +1291,7 @@ export async function loadHistory(opts: { before?: number; limit?: number } = {}
       online: s.onlineCount,
       signedIn: true,
       pin: s.pin,
+      pins: s.pinList,
     };
   } catch {
     return { ...EMPTY_PAGE, signedIn: true };
@@ -1313,6 +1334,7 @@ export async function poll(after: number): Promise<PollResult> {
       typing: [],
       reads: null,
       pin: null,
+      pins: [],
     };
   }
   const dirty = new Set(s.dirty);
@@ -1349,7 +1371,7 @@ export async function poll(after: number): Promise<PollResult> {
     /* 忽略 */
   }
 
-  const pin = await resolvePin(s);
+  const pins = await resolvePins(s);
 
   return {
     messages: out,
@@ -1359,7 +1381,8 @@ export async function poll(after: number): Promise<PollResult> {
     signedIn: true,
     typing: typing.slice(0, 5),
     reads: computeReads(s),
-    pin,
+    pin: pins[0] ?? null,
+    pins,
   };
 }
 
@@ -1693,28 +1716,35 @@ export async function report(id: number, reason: string): Promise<ReportResult> 
   }
 }
 
-export async function setPin(id: number | null): Promise<{
-  ok: boolean;
-  pin?: PinInfo | null;
-  message?: string;
-}> {
+export async function setPin(
+  id: number | null,
+  on?: boolean,
+): Promise<{ ok: boolean; pin?: PinInfo | null; pins?: PinInfo[]; message?: string }> {
   const s = await ensureSession();
   if (!s) return { ok: false, message: '先登录或访客加入' };
+  syncPins(s);
   let eid: string | null = null;
   if (id !== null) {
     eid = s.idToEv.get(id) || null;
     if (!eid) return { ok: false, message: '找不到这条消息了' };
   }
+  // 大厅的置顶列表是多站共用的：置顶 = 追加一条，取消 = 只删这一条，别把友站置顶刷掉
+  const cur = [...s.pins];
+  let next: string[];
+  if (id === null) {
+    next = [];
+  } else {
+    const has = cur.includes(eid!);
+    const wantOn = on ?? !has;
+    if (wantOn && !has) next = [eid!, ...cur].slice(0, 8);
+    else if (!wantOn) next = cur.filter((x) => x !== eid);
+    else next = cur;
+  }
   try {
-    await s.client.sendStateEvent(
-      s.roomId,
-      'm.room.pinned_events',
-      { pinned_events: eid ? [eid] : [] },
-      '',
-    );
-    s.pins = eid ? [eid] : [];
-    const pin = await resolvePin(s);
-    return { ok: true, pin };
+    await s.client.sendStateEvent(s.roomId, 'm.room.pinned_events', { pinned: next }, '');
+    s.pins = next;
+    const pins = await resolvePins(s);
+    return { ok: true, pin: pins[0] ?? null, pins };
   } catch (e: any) {
     const code = String(e?.errcode || e?.data?.errcode || '');
     if (code === 'M_FORBIDDEN') return { ok: false, message: '只有管理员可以置顶' };

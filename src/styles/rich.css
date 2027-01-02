@@ -203,7 +203,7 @@
     z-index: 32;
     display: flex;
     flex-direction: column;
-    width: min(24rem, calc(100vw - 2rem));
+    width: min(26rem, calc(100vw - 2rem));
     padding: 0.7rem;
     border: 1px solid color-mix(in srgb, var(--color-rose) 62%, transparent);
     border-radius: 1rem;
@@ -312,8 +312,9 @@
 
   .q-emoji-pop__grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(2.75rem, 1fr));
-    gap: 0.2rem;
+    /* 2027-01-02：格子加大到 3.5rem（面板 26rem 时一排 6 个），图 44px */
+    grid-template-columns: repeat(auto-fill, minmax(3.5rem, 1fr));
+    gap: 0.25rem;
     max-height: min(19rem, 46vh);
     margin-top: 0.5rem;
     padding-right: 0.2rem;
@@ -362,8 +363,8 @@
 
   .q-emoji-pop__cell img {
     display: block;
-    width: 2.25rem;
-    height: 2.25rem;
+    width: 2.75rem;
+    height: 2.75rem;
     object-fit: contain;
     pointer-events: none;
   }
@@ -371,6 +372,45 @@
   .q-emoji-pop__fallback {
     font-size: 0.75rem;
     color: var(--color-subtle);
+  }
+
+  /* 悬停提示：深色小气泡浮在格子上方，显示中文涵义 + token */
+  .q-emoji-pop__tip {
+    position: absolute;
+    z-index: 5;
+    display: flex;
+    align-items: baseline;
+    gap: 0.35rem;
+    padding: 0.28rem 0.6rem;
+    border-radius: 0.6rem;
+    background: var(--color-ink);
+    color: #fff;
+    font-size: 0.8125rem;
+    line-height: 1.35;
+    white-space: nowrap;
+    pointer-events: none;
+    transform: translate(-50%, calc(-100% - 8px));
+    box-shadow: 0 8px 20px rgba(74, 55, 40, 0.28);
+  }
+
+  .q-emoji-pop__tip::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 100%;
+    width: 8px;
+    height: 8px;
+    background: var(--color-ink);
+    transform: translate(-50%, -50%) rotate(45deg);
+  }
+
+  .q-emoji-pop__tip b {
+    font-weight: 600;
+  }
+
+  .q-emoji-pop__tip span {
+    font-size: 0.6875rem;
+    opacity: 0.72;
   }
 
   .q-emoji-pop__foot {
@@ -400,13 +440,13 @@
     }
 
     .q-emoji-pop__grid {
-      grid-template-columns: repeat(auto-fill, minmax(2.5rem, 1fr));
-      max-height: min(16rem, 42vh);
+      grid-template-columns: repeat(auto-fill, minmax(2.9rem, 1fr));
+      max-height: min(17rem, 42vh);
     }
 
     .q-emoji-pop__cell img {
-      width: 2rem;
-      height: 2rem;
+      width: 2.25rem;
+      height: 2.25rem;
     }
   }
 }

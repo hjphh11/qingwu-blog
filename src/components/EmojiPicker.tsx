@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { EMOJI_PACKS } from '../lib/emojis';
+import { EMOJI_LABELS, EMOJI_PACKS } from '../lib/emojis';
 
 /**
  * 表情面板（自己写，不引任何第三方组件库）。
@@ -36,6 +36,8 @@ export default function EmojiPicker({
 }) {
   const [tab, setTab] = useState(0);
   const [broken, setBroken] = useState<Record<string, boolean>>({});
+  /** 悬停格子的中文涵义提示（坐标相对面板左上角） */
+  const [hover, setHover] = useState<{ key: string; label: string; x: number; y: number } | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
@@ -63,6 +65,7 @@ export default function EmojiPicker({
   // 换包时回到顶部（不然切到小包会悬在中间）
   useEffect(() => {
     if (gridRef.current) gridRef.current.scrollTop = 0;
+    setHover(null);
   }, [tab, open]);
 
   // tab 条是单行横向滚动（见 rich.css）：桌面鼠标滚轮默认只滚纵向，
@@ -123,16 +126,41 @@ export default function EmojiPicker({
         </button>
       </div>
 
-      <div ref={gridRef} className="q-emoji-pop__grid" role="tabpanel" aria-label={pack.label}>
+      <div
+        ref={gridRef}
+        className="q-emoji-pop__grid"
+        role="tabpanel"
+        aria-label={pack.label}
+        onMouseLeave={() => setHover(null)}
+        onScroll={() => setHover(null)}
+      >
         {pack.items.map((key) => {
           const bad = broken[`${pack.id}/${key}`];
+          const label = EMOJI_LABELS[key] || key;
           return (
             <button
               key={key}
               type="button"
-              title={`:${key}:`}
-              aria-label={key}
+              aria-label={`${label}（:${key}:）`}
+              /* 按下时别让输入区失焦：保住 contenteditable 里的光标位置，表情才会插在原处 */
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() => onPick(key)}
+              onMouseEnter={(ev) => {
+                const box = boxRef.current?.getBoundingClientRect();
+                const r = ev.currentTarget.getBoundingClientRect();
+                if (!box) return;
+                // 提示框跟着格子走，夹在面板左右边界里别被裁掉
+                const x = Math.min(Math.max(r.left - box.left + r.width / 2, 48), box.width - 48);
+                setHover({ key, label, x, y: r.top - box.top });
+              }}
+              onFocus={(ev) => {
+                const box = boxRef.current?.getBoundingClientRect();
+                const r = ev.currentTarget.getBoundingClientRect();
+                if (!box) return;
+                const x = Math.min(Math.max(r.left - box.left + r.width / 2, 48), box.width - 48);
+                setHover({ key, label, x, y: r.top - box.top });
+              }}
+              onBlur={() => setHover(null)}
               className="q-emoji-pop__cell"
             >
               {bad ? (
@@ -164,10 +192,17 @@ export default function EmojiPicker({
         })}
       </div>
 
+      {hover && (
+        <div className="q-emoji-pop__tip" role="tooltip" style={{ left: hover.x, top: hover.y }}>
+          <b>{hover.label}</b>
+          <span>:{hover.key}:</span>
+        </div>
+      )}
+
       <div className="q-emoji-pop__foot">
         <span>{pack.label}</span>
         <span>{pack.items.length} 个</span>
-        <span className="q-emoji-pop__hint">点一下插入到输入框</span>
+        <span className="q-emoji-pop__hint">悬停看含义 · 点一下插入</span>
       </div>
     </div>
   );
