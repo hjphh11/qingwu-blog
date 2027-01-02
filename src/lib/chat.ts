@@ -302,6 +302,8 @@ interface Session {
   eventCache: Map<string, MatrixEvent>;
   /** 已构建好的消息缓存：翻页只构建新出现的事件，不把整条时间线重建一遍 */
   msgCache: Map<number, ChatMessage>;
+  /** 取过但 404 的事件 id（友站置顶里可能有已删事件，缓存后别再每次 poll 都打一遍） */
+  eventMiss: Set<string>;
   /** 忽略列表上次拉取时间（TTL 内不重复请求） */
   ignoredAt: number;
   lastMineAt: number;
@@ -508,6 +510,7 @@ async function bootSession(): Promise<Session | null> {
     quoteCache: new Map(),
     eventCache: new Map(),
     msgCache: new Map(),
+    eventMiss: new Set(),
     ignoredAt: 0,
     lastMineAt: 0,
   };
@@ -859,12 +862,14 @@ async function eventById(s: Session, eventId: string): Promise<MatrixEvent | nul
   if (hit) return hit;
   const ec = s.eventCache.get(eventId);
   if (ec) return ec;
+  if (s.eventMiss.has(eventId)) return null;
   try {
     const raw = await s.client.fetchRoomEvent(s.roomId, eventId);
     const ev = new s.sdk.MatrixEvent(raw);
     s.eventCache.set(eventId, ev);
     return ev;
   } catch {
+    s.eventMiss.add(eventId);
     return null;
   }
 }

@@ -50,20 +50,9 @@ function emojiNode(key: string): HTMLImageElement | null {
   return img;
 }
 
-/**
- * 纯文本 → DOM 节点（未知 token 原样保留成文字）。
- * 换行一律拆成 `<br>`：直接把 "\n" 塞进文本节点时，contenteditable 里
- * 光标落在它旁边再打字会被浏览器并到错的顺序（实测打完字换行跑到行尾）。
- */
+/** 纯文本 → DOM 节点（未知 token 原样保留成文字；换行留在文本节点里，靠 pre-wrap 显示） */
 function buildNodes(text: string): Node[] {
   const out: Node[] = [];
-  const pushText = (str: string) => {
-    const parts = str.split('\n');
-    parts.forEach((part, i) => {
-      if (i > 0) out.push(document.createElement('br'));
-      if (part) out.push(document.createTextNode(part));
-    });
-  };
   let last = 0;
   TOKEN_RE.lastIndex = 0;
   let m: RegExpExecArray | null;
@@ -71,12 +60,12 @@ function buildNodes(text: string): Node[] {
     const key = (m[1] || m[2] || '').toLowerCase();
     const hit = EMOJI_MAP[key];
     if (!hit) continue;
-    if (m.index > last) pushText(text.slice(last, m.index));
+    if (m.index > last) out.push(document.createTextNode(text.slice(last, m.index)));
     const img = emojiNode(key);
     if (img) out.push(img);
     last = m.index + m[0].length;
   }
-  if (last < text.length) pushText(text.slice(last));
+  if (last < text.length) out.push(document.createTextNode(text.slice(last)));
   return out;
 }
 
@@ -369,7 +358,15 @@ const ChatComposer = forwardRef<
         if (e.defaultPrevented) return;
         if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.shiftKey) {
           e.preventDefault();
-          doInsertText('\n');
+          /**
+           * 换行必须让浏览器自己插（execCommand）：自己 insertNode('
+') + 重新设光标，
+           * Chrome 会把后续打字排到错的位置（实测 Shift+Enter 后新行跑到末尾）。
+           * insertLineBreak 会插一个带 
+ 的文本节点并把光标放到下一行，行为稳定。
+           */
+          if (!document.execCommand('insertLineBreak')) doInsertText('\n');
+          emit();
         }
       }}
       onPaste={(e: ReactClipboardEvent<HTMLDivElement>) => {
@@ -386,8 +383,16 @@ const ChatComposer = forwardRef<
         const text = dt.getData('text/plain');
         if (!text) return;
         e.preventDefault();
-        // 富文本粘贴只取纯文本，别把别的站的 HTML 带进来
-        doInsertText(text.replace(/\r\n?/g, '\n'));
+        // 富文本粘贴只取纯文本，别把别的站的 HTML 带进来；
+        // 用 execCommand 让浏览器管光标（多行文本自己插节点会碰到光标位置问题）
+        const clean = text.replace(/\r\n?/g, '\n');
+        try {
+          elRef.current?.focus();
+          if (!document.execCommand('insertText', false, clean)) doInsertText(clean);
+        } catch {
+          doInsertText(clean);
+        }
+        emit();
       }}
     />
   );
