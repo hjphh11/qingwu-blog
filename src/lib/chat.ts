@@ -1074,6 +1074,19 @@ const EMPTY_PAGE: ChatPage = {
   pin: null,
 };
 
+/**
+ * 还有没有更早的消息：看时间线向后翻页的 token 是否还在。
+ * 不能拿「这次拿到几条」判（时间线里混着成员变更、回应等事件，消息数会少于 limit）。
+ */
+function hasOlder(s: Session): boolean {
+  try {
+    const old = s.room.oldState;
+    return Boolean(old && old.paginationToken !== null && old.paginationToken !== undefined);
+  } catch {
+    return true;
+  }
+}
+
 export async function loadHistory(opts: { before?: number; limit?: number } = {}): Promise<ChatPage> {
   const s = await ensureSession();
   if (!s) return { ...EMPTY_PAGE };
@@ -1091,7 +1104,7 @@ export async function loadHistory(opts: { before?: number; limit?: number } = {}
       const page = older.slice(-limit);
       return {
         messages: page,
-        hasMore: older.length >= limit,
+        hasMore: page.length > 0 && hasOlder(s),
         nextBefore: page[0]?.id ?? 0,
         lastRead: s.lastReadId,
         online: s.onlineCount,
@@ -1105,7 +1118,7 @@ export async function loadHistory(opts: { before?: number; limit?: number } = {}
     s.pin = await resolvePin(s);
     return {
       messages: page,
-      hasMore: all.length >= limit,
+      hasMore: hasOlder(s) || all.length >= limit,
       nextBefore: page[0]?.id ?? 0,
       lastRead: s.lastReadId,
       online: s.onlineCount,
@@ -1579,6 +1592,17 @@ export async function search(q: string): Promise<SearchHit[]> {
   if (query.length < 2) return [];
   const s = await ensureSession();
   if (!s) return [];
+
+  const hits: SearchHit[] = [];
+  const seen = new Set<number>();
+  const add = (h: SearchHit) => {
+    if (seen.has(h.id)) return;
+    seen.add(h.id);
+    hits.push(h);
+  };
+
+  // ① Synapse 服务端搜索：英文 / 空格分词的关键词能搜到全部历史；
+  //    Synapse 的 Postgres 全文检索不分词中文，所以中文长句里搜子串它是搜不到的。
   try {
     const res = await fetch(`${s.baseUrl}/_matrix/client/v3/search`, {
       method: 'POST',
@@ -1592,42 +1616,46 @@ export async function search(q: string): Promise<SearchHit[]> {
         },
       }),
     });
-    if (!res.ok) throw new Error(`search ${res.status}`);
-    const data = (await res.json()) as any;
-    const raw = data?.search_categories?.room_events?.results || [];
-    const hits: SearchHit[] = [];
-    for (const r of raw) {
-      const ev = r?.result;
-      if (!ev || ev.type !== 'm.room.message') continue;
-      const c = ev.content || {};
-      const rel = c['m.relates_to'];
-      if (rel && rel.rel_type === 'm.replace') continue;
-      if (typeof c.body !== 'string' || !c.body.trim()) continue;
-      const eventId = String(ev.event_id || '');
-      const ts = Number(ev.origin_server_ts) || Date.now();
-      const id = numIdFor(s, eventId, ts);
-      const sender = String(ev.sender || '');
-      const author = authorOf(s, sender);
-      hits.push({
-        id,
-        authorId: author.id,
-        name: author.name,
-        avatar: author.avatar,
-        body: c.body,
-        at: new Date(ts).toISOString(),
-        recalled: false,
-        mine: sender === s.userId,
-      });
+    if (res.ok) {
+      const data = (await res.json()) as any;
+      const raw = data?.search_categories?.room_events?.results || [];
+      for (const r of raw) {
+        const ev = r?.result;
+        if (!ev || ev.type !== 'm.room.message') continue;
+        const c = ev.content || {};
+        const rel = c['m.relates_to'];
+        if (rel && rel.rel_type === 'm.replace') continue;
+        if (typeof c.body !== 'string' || !c.body.trim()) continue;
+        const eventId = String(ev.event_id || '');
+        const ts = Number(ev.origin_server_ts) || Date.now();
+        const id = numIdFor(s, eventId, ts);
+        const sender = String(ev.sender || '');
+        const author = authorOf(s, sender);
+        add({
+          id,
+          authorId: author.id,
+          name: author.name,
+          avatar: author.avatar,
+          body: c.body,
+          at: new Date(ts).toISOString(),
+          recalled: false,
+          mine: sender === s.userId,
+        });
+      }
     }
-    return hits.slice(0, 40);
   } catch {
-    // 兜底：在已加载的时间线里找
-    const s2 = s;
-    const all = await buildMessagesFromTimeline(s2);
+    /* 服务端搜索挂了还有下面的本地搜索 */
+  }
+
+  // ② 本地已加载的时间线做子串匹配 —— 中文搜索靠它；也可以原文命中
+  try {
+    await s.room.loadMembersIfNeeded().catch(() => undefined);
+    const all = await buildMessagesFromTimeline(s);
     const low = query.toLowerCase();
-    return all
-      .filter((m) => m.status === 'visible' && m.body.toLowerCase().includes(low))
-      .map((m) => ({
+    for (const m of all) {
+      if (m.status !== 'visible') continue;
+      if (!m.body.toLowerCase().includes(low)) continue;
+      add({
         id: m.id,
         authorId: m.authorId,
         name: m.name,
@@ -1636,10 +1664,15 @@ export async function search(q: string): Promise<SearchHit[]> {
         at: m.at,
         recalled: false,
         mine: m.mine,
-      }))
-      .reverse()
-      .slice(0, 40);
+      });
+    }
+  } catch {
+    /* 忽略 */
   }
+
+  // 时间新的靠前
+  hits.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
+  return hits.slice(0, 40);
 }
 
 /* ───────────────────────────── 公开：名册 / 在线 / 屏蔽 / 访客 ───────────────────────────── */
