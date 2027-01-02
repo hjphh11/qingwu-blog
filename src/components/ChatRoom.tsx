@@ -33,6 +33,7 @@ import { EMOJI_MAP } from '../lib/emojis';
 import { authFlagText, consumeAuthFlag, fetchMe, logout as logoutApi, type AuthConfig, type SessionAccount } from '../lib/auth';
 import {
   changeGuestSession,
+  chatSessionReason,
   type ChatGuest,
   fetchWho,
   loadHistory,
@@ -328,6 +329,12 @@ export default function ChatRoom() {
   const moreRestoreRef = useRef<{ h: number; top: number } | null>(null);
   const [online, setOnline] = useState(0);
   const [signedIn, setSignedIn] = useState(false);
+  /**
+   * 建会话失败的原因（会话接口挂了 / 大厅同步没起来 / 组件没加载出来）。
+   * 空串 = 正常的未登录态。没有它时，底层临时失败会伪装成「进来坐坐吧」，
+   * 用户只会以为登录掉了、不断刷新。
+   */
+  const [bootErr, setBootErr] = useState('');
   const [config, setConfig] = useState<AuthConfig | null>(null);
   const [authMode, setAuthMode] = useState<'login' | 'guest' | null>(null);
   const [authNotice, setAuthNotice] = useState('');
@@ -924,6 +931,7 @@ export default function ChatRoom() {
         setHasMore(page.hasMore);
         setOnline(page.online);
         setSignedIn(page.signedIn);
+        setBootErr(page.signedIn ? '' : chatSessionReason());
         setConfig(who.config);
         const identity = who.account ?? list.guest ?? null;
         setAccount(identity);
@@ -1141,6 +1149,7 @@ export default function ChatRoom() {
 
         setOnline(r.online);
         setSignedIn(r.signedIn);
+        setBootErr(r.signedIn ? '' : chatSessionReason());
         if (!r.signedIn) setAccount(null);
         {
           const now = Date.now();
@@ -1404,7 +1413,7 @@ export default function ChatRoom() {
     const prevHeight = el?.scrollHeight ?? 0;
     const prevTop = el?.scrollTop ?? 0;
     try {
-      const page = await loadHistory({ before: oldest.id, limit: 30 });
+      const page = await loadHistory({ before: oldest.id, limit: 40 });
       setHasMore(page.hasMore);
       if (!page.messages.length) {
         loadingMoreRef.current = false;
@@ -2362,20 +2371,39 @@ export default function ChatRoom() {
                   <span className="q-chat__blank__mark" aria-hidden="true">
                     亭
                   </span>
-                  <p className="q-chat__blank__t">{signedIn ? '长亭还空着' : '进来坐坐吧'}</p>
-                  <p className="q-chat__blank__s">
-                    {signedIn
-                      ? '坐下来说第一句。路过的人会看见，也会回你一句。'
-                      : '长亭里有人正说着话。登录账号，或者填个名字当访客，就能看到大家在聊什么。'}
-                  </p>
-                  {!signedIn && (
-                    <button
-                      type="button"
-                      className="q-chat__blank__cta"
-                      onClick={() => setAuthMode('guest')}
-                    >
-                      以访客身份加入
-                    </button>
+                  {!signedIn && bootErr ? (
+                    <>
+                      <p className="q-chat__blank__t">长亭暂时没连上</p>
+                      <p className="q-chat__blank__s">{bootErr}</p>
+                      <button
+                        type="button"
+                        className="q-chat__blank__cta"
+                        onClick={() => {
+                          resetChatSession();
+                          void init();
+                        }}
+                      >
+                        再试一次
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <p className="q-chat__blank__t">{signedIn ? '长亭还空着' : '进来坐坐吧'}</p>
+                      <p className="q-chat__blank__s">
+                        {signedIn
+                          ? '坐下来说第一句。路过的人会看见，也会回你一句。'
+                          : '长亭里有人正说着话。登录账号，或者填个名字当访客，就能看到大家在聊什么。'}
+                      </p>
+                      {!signedIn && (
+                        <button
+                          type="button"
+                          className="q-chat__blank__cta"
+                          onClick={() => setAuthMode('guest')}
+                        >
+                          以访客身份加入
+                        </button>
+                      )}
+                    </>
                   )}
                 </div>
               )}

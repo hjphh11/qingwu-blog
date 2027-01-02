@@ -42,6 +42,7 @@ import ChatRoom from '../../components/ChatRoom.tsx';
       credentials: 'include',
       headers: { accept: 'application/json', 'content-type': 'application/json' },
       body: '{}',
+      signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined,
     }).catch(function () { return null; });
   </script>
   <script>

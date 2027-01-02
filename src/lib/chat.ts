@@ -293,6 +293,10 @@ interface Session {
   blobPending: Map<string, Promise<string | null>>;
   quoteCache: Map<string, { name: string; body: string }>;
   eventCache: Map<string, MatrixEvent>;
+  /** 已构建好的消息缓存：翻页只构建新出现的事件，不把整条时间线重建一遍 */
+  msgCache: Map<number, ChatMessage>;
+  /** 忽略列表上次拉取时间（TTL 内不重复请求） */
+  ignoredAt: number;
   lastMineAt: number;
 }
 
@@ -300,6 +304,8 @@ let S: Session | null = null;
 let bootP: Promise<Session | null> | null = null;
 let sessionGen = 0;
 let bootReason = '';
+/** 最近一次建会话失败的时间（失败后短时间别重试，见 ensureSession） */
+let bootFailedAt = 0;
 
 /** 最近一次建会话失败的原因（登录后重试会清掉） */
 export function chatSessionReason(): string {
@@ -313,6 +319,7 @@ export function resetChatSession(): void {
   S = null;
   bootP = null;
   bootReason = '';
+  bootFailedAt = 0;
   if (old) {
     try {
       old.client.stopClient();
@@ -378,14 +385,23 @@ async function bootSession(): Promise<Session | null> {
   const pre = win.__qwChatSessionP;
   win.__qwChatSessionP = undefined;
   try {
-    // 页面内联脚本可能已经把这个请求发出去了（见 chat/index.astro）；只消费一次
-    const r = pre ? await pre : await fetch(`${BASE}/chat/session`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { accept: 'application/json', 'content-type': 'application/json' },
-      body: '{}',
-      signal: AbortSignal.timeout(15000),
-    });
+    // 页面内联脚本可能已经把这个请求发出去了（见 chat/index.astro）；只消费一次。
+    // 预取那个 fetch 不走 AbortSignal，这里给它兜一个 16 秒上限，免得请求挂住时
+    // 首屏一直停在「正在推开长亭的门…」
+    const r = pre
+      ? await Promise.race<Response | null>([
+          pre,
+          new Promise<null>((resolve) => {
+            window.setTimeout(() => resolve(null), 16000);
+          }),
+        ])
+      : await fetch(`${BASE}/chat/session`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { accept: 'application/json', 'content-type': 'application/json' },
+          body: '{}',
+          signal: AbortSignal.timeout(15000),
+        });
     if (!r) {
       bootReason = '网络好像不太顺，稍后再试一次';
       return null;
@@ -408,8 +424,28 @@ async function bootSession(): Promise<Session | null> {
 
   let sdk: any = await sdkP;
   if (!sdk || typeof sdk.createClient !== 'function') {
+    /**
+     * 典型场景：页面 HTML 是旧版本（浏览器缓存 / 残留的旧 Service Worker）指着
+     * 已经被新构建删掉的 _astro 分包，动态 import 直接 404。刷新一次就能拿到新 HTML；
+     * 用 sessionStorage 防抖（20 秒内只自动刷一次），别无限刷新。
+     */
+    try {
+      const key = 'qw_chat_sdk_reload';
+      const last = Number(window.sessionStorage.getItem(key) || '0');
+      if (Date.now() - last > 20_000) {
+        window.sessionStorage.setItem(key, String(Date.now()));
+        window.location.reload();
+      }
+    } catch {
+      /* 隐私模式存不了，交给用户手动刷新 */
+    }
     bootReason = '聊天组件没加载出来，刷新一下试试';
     return null;
+  }
+  try {
+    window.sessionStorage.removeItem('qw_chat_sdk_reload');
+  } catch {
+    /* 忽略 */
   }
 
   const client: any = sdk.createClient({
@@ -463,6 +499,8 @@ async function bootSession(): Promise<Session | null> {
     blobPending: new Map(),
     quoteCache: new Map(),
     eventCache: new Map(),
+    msgCache: new Map(),
+    ignoredAt: 0,
     lastMineAt: 0,
   };
 
@@ -519,6 +557,7 @@ async function bootSession(): Promise<Session | null> {
   try {
     const ignored = await client.getIgnoredUsers();
     s.ignored = new Set(Array.isArray(ignored) ? ignored : []);
+    s.ignoredAt = Date.now();
   } catch {
     /* 忽略列表拿不到就先用空的 */
   }
@@ -532,6 +571,9 @@ async function bootSession(): Promise<Session | null> {
 async function ensureSession(): Promise<Session | null> {
   if (S) return S;
   if (bootP) return bootP;
+  // 刚失败过：4 秒内先不重试。poll 是 2.5 秒一次，之前一失败就把 /chat/session
+  // 打成每 3 秒一次的风暴，日志里能看到连续几十条 POST
+  if (bootFailedAt && Date.now() - bootFailedAt < 4000) return null;
   const gen = sessionGen;
   bootP = bootSession()
     .then((s) => {
@@ -548,10 +590,16 @@ async function ensureSession(): Promise<Session | null> {
       if (s) {
         S = s;
         bootReason = '';
+        bootFailedAt = 0;
+      } else {
+        bootFailedAt = Date.now();
       }
       return s;
     })
-    .catch(() => null)
+    .catch(() => {
+      bootFailedAt = Date.now();
+      return null;
+    })
     .finally(() => {
       if (gen === sessionGen) bootP = null;
     });
@@ -681,7 +729,10 @@ function idForEvent(s: Session, ev: MatrixEvent): number {
 function markDirtyEvent(s: Session, eventId: string): void {
   if (!s.ready) return;
   const id = s.evToId.get(eventId);
-  if (id) s.dirty.add(id);
+  if (id) {
+    s.dirty.add(id);
+    s.msgCache.delete(id);
+  }
 }
 
 function noteReaction(s: Session, ev: MatrixEvent, live: boolean): void {
@@ -894,8 +945,9 @@ async function blobUrlForMxc(s: Session, mxc: string, thumb = false): Promise<st
     try {
       // 聊天里显示的图片用 960 的缩略图就够，原图整张下下来慢得多；
       // 视频 / 语音 / 文件必须完整下载
+      // 气泡里图片最大 20rem（320px），640 的缩略图在 2x 屏上够清晰，体积只有 960 的 ~45%
       const url = thumb
-        ? s.client.mxcUrlToHttp(mxc, 960, 960, 'scale', false, false, true)
+        ? s.client.mxcUrlToHttp(mxc, 640, 640, 'scale', false, false, true)
         : s.client.mxcUrlToHttp(mxc, undefined, undefined, undefined, false, false, true);
       if (!url) return null;
       const res = await fetch(url, { headers: { Authorization: `Bearer ${s.token}` } });
@@ -951,6 +1003,11 @@ async function buildMessage(s: Session, ev: MatrixEvent): Promise<ChatMessage | 
   const id = idForEvent(s, ev);
   const sender = ev.getSender() || '';
   if (s.ignored.has(sender)) return null;
+  // 翻页/增量都走这里：已经建好的消息直接复用（编辑/回应/撤回会 markDirtyEvent 清掉缓存）
+  if (!s.dirty.has(id)) {
+    const cached = s.msgCache.get(id);
+    if (cached) return cached;
+  }
 
   const author = authorOf(s, sender);
   const redacted = s.redacted.has(eid) || Boolean(ev.isRedacted && ev.isRedacted());
@@ -984,7 +1041,7 @@ async function buildMessage(s: Session, ev: MatrixEvent): Promise<ChatMessage | 
     s.lastMineEventId = eid;
   }
 
-  return {
+  const msg: ChatMessage = {
     id,
     authorId: author.id,
     name: author.name,
@@ -1003,6 +1060,8 @@ async function buildMessage(s: Session, ev: MatrixEvent): Promise<ChatMessage | 
     media,
     link: null,
   };
+  s.msgCache.set(id, msg);
+  return msg;
 }
 
 async function buildMessagesFromTimeline(s: Session): Promise<ChatMessage[]> {
@@ -1055,9 +1114,17 @@ async function fetchRosterApi(s: Session, force = false): Promise<void> {
 
 async function refreshRoster(s: Session, force = false): Promise<void> {
   await fetchRosterApi(s, force);
+  const now = Date.now();
+  // 忽略列表也按 60s 缓存：以前每次 loadHistory（含每次翻页）都额外打一次
+  // getIgnoredUsers 的往返，翻页要等它回来才能开始 scrollback
+  if (!force && s.ignoredAt && now - s.ignoredAt < 60_000) return;
   try {
     const ignored = await s.client.getIgnoredUsers();
-    s.ignored = new Set(Array.isArray(ignored) ? ignored : []);
+    const next = new Set<string>(Array.isArray(ignored) ? ignored : []);
+    const changed = next.size !== s.ignored.size || Array.from(next).some((x) => !s.ignored.has(x));
+    s.ignored = next;
+    s.ignoredAt = now;
+    if (changed) s.msgCache.clear();
   } catch {
     /* 忽略列表拿不到就沿用上一次的 */
   }
@@ -1156,17 +1223,26 @@ function hasOlder(s: Session): boolean {
 export async function loadHistory(opts: { before?: number; limit?: number } = {}): Promise<ChatPage> {
   const s = await ensureSession();
   if (!s) return { ...EMPTY_PAGE };
-  await refreshRoster(s);
   const limit = opts.limit || 30;
   try {
     if (opts.before) {
-      try {
-        await s.client.scrollback(s.room, limit);
-      } catch {
-        /* 到头了 */
+      /**
+       * 翻更早：
+       *  - 不刷名册/忽略列表（每次翻页多一次 getIgnoredUsers 往返，之前「正在翻…」慢就慢在这）；
+       *  - 一次向后多翻一些事件（时间线里混着回应/编辑/成员事件，按消息数正好 30 常常不够一页）；
+       *  - buildMessagesFromTimeline 有 msgCache，已渲染的消息直接复用，只下载/构建新出现的那一批。
+       */
+      let older: ChatMessage[] = [];
+      for (let round = 0; round < 2; round += 1) {
+        try {
+          await s.client.scrollback(s.room, Math.min(140, limit * 2 + 10));
+        } catch {
+          /* 到头了 */
+        }
+        const all = await buildMessagesFromTimeline(s);
+        older = all.filter((m) => m.id < opts.before!);
+        if (older.length >= limit || !hasOlder(s)) break;
       }
-      const all = await buildMessagesFromTimeline(s);
-      const older = all.filter((m) => m.id < opts.before!);
       const page = older.slice(-limit);
       return {
         messages: page,
@@ -1178,6 +1254,7 @@ export async function loadHistory(opts: { before?: number; limit?: number } = {}
         pin: s.pin,
       };
     }
+    await refreshRoster(s);
     const all = await buildMessagesFromTimeline(s);
     const page = all.slice(-limit);
     s.dirty.clear();
@@ -1847,6 +1924,8 @@ export async function setBlock(id: number, on: boolean): Promise<BlockResult> {
     else cur.delete(mxid);
     await s.client.setIgnoredUsers(Array.from(cur));
     s.ignored = cur;
+    s.msgCache.clear();
+    s.ignoredAt = Date.now();
     return { ok: true, blocked: on, blocks: blocksOf(s) };
   } catch {
     return { ok: false, reason: 'network', message: '网好像断了一下，再试一次' };
