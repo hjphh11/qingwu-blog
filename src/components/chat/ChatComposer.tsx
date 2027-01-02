@@ -50,9 +50,20 @@ function emojiNode(key: string): HTMLImageElement | null {
   return img;
 }
 
-/** 纯文本 → DOM 节点（未知 token 原样保留成文字） */
+/**
+ * 纯文本 → DOM 节点（未知 token 原样保留成文字）。
+ * 换行一律拆成 `<br>`：直接把 "\n" 塞进文本节点时，contenteditable 里
+ * 光标落在它旁边再打字会被浏览器并到错的顺序（实测打完字换行跑到行尾）。
+ */
 function buildNodes(text: string): Node[] {
   const out: Node[] = [];
+  const pushText = (str: string) => {
+    const parts = str.split('\n');
+    parts.forEach((part, i) => {
+      if (i > 0) out.push(document.createElement('br'));
+      if (part) out.push(document.createTextNode(part));
+    });
+  };
   let last = 0;
   TOKEN_RE.lastIndex = 0;
   let m: RegExpExecArray | null;
@@ -60,12 +71,12 @@ function buildNodes(text: string): Node[] {
     const key = (m[1] || m[2] || '').toLowerCase();
     const hit = EMOJI_MAP[key];
     if (!hit) continue;
-    if (m.index > last) out.push(document.createTextNode(text.slice(last, m.index)));
+    if (m.index > last) pushText(text.slice(last, m.index));
     const img = emojiNode(key);
     if (img) out.push(img);
     last = m.index + m[0].length;
   }
-  if (last < text.length) out.push(document.createTextNode(text.slice(last)));
+  if (last < text.length) pushText(text.slice(last));
   return out;
 }
 
